@@ -1,0 +1,23 @@
+{
+  "server_time": "2026-12-04T20:15:00Z",
+  "notifications": [
+    {
+      "id": "eol-warn-202612",
+      "target": "all",
+      "type": "eol_warning",
+      "title": "Nova OS Support Notice",
+      "message": "Your version of Nova OS is about to go out of support, which means u wont receive security updates.",
+      "action": "update",
+      "action_label": "Update Now?"
+    },
+    {
+      "id": "sec-202612-monthly",
+      "target": "all",
+      "type": "security",
+      "title": "December 2026 Security Update",
+      "message": "Monthly Security Update (KB202612) is live for Nova OS 27500 & 1.03.5000.1, plus 1,056 WiFi .NOSP drivers.",
+      "action": "update",
+      "action_label": "Update Now?"
+    }
+  ]
+}

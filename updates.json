@@ -1,0 +1,68 @@
+{
+  "security_month": "2026-12",
+  "updates": [
+    {
+      "package_id": "UT27500-202612",
+      "target_build": "27500",
+      "title": "Nova OS 2.00 Beta 6 - December 2026 Security Update (KB202612)",
+      "security_month": "2026-12",
+      "channel": "MR/SR",
+      "eol_soon": true,
+      "eol_date": "2027-01-15",
+      "notes": "BearSSL TLS 1.2 floor, FAT32 path traversal guard, ELF64 segment bounds, Chrome & WiFi drivers",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612.json"
+    },
+    {
+      "package_id": "UT10350001-202612",
+      "target_build": "1.03.5000.1",
+      "title": "NovaOS 1.03.5000.1 - December 2026 Security Rollup (KB202612)",
+      "security_month": "2026-12",
+      "channel": "LTS",
+      "eol_soon": true,
+      "eol_date": "2027-01-15",
+      "notes": "1.03 classic UI + BearSSL TLS 1.2 floor, FAT32 bounds guard, WiFi driver & Chrome updates",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612.json"
+    },
+    {
+      "package_id": "UT10350001F1035000",
+      "target_build": "1.03.5000",
+      "title": "Upgrade NovaOS 1.03.5000 -> 1.03.5000.1 (Dec 2026 Security)",
+      "security_month": "2026-12",
+      "channel": "MR",
+      "eol_soon": true,
+      "eol_date": "2026-12-31",
+      "notes": "Updates 1.03.5000 to 1.03.5000.1 keeping classic 1.03 GUI and spinner",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612.json"
+    },
+    {
+      "package_id": "UT27500F27400",
+      "target_build": "27400",
+      "title": "Upgrade Nova OS 2.00 Build 27400 -> 27500 (Dec 2026 Security)",
+      "security_month": "2026-12",
+      "channel": "MR",
+      "eol_soon": true,
+      "eol_date": "2026-12-31",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612.json"
+    },
+    {
+      "package_id": "UT27400F27300",
+      "target_build": "27300",
+      "title": "Upgrade Nova OS 2.00 Build 27300 -> 27400",
+      "security_month": "2026-12",
+      "channel": "MR",
+      "eol_soon": true,
+      "eol_date": "2026-12-20",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612.json"
+    },
+    {
+      "package_id": "UT10350001F1025000",
+      "target_build": "1.02.5000",
+      "title": "Upgrade NovaOS 1.02.5000 LTS -> 1.03.5000.1",
+      "security_month": "2026-12",
+      "channel": "LTS",
+      "eol_soon": true,
+      "eol_date": "2026-12-20",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612.json"
+    }
+  ]
+}

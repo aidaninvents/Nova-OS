@@ -1,0 +1,11 @@
+{
+  "package_id": "UT27500-202612",
+  "target_build": "27500",
+  "title": "Nova OS 2.00 Beta 6 - December 2026 Security Update (KB202612)",
+  "security_month": "2026-12",
+  "channel": "MR/SR",
+  "eol_soon": true,
+  "eol_date": "2027-01-15",
+  "notes": "BearSSL TLS 1.2 floor, FAT32 path traversal guard, ELF64 segment bounds, Chrome & WiFi drivers",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612.json"
+}

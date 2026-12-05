@@ -1,0 +1,11 @@
+{
+  "package_id": "UT10350001-202612",
+  "target_build": "1.03.5000.1",
+  "title": "NovaOS 1.03.5000.1 - December 2026 Security Rollup (KB202612)",
+  "security_month": "2026-12",
+  "channel": "LTS",
+  "eol_soon": true,
+  "eol_date": "2027-01-15",
+  "notes": "1.03 classic UI + BearSSL TLS 1.2 floor, FAT32 bounds guard, WiFi driver & Chrome updates",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612.json"
+}

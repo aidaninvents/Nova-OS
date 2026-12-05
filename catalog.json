@@ -1,20 +1,21 @@
 {
   "build": "27500",
+  "security_month": "2026-12",
   "packages": [
     {
       "id": "chrome",
       "name": "Nova Chrome",
       "filename": "Chrome.NOSP",
-      "version": "27500.1.0",
-      "size": "16 KB",
-      "description": "Pure bare-metal HTTP/HTTPS web browser (ELF64)",
+      "version": "27500.202612",
+      "size": "25 KB",
+      "description": "BearSSL TLS 1.2 web browser with links, wrap & search (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     },
     {
       "id": "exetonosp",
       "name": "EXE to NOSP",
       "filename": "EXEtoNOSP.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "23 KB",
       "description": "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/EXEtoNOSP.NOSP"
@@ -23,7 +24,7 @@
       "id": "calculator",
       "name": "Calculator",
       "filename": "Calculator.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "12 KB",
       "description": "Desktop keypad & keyboard calculator (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Calculator.NOSP"
@@ -32,7 +33,7 @@
       "id": "clock",
       "name": "Clock",
       "filename": "Clock.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Live CMOS RTC clock & stopwatch (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Clock.NOSP"
@@ -41,7 +42,7 @@
       "id": "terminal",
       "name": "Terminal",
       "filename": "Terminal.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "12 KB",
       "description": "Nova Shell for FAT32 C:\\ & ICMP ping (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Terminal.NOSP"
@@ -50,7 +51,7 @@
       "id": "notepad",
       "name": "Notepad",
       "filename": "Notepad.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Persistent FAT32 text editor (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Notepad.NOSP"
@@ -59,7 +60,7 @@
       "id": "sysmonitor",
       "name": "System Monitor",
       "filename": "SystemMonitor.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Kernel uptime, disk & .NOSP diagnostics (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/SystemMonitor.NOSP"
@@ -68,7 +69,7 @@
       "id": "diskutil",
       "name": "Disk Manager",
       "filename": "DiskManager.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Storage & FAT32 partition inspector (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/DiskManager.NOSP"
@@ -77,7 +78,7 @@
       "id": "nettools",
       "name": "NetTools",
       "filename": "NetTools.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "12 KB",
       "description": "ICMP ping & BearSSL TLS 1.2 probe (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NetTools.NOSP"
@@ -86,7 +87,7 @@
       "id": "paintstudio",
       "name": "Paint Studio",
       "filename": "PaintStudio.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Interactive pixel art studio (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/PaintStudio.NOSP"
@@ -95,7 +96,7 @@
       "id": "snake",
       "name": "Snake",
       "filename": "Snake.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Classic Snake arcade game (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Snake.NOSP"
@@ -104,7 +105,7 @@
       "id": "game2048",
       "name": "2048",
       "filename": "Game2048.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "12 KB",
       "description": "2048 sliding number puzzle (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Game2048.NOSP"
@@ -113,7 +114,7 @@
       "id": "tictactoe",
       "name": "Tic-Tac-Toe",
       "filename": "TicTacToe.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Classic 3x3 board game vs CPU (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/TicTacToe.NOSP"
@@ -122,7 +123,7 @@
       "id": "converter",
       "name": "Converter",
       "filename": "Converter.NOSP",
-      "version": "27500.1.0",
+      "version": "27500.202612",
       "size": "11 KB",
       "description": "Storage, temperature & distance converter (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Converter.NOSP"
