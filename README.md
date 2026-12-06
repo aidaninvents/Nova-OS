@@ -14,7 +14,7 @@ Single Letter logo:
   - **Smooth Anti-Aliased TrueType Typography (`stb_truetype.h` + Embedded `DejaVuSans.ttf` / `Bold`)**: 1024-glyph LRU atlas cache with crisp UTF-8 bullets, italic oblique shear, bold weights, and proportional kerning.
   - **Full Image & Vector Stack + Modern CSS3 Surfaces**: `stb_image.h` (`PNG`, `JPEG`, `GIF`, `BMP`, `TGA`), **NanoSVG** (`SVG` + `data:` URIs) with kernel bilinear alpha preservation, anti-aliased SDF `border-radius` cards & pills (`draw_rect_r` / `draw_border_r`), multi-stop CSS linear/radial gradients, Flexbox, CSS Grid (`1fr` tracks/gaps), tables, and BearSSL TLS 1.2 networking.
   - **NovaOS `1.03.5000.2` LTS Bugfix Release**: Stops updating `1.03.5000.1` and releases `1.03.5000.2` (bilinear alpha fix + quote-aware HTML parser + full `1.00` and above OTA server support).
-- **NovaOS `1.00.0000.2` & `1.01.0000.2` Pre-EOL Prep**: Prepared `.2` bugfix/security kernels (`novaos-10000002.elf`, `novaos-10100002.elf`), staged ISOs, and `updates.json` upgrade paths (`1.00.0000.1` → `1.00.0000.2`, `1.01.0000.1` → `1.01.0000.2`) ahead of their Dec 7 / Dec 10 regular EOL dates.
+- **OG ISO Notifications, `.1` EOL Security Updates & `.2` Pre-EOL Prep (`1.00.0000.1`, `1.01.0000.1`, `1.02x`, `1.03x`)**: Patched directly from each release's **original (`OG`) `NovaOS-Installer.iso`** (`tools/patch_og_isos.py` + `tools/og_ext.asm`), preserving 100% of each OG version's real desktop, icons, apps, and installer while adding the live Notifications Center/Bell/Toast (`notify`), CMOS 7-day EOL monitor, Updater UI (`update`), and End-of-Support App Shop closing/console revive (`open "appshop.nosp" - revive`). Includes prepared `.2` pre-EOL releases (`1.00.0000.2`, `1.01.0000.2`) ahead of their Dec 7 / Dec 10 regular EOL dates.
 - **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on `1.03.5000.x` and `2.00` builds.
 - **Time & Date Settings**: Click the taskbar clock or open **Settings → Time & Date** to switch between `24-Hour` and `12-Hour AM/PM` formats, toggle seconds/taskbar date, cycle or fine-tune UTC time zones (`-30m` / `+30m`), adjust clock/calendar offsets (`±1 Day`, `±1 Hr`, `±1 Min`), and persist settings across reboots (`C:\SYSTEM\STATE.INI`).
 - **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
@@ -40,6 +40,9 @@ bash tools/build_27500_isos.sh
 
 # Build full .NOSP catalog, 2,112 Wi-Fi driver packages, updates.json & notifications.json:
 python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
+
+# Optional: build OG-ISO-based Notifications, .1 EOL & .2 Prep ISOs directly from OG release assets:
+python3 tools/patch_og_isos.py --targets 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.03.5000
 
 # Optional host relay on port 8095 (enables full-length 720x405 HD YouTube + Chromium CDP live web layout):
 python3 tools/nova_media_relay.py
