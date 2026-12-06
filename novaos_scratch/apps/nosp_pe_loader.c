@@ -239,7 +239,7 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
             dyn_ph = &ph[i];
         }
     }
-    if (max_v <= min_v || max_v - min_v > 16 * 1024 * 1024 || eh->e_entry < min_v || eh->e_entry >= max_v) {
+    if (max_v <= min_v || max_v - min_v > 64 * 1024 * 1024 || eh->e_entry < min_v || eh->e_entry >= max_v) {
         free(raw); return false;
     }
 
@@ -259,13 +259,16 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
         }
     }
 
-    /* Apply R_X86_64_RELATIVE relocations if PIE */
+    /* Apply R_X86_64_RELATIVE relocations & locate C++ .init_array if PIE */
+    uint64_t init_arr_v = 0, init_arr_sz = 0;
     if (eh->e_type == 3 && dyn_ph) {
         const Elf64_Dyn *dyn = (const Elf64_Dyn *)(mem + (dyn_ph->p_vaddr - min_v));
         uint64_t rela_v = 0, rela_sz = 0;
         for (; dyn->d_tag != 0; dyn++) {
             if (dyn->d_tag == 7 /* DT_RELA */) rela_v = dyn->d_val;
             else if (dyn->d_tag == 8 /* DT_RELASZ */) rela_sz = dyn->d_val;
+            else if (dyn->d_tag == 25 /* DT_INIT_ARRAY */) init_arr_v = dyn->d_val;
+            else if (dyn->d_tag == 27 /* DT_INIT_ARRAYSZ */) init_arr_sz = dyn->d_val;
         }
         if (rela_v && rela_sz) {
             const Elf64_Rela *rel = (const Elf64_Rela *)(mem + (rela_v - min_v));
@@ -279,6 +282,17 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
         }
     }
     (void)dest_base;
+
+    if (init_arr_v && init_arr_sz >= 8) {
+        const uint64_t *ctors = (const uint64_t *)(mem + (init_arr_v - min_v));
+        size_t n_ctors = (size_t)(init_arr_sz / 8);
+        for (size_t i = 0; i < n_ctors; i++) {
+            if (ctors[i] && ctors[i] != ~(uint64_t)0) {
+                void (*ctor)(void) = (void (*)(void))(uintptr_t)ctors[i];
+                ctor();
+            }
+        }
+    }
 
     uint64_t entry = load_bias + eh->e_entry;
     free(raw);

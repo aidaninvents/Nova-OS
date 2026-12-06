@@ -18,7 +18,7 @@ REPO_OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/nosp_repo_2750
 TMP_ELF = Path("/tmp/nosp_elf_27500_v2")
 
 CATALOG_META = [
-    ("chrome",     "Nova Chrome 131", "Chrome.NOSP",       "27500.202612p4", "BearSSL TLS 1.2 Chrome 131 with Duktape JS + 24 FPS HD video"),
+    ("chrome",     "Nova Chrome 131", "Chrome.NOSP",       "27500.202612p5", "BearSSL TLS 1.2 + LiteHTML HTML5/CSS3 + Duktape JS + 24 FPS HD video"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
@@ -431,6 +431,10 @@ def main():
     if not dk_core_o.exists() or (dk_dir / "duktape.c").stat().st_mtime > dk_core_o.stat().st_mtime:
         subprocess.run(["gcc", *dk_cflags, "-c", str(dk_dir / "duktape.c"), "-o", str(dk_core_o)], check=True)
 
+    lh_dir = Path("/var/tmp/lh_test3")
+    subprocess.run(["bash", str(ROOT / "tools" / "build_litehtml.sh"), str(lh_dir)], check=True)
+    lh_lib = lh_dir / "liblitehtml_nova.a"
+
     catalog_pkgs = []
     for app_id, name, filename, ver, desc in CATALOG_META:
         src = APPS_SRC / f"{app_id}.c"
@@ -441,10 +445,14 @@ def main():
             ch_cflags = [
                 *cflags, "-DNOVA_SDK_NO_MEM",
                 f"-I{dk_dir}", f"-I{dk_dir / 'compat'}",
+                f"-I{ROOT.parent / 'port' / 'browser'}",
+                "-Wl,--gc-sections",
                 str(src), str(dk_core_o), str(dk_libc_o), str(dk_setjmp_o),
+                "-Wl,--start-group", str(lh_lib), "-Wl,--end-group",
                 "-o", str(elf_path),
             ]
             subprocess.run(["gcc", *ch_cflags], check=True)
+            subprocess.run(["strip", "--strip-unneeded", str(elf_path)], check=True)
         else:
             subprocess.run(["gcc", *cflags, str(src), "-o", str(elf_path)], check=True)
 
