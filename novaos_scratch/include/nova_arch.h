@@ -48,6 +48,7 @@ void serial_printf(const char *fmt, ...);
 
 /* GDT / IDT / Timer / RTC */
 void arch_init(void);
+void arch_set_tls_base32(uint32_t base);
 uint64_t timer_ms(void);
 void sleep_ms(uint32_t ms);
 

@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* Compact 32-bit Stage2 ELF64 loader: ATA PIO + AHCI SATA + FAT32 -> /BOOT/NOVAOS.ELF */
+/* Compact 32-bit Stage2 ELF32 + ELF64 loader: ATA PIO + AHCI SATA + FAT32 -> /BOOT/NOVAOS.ELF */
 static inline void outb(uint16_t p, uint8_t v) { __asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p)); }
 static inline uint8_t inb(uint16_t p) { uint8_t r; __asm__ volatile("inb %1,%0":"=a"(r):"Nd"(p)); return r; }
 static inline void insw(uint16_t p, void *dst, uint32_t cnt) {
@@ -105,19 +105,30 @@ static uint32_t pci_rd(uint8_t b, uint8_t d, uint8_t f, uint8_t off) {
     return inl(0xCFC);
 }
 
+static int pick_mbr_fat_part(const uint8_t *mbr, uint32_t *part_lba_out) {
+    int fallback = -1;
+    for (int p = 0; p < 4; p++) {
+        uint8_t act = mbr[446 + p * 16 + 0];
+        uint8_t ty  = mbr[446 + p * 16 + 4];
+        uint32_t lba = 0, secs = 0;
+        mcpy(&lba, mbr + 446 + p * 16 + 8, 4);
+        mcpy(&secs, mbr + 446 + p * 16 + 12, 4);
+        if ((ty == 0x0C || ty == 0x0B || ty == 0xEF || ty == 0x06) && lba > 0 && secs > 0) {
+            if (act == 0x80) { *part_lba_out = lba; return 1; }
+            if (fallback < 0) fallback = (int)lba;
+        }
+    }
+    if (fallback > 0) { *part_lba_out = (uint32_t)fallback; return 1; }
+    return 0;
+}
+
 static int find_boot_disk(uint32_t *part_lba_out) {
     static const uint16_t ios[2] = { 0x1F0, 0x170 };
     for (int ch = 0; ch < 2; ch++) {
         for (int sl = 0; sl < 2; sl++) {
             g_dk.is_ahci = 0; g_dk.io = ios[ch]; g_dk.slave = (uint8_t)sl;
             if (ata_read1(ios[ch], (uint8_t)sl, 0, g_sec) && g_sec[510] == 0x55 && g_sec[511] == 0xAA) {
-                for (int p = 0; p < 4; p++) {
-                    uint8_t ty = g_sec[446 + p * 16 + 4];
-                    if (ty == 0x0C || ty == 0x0B || ty == 0xEF) {
-                        uint32_t lba; mcpy(&lba, g_sec + 446 + p * 16 + 8, 4);
-                        *part_lba_out = lba; return 1;
-                    }
-                }
+                if (pick_mbr_fat_part(g_sec, part_lba_out)) return 1;
             }
         }
     }
@@ -141,13 +152,7 @@ static int find_boot_disk(uint32_t *part_lba_out) {
                     pr[0x18 / 4] |= (1U << 4) | (1U << 0);
                     g_dk.is_ahci = 1; g_dk.ahci_port = pr;
                     if (ahci_read1(pr, 0, g_sec) && g_sec[510] == 0x55 && g_sec[511] == 0xAA) {
-                        for (int p = 0; p < 4; p++) {
-                            uint8_t ty = g_sec[446 + p * 16 + 4];
-                            if (ty == 0x0C || ty == 0x0B || ty == 0xEF) {
-                                uint32_t lba; mcpy(&lba, g_sec + 446 + p * 16 + 8, 4);
-                                *part_lba_out = lba; return 1;
-                            }
-                        }
+                        if (pick_mbr_fat_part(g_sec, part_lba_out)) return 1;
                     }
                 }
             }
@@ -197,6 +202,14 @@ static uint32_t find_sfn(uint32_t dir_cl, const char sfn11[11], uint32_t *sz_out
 
 typedef struct __attribute__((packed)) {
     uint8_t e_ident[16]; uint16_t e_type, e_machine; uint32_t e_version;
+    uint32_t e_entry, e_phoff, e_shoff, e_flags;
+    uint16_t e_ehsize, e_phentsize, e_phnum;
+} Ehdr32;
+typedef struct __attribute__((packed)) {
+    uint32_t p_type, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_flags, p_align;
+} Phdr32;
+typedef struct __attribute__((packed)) {
+    uint8_t e_ident[16]; uint16_t e_type, e_machine; uint32_t e_version;
     uint64_t e_entry, e_phoff, e_shoff; uint32_t e_flags;
     uint16_t e_ehsize, e_phentsize, e_phnum;
 } Ehdr64;
@@ -223,7 +236,7 @@ uint32_t stage2_load_kernel(void *bi) {
     if (!boot_cl) return 0;
     uint32_t elf_sz = 0;
     uint32_t elf_cl = find_sfn(boot_cl, "NOVAOS  ELF", &elf_sz);
-    if (!elf_cl || elf_sz < sizeof(Ehdr64) || elf_sz > 12 * 1024 * 1024) return 0;
+    if (!elf_cl || elf_sz < sizeof(Ehdr32) || elf_sz > 12 * 1024 * 1024) return 0;
 
     /* Stage raw ELF at 0x400000 (4 MiB), well below 0x1000000 kernel base */
     uint8_t *raw = (uint8_t *)(uintptr_t)0x400000U;
@@ -236,6 +249,19 @@ uint32_t stage2_load_kernel(void *bi) {
 
     const Ehdr64 *eh = (const Ehdr64 *)raw;
     if (eh->e_ident[0] != 0x7F || eh->e_ident[1] != 'E' || eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F') return 0;
+    if (eh->e_ident[4] == 1 /* ELFCLASS32 */) {
+        const Ehdr32 *eh32 = (const Ehdr32 *)raw;
+        const Phdr32 *ph32 = (const Phdr32 *)(raw + eh32->e_phoff);
+        for (uint16_t i = 0; i < eh32->e_phnum; i++) {
+            if (ph32[i].p_type != 1) continue;
+            uint8_t *dst = (uint8_t *)(uintptr_t)ph32[i].p_paddr;
+            mcpy(dst, raw + ph32[i].p_offset, ph32[i].p_filesz);
+            if (ph32[i].p_memsz > ph32[i].p_filesz) {
+                mset(dst + ph32[i].p_filesz, 0, ph32[i].p_memsz - ph32[i].p_filesz);
+            }
+        }
+        return eh32->e_entry;
+    }
     const Phdr64 *ph = (const Phdr64 *)(raw + (uint32_t)eh->e_phoff);
     for (uint16_t i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type != 1) continue;

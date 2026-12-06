@@ -9,11 +9,11 @@
 #endif
 
 #ifndef NOVA_BUILD_NUM
-#define NOVA_BUILD_NUM 27500
+#define NOVA_BUILD_NUM 27600
 #endif
 
 #ifndef NOVA_BETA_NUM
-#define NOVA_BETA_NUM 6
+#define NOVA_BETA_NUM 7
 #endif
 
 #ifndef NOVA_MINIMAL_DOT1
@@ -50,6 +50,14 @@ typedef struct {
     char     boot_spinner[32];     /* "newbootspin.fnt" / "oldbootspin.fnt" */
     char     theme[16];            /* "light" / "dark" */
     bool     aero;                 /* Nova Aero glossy translucent glass effects */
+    uint8_t  aero_mode;            /* 0=Flat Off, 1=Aero Classic, 2=Aero Blur */
+    uint8_t  theme_preset;         /* 0=Default, 1=Midnight, 2=Frutiger Aqua, 3=Emerald, 4=Sunset, 5=Violet, 6=Obsidian */
+    uint32_t accent_color;         /* ARGB accent override */
+    uint8_t  wallpaper_id;         /* 0=Scenic Default, 1=Aurora, 2=Nebula, 3=Aqua, 4=Sunset, 5=Emerald */
+    bool     lock_on_boot;         /* Show Lock Screen on boot */
+    bool     beta_opt_out;         /* User canceled beta testing -> stay on current OS .1/.2 track */
+    bool     stay_current_os;      /* Prefer .1/.2 updates for current build over next Beta */
+    uint32_t install_part_lba;     /* Target installed partition LBA */
     int      tz_offset_min;        /* Timezone offset in minutes from CMOS/UTC */
     int      time_manual_min;      /* Manual date/time adjustment in minutes */
     bool     time_24h;             /* true=24h, false=12h AM/PM */
@@ -82,6 +90,9 @@ void state_remove_app(NovaState *st, const char *app_id);
 const NovaAppDef *state_all_apps(int *count_out);
 const char *state_tr(const NovaState *st, const char *key);
 const char *state_app_name(const NovaState *st, const char *id, const char *fallback);
+const char *state_preset_name(int preset_id);
+uint32_t    state_preset_accent(int preset_id);
+bool        state_preset_is_dark(int preset_id);
 int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
 int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
 void state_local_time(const NovaState *st, NovaRtcTime *out);

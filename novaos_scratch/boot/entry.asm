@@ -409,7 +409,8 @@ boot_pd1:  resb 4096
 boot_pd2:  resb 4096
 boot_pd3:  resb 4096
 
+resb 4096  ; Guard spacing protecting page tables from any stack underflow
 align 16
 boot_stack_bot:
-    resb 65536
+    resb 2097152  ; 2 MiB bare-metal kernel stack (safe for QuickJS + LiteHTML + BearSSL)
 boot_stack_top:

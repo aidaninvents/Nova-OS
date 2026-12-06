@@ -14,8 +14,34 @@ static int g_z_cnt = 0;
 static bool g_start_open = false;
 static bool g_notif_open = false;
 static bool g_ctx_open = false;
+static bool g_cal_open = false;
+static bool g_locked = false;
+static UiInput g_lock_pin_in = {0};
+static char g_lock_err[64] = {0};
+static int  g_snap_preview = 0; /* 0=none, 1=left, 2=right, 3=max */
+static bool g_switcher_open = false;
+static int  g_switcher_idx = 0;
+static uint64_t g_switcher_until = 0;
 static int  g_ctx_x = 0, g_ctx_y = 0;
 static bool g_act_banner = true;
+
+void ui_lock_screen(void) {
+    g_locked = true;
+    g_start_open = false;
+    g_notif_open = false;
+    g_ctx_open = false;
+    g_cal_open = false;
+    g_lock_err[0] = '\0';
+    memset(&g_lock_pin_in, 0, sizeof(g_lock_pin_in));
+    g_lock_pin_in.password = true;
+    g_lock_pin_in.focused = true;
+    snprintf(g_lock_pin_in.placeholder, sizeof(g_lock_pin_in.placeholder), "Enter PIN...");
+}
+
+static uint32_t active_accent(void) {
+    if (g_state.accent_color) return g_state.accent_color;
+    return state_preset_accent(g_state.theme_preset);
+}
 
 static void tray_layout(int sw, char *tstr, size_t tsz, const char **nstr_out,
                         int *ck_x, int *ck_w, int *net_x, int *kbl_x, int *bell_x) {
@@ -168,11 +194,17 @@ void ui_draw_input(const UiInput *in, int x, int y, int w, int h, bool dark) {
 
 bool ui_draw_button(int x, int y, int w, int h, const char *label, bool primary, bool dark, int mx, int my) {
     bool hov = pt_in_rect(mx, my, x, y, w, h);
+    uint32_t acc = active_accent();
     uint32_t bg, fg, brd;
     if (primary) {
-        bg = g_state.aero ? (hov ? 0xE2228BE6U : 0xD00078D4U) : (hov ? 0xFF106EBEU : 0xFF0078D4U);
+        uint32_t a_lo = (acc & 0x00FFFFFFU) | (g_state.aero ? 0xD2000000U : 0xFF000000U);
+        uint32_t r = MIN(255U, ((acc >> 16) & 0xFFU) + 28U);
+        uint32_t g = MIN(255U, ((acc >> 8) & 0xFFU) + 28U);
+        uint32_t b = MIN(255U, (acc & 0xFFU) + 28U);
+        uint32_t a_hi = (g_state.aero ? 0xE6000000U : 0xFF000000U) | (r << 16) | (g << 8) | b;
+        bg = hov ? a_hi : a_lo;
         fg = 0xFFFFFFFFU;
-        brd = g_state.aero ? 0x9CE0F2FEU : 0xFF005A9EU;
+        brd = g_state.aero ? 0x9CE0F2FEU : acc;
     } else {
         bg = g_state.aero
             ? (hov ? (dark ? 0xCE3B4D6BU : 0xDCFFFFFFU) : (dark ? 0xB81E293BU : 0xBAF1F5F9U))
@@ -276,6 +308,21 @@ static int push_eol_status_notif(bool show_toasts) {
     return 0;
 }
 
+static bool target_has_tok(const char *list, const char *tok) {
+    if (!list || !*list || !tok || !*tok) return false;
+    size_t tl = strlen(tok);
+    const char *p = list;
+    while (*p) {
+        while (*p == ',' || *p == ' ') p++;
+        if (!*p) break;
+        const char *q = p;
+        while (*q && *q != ',' && *q != ' ') q++;
+        if ((size_t)(q - p) == tl && strncmp(p, tok, tl) == 0) return true;
+        p = q;
+    }
+    return false;
+}
+
 void ui_poll_server_notifications(bool show_toasts) {
     g_last_notif_poll = timer_ms();
     const char *urls[2] = {
@@ -313,10 +360,10 @@ void ui_poll_server_notifications(bool show_toasts) {
         if (id[0] && msg[0]) {
             bool is_eol = (strcmp(type, "eol_warning") == 0);
             bool match = (!target[0] || strcmp(target, "all") == 0 ||
-                          strstr(target, g_state.build) != NULL ||
-                          (is_103_ui() && strstr(target, "1.03") != NULL) ||
-                          (!is_103_ui() && strstr(target, "2.00") != NULL) ||
-                          (g_state.beta_enrolled && strcmp(target, "beta") == 0));
+                          target_has_tok(target, g_state.build) ||
+                          (is_103_ui() && (target_has_tok(target, "1.03") || target_has_tok(target, "1.03x"))) ||
+                          (!is_103_ui() && target_has_tok(target, "2.00")) ||
+                          (g_state.beta_enrolled && target_has_tok(target, "beta")));
             if (is_eol) {
                 int dleft = state_days_to_eol(g_state.build, eol_dt[0] ? eol_dt : NULL, NULL, 0);
                 if (dleft > 7) match = false;
@@ -359,8 +406,13 @@ void ui_init(NovaBootInfo *bi) {
     memset(g_wins, 0, sizeof(g_wins));
     g_z_cnt = 0;
     g_start_open = false;
+    g_notif_open = false;
     g_ctx_open = false;
+    g_cal_open = false;
+    g_snap_preview = 0;
+    g_switcher_open = false;
     g_act_banner = !g_state.activated;
+    if (g_state.lock_on_boot && g_state.oobe_done) ui_lock_screen();
     snprintf(g_start_search.placeholder, sizeof(g_start_search.placeholder), "Search installed apps...");
 }
 
@@ -486,23 +538,36 @@ static void build_desktop_icons(void) {
 static void render_window(NovaWin *w, bool dark, int mx, int my, bool active) {
     if (!w->open || w->minimized) return;
     bool v103 = is_103_ui();
-    bool aero = g_state.aero;
+    int amode = g_state.aero_mode;
+    if (g_state.aero && amode == 0) amode = 1;
+    bool aero = (amode > 0);
+    uint32_t acc = active_accent();
     int r_top = w->maximized ? 0 : (v103 ? 10 : 14);
     int r_bot = w->maximized ? 0 : (v103 ? 4 : 12);
-    uint32_t win_bg = aero ? (dark ? 0xCE0B1220U : 0xD6FFFFFFU) : (dark ? 0xFF0B1220U : 0xFFFFFFFFU);
-    uint32_t tb_bg  = aero
-        ? (v103 ? (dark ? (active ? 0xB8184A8CU : 0x9A123060U) : (active ? 0xAA6AC2FCU : 0x9092CEFAU))
-                : (dark ? (active ? 0xB61A3558U : 0x98132238U) : (active ? 0xAC8FD0FAU : 0x94D6E8F8U)))
-        : (v103 ? (dark ? 0xFF16447DU : 0xFF5BB2F9U)
-                : (dark ? (active ? 0xFF1A2942U : 0xFF131D30U) : (active ? 0xFFE8F1FCU : 0xFFF3F6FAU)));
-    uint32_t tb_fg  = (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU);
+    uint32_t win_bg = (amode == 2)
+        ? (dark ? 0xB80B1220U : 0xC6FFFFFFU)
+        : (aero ? (dark ? 0xCE0B1220U : 0xD6FFFFFFU) : (dark ? 0xFF0B1220U : 0xFFFFFFFFU));
+    uint32_t tb_bg;
+    if (v103) {
+        tb_bg = aero ? (dark ? (active ? 0xB8184A8CU : 0x9A123060U) : (active ? 0xAA6AC2FCU : 0x9092CEFAU))
+                     : (dark ? 0xFF16447DU : 0xFF5BB2F9U);
+    } else if (g_state.theme_preset > 0) {
+        uint32_t a_rgb = acc & 0x00FFFFFFU;
+        tb_bg = aero ? (active ? ((dark ? 0xA8000000U : 0x96000000U) | a_rgb) : (dark ? 0x8C132238U : 0x8CD6E8F8U))
+                     : (dark ? 0xFF1A2942U : 0xFFE8F1FCU);
+    } else {
+        tb_bg = aero
+            ? (dark ? (active ? 0xAA1A3558U : 0x8E132238U) : (active ? 0xA08FD0FAU : 0x8AD6E8F8U))
+            : (dark ? (active ? 0xFF1A2942U : 0xFF131D30U) : (active ? 0xFFE8F1FCU : 0xFFF3F6FAU));
+    }
+    uint32_t tb_fg  = (v103 && dark) || (g_state.theme_preset > 0 && active && aero) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU);
     uint32_t brd    = aero
-        ? (active ? (dark ? 0xC838BDF8U : 0xC8FFFFFFU) : 0x80CBD5E1U)
-        : (active ? (dark ? 0xFF38BDF8U : 0xFF2D93ECU) : (dark ? 0xFF334155U : 0xFFCBD5E1U));
+        ? (active ? ((0xC8000000U) | (acc & 0x00FFFFFFU)) : 0x80CBD5E1U)
+        : (active ? acc : (dark ? 0xFF334155U : 0xFFCBD5E1U));
 
     if (!w->maximized) gfx_draw_shadow(w->x, w->y, w->w, w->h, r_top);
-    gfx_fill_round_rect_ex(w->x, w->y, w->w, w->h, r_top, r_bot, win_bg);
-    /* Title bar (height 38) with optional Nova Aero glass shine */
+    gfx_fill_aero_panel(w->x, w->y, w->w, w->h, r_top, r_bot, win_bg, amode);
+    /* Title bar (height 38) with Aero Classic / Aero Blur glass shine */
     gfx_fill_round_rect_ex(w->x, w->y, w->w, 38, r_top, 0, tb_bg);
     if (aero) {
         draw_aero_gloss(w->x, w->y, w->w, 38, r_top);
@@ -609,12 +674,14 @@ static void draw_start_menu(bool dark, int mx, int my) {
 
     int mw = 500, mh = MIN(520, sh - 68);
     int mx0 = 12, my0 = sh - 52 - mh;
-    uint32_t bg = g_state.aero ? (dark ? 0xBC121C2EU : 0xC6FFFFFFU) : (dark ? 0xF4121C2EU : 0xF5FFFFFFU);
+    int amode = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
+    uint32_t bg = (amode == 2) ? (dark ? 0xA8121C2EU : 0xB4FFFFFFU)
+                : (amode == 1 ? (dark ? 0xBC121C2EU : 0xC6FFFFFFU) : (dark ? 0xF4121C2EU : 0xF5FFFFFFU));
     uint32_t fg = dark ? 0xFFF1F5F9U : 0xFF0F172AU;
     uint32_t sub = 0xFF64748BU;
 
     gfx_draw_shadow(mx0, my0, mw, mh, 16);
-    gfx_fill_round_rect(mx0, my0, mw, mh, 16, bg);
+    gfx_fill_aero_panel(mx0, my0, mw, mh, 16, 16, bg, amode);
     if (g_state.aero) draw_aero_gloss(mx0, my0, mw, 54, 16);
     gfx_stroke_round_rect(mx0, my0, mw, mh, 16, g_state.aero ? 0x99FFFFFFU : (dark ? 0xFF334155U : 0xFFCBD5E1U));
 
@@ -657,10 +724,11 @@ static void draw_start_menu(bool dark, int mx, int my) {
     }
     gfx_clip_pop();
 
-    /* Bottom bar: Settings / Restart / Shut Down */
+    /* Bottom bar: Settings / Lock / Restart / Shut Down */
     int py = my0 + mh - 48;
     gfx_fill_rect(mx0 + 12, py - 6, mw - 24, 1, dark ? 0xFF334155U : 0xFFE2E8F0U);
-    ui_draw_button(mx0 + 16, py, 110, 34, state_tr(&g_state, "tab_about"), false, dark, mx, my);
+    ui_draw_button(mx0 + 16, py, 94, 34, state_tr(&g_state, "tab_about"), false, dark, mx, my);
+    ui_draw_button(mx0 + 118, py, 94, 34, "Lock", false, dark, mx, my);
     ui_draw_button(mx0 + mw - 236, py, 104, 34, state_tr(&g_state, "restart"), false, dark, mx, my);
     ui_draw_button(mx0 + mw - 122, py, 106, 34, "Shut Down", true, dark, mx, my);
 }
@@ -670,11 +738,13 @@ static void draw_notif_center(bool dark, int mx, int my) {
     int sw = gfx_w(), sh = gfx_h();
     int nw = 390, nh = MIN(480, sh - 70);
     int nx = sw - nw - 12, ny = sh - 54 - nh;
-    uint32_t bg = g_state.aero ? (dark ? 0xC2111A2CU : 0xCCFFFFFFU) : (dark ? 0xF5111A2CU : 0xF8FFFFFFU);
+    int amode = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
+    uint32_t bg = (amode == 2) ? (dark ? 0xAE111A2CU : 0xB8FFFFFFU)
+                : (amode == 1 ? (dark ? 0xC2111A2CU : 0xCCFFFFFFU) : (dark ? 0xF5111A2CU : 0xF8FFFFFFU));
     uint32_t fg = dark ? 0xFFF1F5F9U : 0xFF0F172AU;
 
     gfx_draw_shadow(nx, ny, nw, nh, 14);
-    gfx_fill_round_rect(nx, ny, nw, nh, 14, bg);
+    gfx_fill_aero_panel(nx, ny, nw, nh, 14, 14, bg, amode);
     if (g_state.aero) draw_aero_gloss(nx, ny, nw, 46, 14);
     gfx_stroke_round_rect(nx, ny, nw, nh, 14, g_state.aero ? 0x99FFFFFFU : (dark ? 0xFF334155U : 0xFFCBD5E1U));
 
@@ -738,8 +808,54 @@ void ui_run_desktop(NovaBootInfo *bi) {
         NovaEvent ev;
         while (input_poll(&ev)) {
             ui_handle_global_event(&ev);
+            if (g_locked) {
+                int sw = gfx_w(), sh = gfx_h();
+                if (ev.type == EV_KEY_DOWN) {
+                    if (ev.ch == '\n' || (!g_state.has_pin && ev.ch == ' ')) {
+                        if (!g_state.has_pin || strcmp(g_lock_pin_in.buf, g_state.pin) == 0) {
+                            g_locked = false;
+                            g_lock_err[0] = '\0';
+                        } else {
+                            snprintf(g_lock_err, sizeof(g_lock_err), "Incorrect PIN. Try again.");
+                            ui_input_set(&g_lock_pin_in, "");
+                        }
+                    } else if (g_state.has_pin) {
+                        ui_input_handle_key(&g_lock_pin_in, &ev);
+                    }
+                } else if (ev.type == EV_MOUSE_DOWN && ev.btn == 1) {
+                    if (pt_in_rect(ev.mx, ev.my, sw - 230, sh - 58, 100, 34)) machine_reboot();
+                    else if (pt_in_rect(ev.mx, ev.my, sw - 120, sh - 58, 100, 34)) machine_poweroff();
+                    else if (g_state.has_pin) {
+                        g_lock_pin_in.focused = pt_in_rect(ev.mx, ev.my, sw / 2 - 140, sh / 2 + 54, 280, 38);
+                        if (pt_in_rect(ev.mx, ev.my, sw / 2 - 75, sh / 2 + 108, 150, 38)) {
+                            if (strcmp(g_lock_pin_in.buf, g_state.pin) == 0) {
+                                g_locked = false;
+                                g_lock_err[0] = '\0';
+                            } else {
+                                snprintf(g_lock_err, sizeof(g_lock_err), "Incorrect PIN. Try again.");
+                                ui_input_set(&g_lock_pin_in, "");
+                            }
+                        }
+                    } else {
+                        g_locked = false;
+                    }
+                }
+                continue;
+            }
             if (ev.type == EV_KEY_DOWN) {
-                /* Shortcuts matching 27400 */
+                /* Global Desktop Shortcuts */
+                if ((ev.ctrl || ev.alt) && (ev.ch == 'l' || ev.ch == 'L')) {
+                    ui_lock_screen();
+                    continue;
+                }
+                if ((ev.ctrl || ev.alt) && ev.ch == '\t' && g_z_cnt > 1) {
+                    if (!g_switcher_open) g_switcher_idx = g_z_cnt - 2;
+                    else g_switcher_idx = (g_switcher_idx > 0) ? (g_switcher_idx - 1) : (g_z_cnt - 1);
+                    g_switcher_open = true;
+                    g_switcher_until = timer_ms() + 1800;
+                    ui_focus_window(&g_wins[g_z_order[g_switcher_idx]]);
+                    continue;
+                }
                 if (ev.scancode == 0x3B) { /* F1: Start menu */
                     g_start_open = !g_start_open;
                     g_start_search.focused = g_start_open;
@@ -769,6 +885,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
                     }
                 }
             } else if (ev.type == EV_MOUSE_MOVE) {
+                g_snap_preview = 0;
                 if (g_z_cnt > 0) {
                     NovaWin *top = &g_wins[g_z_order[g_z_cnt - 1]];
                     if (top->dragging) {
@@ -776,11 +893,29 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         top->y = ev.my - top->drag_oy;
                         if (top->y < 0) top->y = 0;
                         if (top->y > gfx_h() - 80) top->y = gfx_h() - 80;
+                        if (ev.mx <= 12) g_snap_preview = 1;
+                        else if (ev.mx >= gfx_w() - 13) g_snap_preview = 2;
+                        else if (ev.my <= 5) g_snap_preview = 3;
                     } else if (top->open && !top->minimized && top->on_event) {
                         top->on_event(top, &ev, top->x, top->y + 38, top->w, top->h - 38);
                     }
                 }
             } else if (ev.type == EV_MOUSE_UP) {
+                if (g_snap_preview && g_z_cnt > 0) {
+                    NovaWin *top = &g_wins[g_z_order[g_z_cnt - 1]];
+                    if (top->dragging) {
+                        int sw = gfx_w(), sh = gfx_h();
+                        top->save_x = top->x; top->save_y = top->y; top->save_w = top->w; top->save_h = top->h;
+                        if (g_snap_preview == 1) {
+                            top->maximized = false; top->x = 0; top->y = 0; top->w = sw / 2; top->h = sh - 48;
+                        } else if (g_snap_preview == 2) {
+                            top->maximized = false; top->x = sw / 2; top->y = 0; top->w = sw - sw / 2; top->h = sh - 48;
+                        } else if (g_snap_preview == 3) {
+                            top->maximized = true; top->x = 0; top->y = 0; top->w = sw; top->h = sh - 48;
+                        }
+                    }
+                }
+                g_snap_preview = 0;
                 for (int i = 0; i < UI_MAX_WINS; i++) g_wins[i].dragging = false;
                 if (g_drag_file.active) {
                     bool delivered = false;
@@ -873,10 +1008,10 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         ui_launch_app("wifi", NULL);
                         handled = true;
                     }
-                    /* Clock pill -> Settings Time & Date */
+                    /* Clock pill -> Quick Calendar & Status Flyout */
                     if (!handled && pt_in_rect(ev.mx, ev.my, ck_x, sh - 40, ck_w, 32)) {
                         g_start_open = false; g_notif_open = false;
-                        ui_launch_app("settings", "time");
+                        g_cal_open = !g_cal_open;
                         handled = true;
                     }
                     /* Running window taskbar pills */
@@ -1000,8 +1135,11 @@ void ui_run_desktop(NovaBootInfo *bi) {
                                 col++; if (col >= 3) { col = 0; row++; }
                             }
                             int py = my0 + mh - 48;
-                            if (!handled && pt_in_rect(ev.mx, ev.my, mx0 + 16, py, 110, 34)) {
+                            if (!handled && pt_in_rect(ev.mx, ev.my, mx0 + 16, py, 94, 34)) {
                                 g_start_open = false; ui_launch_app("settings", "about"); handled = true;
+                            }
+                            if (!handled && pt_in_rect(ev.mx, ev.my, mx0 + 118, py, 94, 34)) {
+                                ui_lock_screen(); handled = true;
                             }
                             if (!handled && pt_in_rect(ev.mx, ev.my, mx0 + mw - 236, py, 104, 34)) {
                                 machine_reboot();
@@ -1013,6 +1151,21 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         }
                         g_start_open = false;
                     }
+                }
+
+                /* 2b. Calendar Flyout clicks */
+                if (g_cal_open && ev.btn == 1) {
+                    int cw = 300, ch = 310;
+                    int cx = sw - cw - 12, cy = sh - 54 - ch;
+                    if (pt_in_rect(ev.mx, ev.my, cx, cy, cw, ch)) {
+                        if (pt_in_rect(ev.mx, ev.my, cx + 16, cy + ch - 46, 130, 32)) {
+                            g_cal_open = false; ui_launch_app("settings", "time");
+                        } else if (pt_in_rect(ev.mx, ev.my, cx + 154, cy + ch - 46, 130, 32)) {
+                            ui_lock_screen();
+                        }
+                        continue;
+                    }
+                    g_cal_open = false;
                 }
 
                 /* 3. Desktop context menu clicks */
@@ -1106,9 +1259,67 @@ void ui_run_desktop(NovaBootInfo *bi) {
             if (v103) {
                 gfx_draw_103_wallpaper(dark);
             } else {
-                const NovaImg *wp = gfx_wallpaper(dark);
-                if (wp && wp->argb) gfx_draw_img(wp, 0, 0);
-                else gfx_clear(dark ? 0xFF0A192EU : 0xFF3A8DDE);
+                gfx_draw_wallpaper_preset(g_state.wallpaper_id, dark, active_accent());
+            }
+
+            if (g_locked) {
+                /* -------- Nova OS 27600 Lock Screen -------- */
+                int am = (g_state.aero_mode == 2 || !g_state.aero) ? 2 : 1;
+                if (g_state.aero_mode == 2) gfx_blur_rect(0, 0, sw, sh, 0, 9);
+                else if (g_state.aero_mode == 1) gfx_fill_rect_alpha(0, 0, sw, sh, 0x55000000U);
+                (void)am;
+                gfx_fill_rect_alpha(0, 0, sw, sh, dark ? 0x62060C1AU : 0x420B1730U);
+
+                NovaRtcTime lrtc; state_local_time(&g_state, &lrtc);
+                char big_t[16];
+                snprintf(big_t, sizeof(big_t), "%02d:%02d", lrtc.hour, lrtc.minute);
+                int btw = gfx_measure_text(FONT_22_BLD, big_t) * 2;
+                gfx_draw_text_2x(FONT_22_BLD, (sw - btw) / 2, 74, 0xFFFFFFFFU, big_t);
+
+                static const char *MONS[12] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+                char dstr[64];
+                const char *mn = (lrtc.month >= 1 && lrtc.month <= 12) ? MONS[lrtc.month - 1] : "Dec";
+                snprintf(dstr, sizeof(dstr), "%s %02d, %04d  \xE2\x80\xA2  %s", mn, lrtc.day, lrtc.year, g_state.version_label);
+                int dtw = gfx_measure_text(FONT_14_REG, dstr);
+                gfx_draw_text(FONT_14_REG, (sw - dtw) / 2, 136, 0xFFE2E8F0U, dstr);
+
+                /* Center Frosted Glass Sign-In Card */
+                int cw = 360, ch = g_state.has_pin ? 248 : 196;
+                int cx = (sw - cw) / 2, cy = sh / 2 - 48;
+                gfx_draw_shadow(cx, cy, cw, ch, 18);
+                gfx_fill_aero_panel(cx, cy, cw, ch, 18, 18, 0x9C0F172AU, g_state.aero_mode == 0 ? 1 : g_state.aero_mode);
+                draw_aero_gloss(cx, cy, cw, 64, 18);
+                gfx_stroke_round_rect(cx, cy, cw, ch, 18, 0x99FFFFFFU);
+
+                /* User Avatar Badge + Username */
+                gfx_fill_round_rect(sw / 2 - 30, cy + 20, 60, 60, 30, active_accent());
+                char ini[4] = { g_state.username[0] ? g_state.username[0] : 'U', '\0', '\0', '\0' };
+                if (ini[0] >= 'a' && ini[0] <= 'z') ini[0] -= 32;
+                gfx_draw_text(FONT_22_BLD, sw / 2 - gfx_measure_text(FONT_22_BLD, ini) / 2, cy + 36, 0xFFFFFFFFU, ini);
+                int utw = gfx_measure_text(FONT_14_BLD, g_state.username);
+                gfx_draw_text(FONT_14_BLD, (sw - utw) / 2, cy + 92, 0xFFFFFFFFU, g_state.username);
+
+                if (g_state.has_pin) {
+                    ui_draw_input(&g_lock_pin_in, sw / 2 - 140, sh / 2 + 54, 280, 38, true);
+                    ui_draw_button(sw / 2 - 75, sh / 2 + 108, 150, 38, "Unlock", true, true, mx, my);
+                    if (g_lock_err[0]) {
+                        int ew = gfx_measure_text(FONT_12_REG, g_lock_err);
+                        gfx_draw_text(FONT_12_REG, (sw - ew) / 2, sh / 2 + 154, 0xFFFCA5A5U, g_lock_err);
+                    }
+                } else {
+                    ui_draw_button(sw / 2 - 95, cy + 128, 190, 40, "Click or Press Enter", true, true, mx, my);
+                }
+
+                /* Status & Power pills at bottom */
+                char status_p[96];
+                snprintf(status_p, sizeof(status_p), "%s  \xE2\x80\xA2  %d Notifications",
+                         net_state()->dhcp_ok ? "Network Connected" : "Offline", ui_unread_notif_count());
+                gfx_draw_text(FONT_12_REG, 22, sh - 42, 0xFFE2E8F0U, status_p);
+                ui_draw_button(sw - 230, sh - 58, 100, 34, "Restart", false, true, mx, my);
+                ui_draw_button(sw - 120, sh - 58, 100, 34, "Shut Down", true, true, mx, my);
+                gfx_draw_cursor(mx, my);
+                gfx_present();
+                continue;
             }
 
             /* 2. Desktop icons */
@@ -1135,13 +1346,22 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 render_window(w, dark, mx, my, zi == g_z_cnt - 1);
             }
 
+            /* 3b. Window Snap Overlay Preview */
+            if (g_snap_preview > 0) {
+                int sx = (g_snap_preview == 2) ? sw / 2 : 0;
+                int sw_s = (g_snap_preview == 3) ? sw : (sw / 2);
+                gfx_fill_round_rect(sx + 8, 8, sw_s - 16, sh - 64, 14, 0x38FFFFFFU);
+                gfx_stroke_round_rect(sx + 8, 8, sw_s - 16, sh - 64, 14, active_accent());
+            }
+
             /* 4. Activation watermark card */
             if (g_act_banner && !g_state.activated) {
                 int ax = sw - 370, ay = sh - 138;
+                int amode = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
                 gfx_draw_shadow(ax, ay, 350, 74, 12);
-                gfx_fill_round_rect(ax, ay, 350, 74, 12, g_state.aero ? (dark ? 0xBD141E30U : 0xC8FFFFFFU) : (dark ? 0xEE141E30U : 0xF5FFFFFFU));
+                gfx_fill_aero_panel(ax, ay, 350, 74, 12, 12, g_state.aero ? (dark ? 0xBD141E30U : 0xC8FFFFFFU) : (dark ? 0xEE141E30U : 0xF5FFFFFFU), amode);
                 if (g_state.aero) draw_aero_gloss(ax, ay, 350, 38, 12);
-                gfx_stroke_round_rect(ax, ay, 350, 74, 12, g_state.aero ? 0xAAFFFFFFU : 0xFF2563EBU);
+                gfx_stroke_round_rect(ax, ay, 350, 74, 12, g_state.aero ? 0xAAFFFFFFU : active_accent());
                 gfx_draw_text(FONT_14_BLD, ax + 14, ay + 10, dark ? 0xFFF1F5F9U : 0xFF0F172AU,
                               v103 ? "Activate Nova OS 1.03" : "Activate Nova OS 2");
                 char act_sub[96];
@@ -1150,12 +1370,13 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 gfx_draw_text(FONT_14_BLD, ax + 328, ay + 8, 0xFF64748BU, "\xC3\x97");
             }
 
-            /* 5. Interactive Toast Notification (PrtSc / Server Push / EOL Warning + Update Now?) */
+            /* 5. Interactive Toast Notification */
             if (g_toast_until > now && g_toast_msg[0]) {
                 int tw = 400, th = g_toast_act_lbl[0] ? 114 : 74;
                 int tx = sw - tw - 16, ty = 18;
+                int amode = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
                 gfx_draw_shadow(tx, ty, tw, th, 12);
-                gfx_fill_round_rect(tx, ty, tw, th, 12, g_state.aero ? 0xCE0F172AU : 0xF50F172AU);
+                gfx_fill_aero_panel(tx, ty, tw, th, 12, 12, g_state.aero ? 0xCE0F172AU : 0xF50F172AU, amode);
                 if (g_state.aero) draw_aero_gloss(tx, ty, tw, 40, 12);
                 gfx_stroke_round_rect(tx, ty, tw, th, 12, g_toast_act_lbl[0] ? 0xFFF59E0BU : (g_state.aero ? 0x99FFFFFFU : 0xFF38BDF8U));
                 gfx_draw_text(FONT_14_BLD, tx + 14, ty + 10, g_toast_act_lbl[0] ? 0xFFFBBF24U : 0xFF38BDF8U, g_toast_title);
@@ -1166,11 +1387,12 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 }
             }
 
-            /* 6. Taskbar (height 48): 1.03 Classic Sky Blue vs 27500 / Nova Aero Glossy Glass */
+            /* 6. Taskbar (height 48): Solid, Aero Classic, or real Aero Blur */
+            int amode_tb = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
             uint32_t tb_bg = g_state.aero
-                ? (v103 ? (dark ? 0xAA0D2A58U : 0xA84EA8F8U) : (dark ? 0xB20B1324U : 0xAA9ED2FFU))
+                ? (v103 ? (dark ? 0xAA0D2A58U : 0xA84EA8F8U) : (dark ? 0xA60B1324U : 0x9C9ED2FFU))
                 : (v103 ? (dark ? 0xFF0D2A58U : 0xFF3B95ECU) : (dark ? 0xEA0B1324U : 0xE2F8FCFFU));
-            gfx_fill_rect_alpha(0, sh - 48, sw, 48, tb_bg);
+            gfx_fill_aero_panel(0, sh - 48, sw, 48, 0, 0, tb_bg, amode_tb);
             if (g_state.aero) {
                 gfx_fill_rect_alpha(0, sh - 47, sw, 22, 0x38FFFFFFU);
                 gfx_fill_rect_alpha(0, sh - 48, sw, 1, 0xA8FFFFFFU);
@@ -1234,11 +1456,69 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 gfx_fill_round_rect(ck_x, sh - 40, ck_w, 32, 6, 0x330078D4U);
             gfx_draw_text(FONT_14_REG, ck_x + 6, sh - 33, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), tstr);
 
-            /* 7. Start menu, Notification Center & Context menu overlays */
+            /* 7. Start menu, Notification Center, Calendar Drawer, Context menu & Switcher */
             draw_start_menu(dark, mx, my);
             draw_notif_center(dark, mx, my);
+            if (g_cal_open) {
+                int cw = 300, ch = 310;
+                int cx = sw - cw - 12, cy = sh - 54 - ch;
+                uint32_t fg = dark ? 0xFFF1F5F9U : 0xFF0F172AU;
+                int am = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
+                gfx_draw_shadow(cx, cy, cw, ch, 14);
+                gfx_fill_aero_panel(cx, cy, cw, ch, 14, 14, am ? (dark ? 0xB2111A2CU : 0xC4FFFFFFU) : (dark ? 0xF5111A2CU : 0xF8FFFFFFU), am);
+                if (g_state.aero) draw_aero_gloss(cx, cy, cw, 44, 14);
+                gfx_stroke_round_rect(cx, cy, cw, ch, 14, g_state.aero ? 0x99FFFFFFU : 0xFFCBD5E1U);
+                NovaRtcTime ct; state_local_time(&g_state, &ct);
+                char hdr[48]; snprintf(hdr, sizeof(hdr), "%04d-%02d-%02d  \xE2\x80\xA2  Quick Status", ct.year, ct.month, ct.day);
+                gfx_draw_text(FONT_14_BLD, cx + 16, cy + 14, fg, hdr);
+                /* Compact calendar grid with proper month-start weekday alignment */
+                static const char *wd[7] = {"Su","Mo","Tu","We","Th","Fr","Sa"};
+                static const int mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+                int mo = (ct.month >= 1 && ct.month <= 12) ? ct.month : 12;
+                int dim = mdays[mo - 1];
+                if (mo == 2 && ((ct.year % 4 == 0 && ct.year % 100 != 0) || ct.year % 400 == 0)) dim = 29;
+                int yy = (mo < 3) ? (ct.year - 1) : ct.year;
+                static const int stbl[12] = {0,3,2,5,0,3,5,1,4,6,2,4};
+                int first_wd = (yy + yy/4 - yy/100 + yy/400 + stbl[mo - 1] + 1) % 7;
+                for (int d = 0; d < 7; d++) gfx_draw_text(FONT_12_REG, cx + 20 + d * 38, cy + 48, 0xFF64748BU, wd[d]);
+                for (int day = 1; day <= dim; day++) {
+                    int col = (day - 1 + first_wd) % 7, row = (day - 1 + first_wd) / 7;
+                    int dx = cx + 18 + col * 38, dy = cy + 68 + row * 24;
+                    if (day == ct.day) gfx_fill_round_rect(dx - 4, dy - 3, 28, 22, 6, active_accent());
+                    char ds[4]; snprintf(ds, sizeof(ds), "%d", day);
+                    gfx_draw_text(FONT_12_REG, dx, dy, day == ct.day ? 0xFFFFFFFFU : fg, ds);
+                }
+                char mem_s[64];
+                snprintf(mem_s, sizeof(mem_s), "Heap Free: %llu MB | Aero: %s",
+                         (unsigned long long)(heap_free_bytes() >> 20),
+                         g_state.aero_mode == 2 ? "Blur" : (g_state.aero_mode == 1 ? "Classic" : "Off"));
+                gfx_draw_text(FONT_12_REG, cx + 16, cy + ch - 70, 0xFF64748BU, mem_s);
+                ui_draw_button(cx + 16, cy + ch - 46, 130, 32, "Time Settings", false, dark, mx, my);
+                ui_draw_button(cx + 154, cy + ch - 46, 130, 32, "Lock Screen", true, dark, mx, my);
+            }
+            if (g_switcher_open && now > g_switcher_until) g_switcher_open = false;
+            if (g_switcher_open && g_z_cnt > 0) {
+                int sw_w = MIN(520, MAX(240, g_z_cnt * 130 + 28)), sw_h = 108;
+                int sx = (sw - sw_w) / 2, sy = (sh - sw_h) / 2;
+                gfx_draw_shadow(sx, sy, sw_w, sw_h, 14);
+                gfx_fill_aero_panel(sx, sy, sw_w, sw_h, 14, 14, dark ? 0xC00F172AU : 0xD0FFFFFFU, g_state.aero_mode == 0 ? 1 : g_state.aero_mode);
+                gfx_stroke_round_rect(sx, sy, sw_w, sw_h, 14, active_accent());
+                gfx_draw_text(FONT_12_REG, sx + 14, sy + 10, 0xFF64748BU, "Window Switcher (Ctrl+Tab)");
+                for (int i = 0; i < g_z_cnt && i < 4; i++) {
+                    NovaWin *wn = &g_wins[g_z_order[i]];
+                    int px = sx + 14 + i * 124;
+                    bool sel = (i == g_switcher_idx);
+                    gfx_fill_round_rect(px, sy + 34, 116, 60, 8, sel ? active_accent() : 0x3364748BU);
+                    const NovaImg *tic = gfx_icon_28(wn->app_id);
+                    if (tic) gfx_draw_img(tic, px + 44, sy + 40);
+                    gfx_clip_push(px + 4, sy + 72, 108, 18);
+                    gfx_draw_text(FONT_12_REG, px + 6, sy + 72, sel ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), wn->title);
+                    gfx_clip_pop();
+                }
+            }
             if (g_ctx_open) {
-                gfx_fill_round_rect(g_ctx_x, g_ctx_y, 210, 150, 10, dark ? 0xF51E293BU : 0xF5FFFFFFU);
+                int am = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
+                gfx_fill_aero_panel(g_ctx_x, g_ctx_y, 210, 150, 10, 10, dark ? 0xD81E293BU : 0xE2FFFFFFU, am);
                 gfx_stroke_round_rect(g_ctx_x, g_ctx_y, 210, 150, 10, 0xFF94A3B8U);
                 static const char *items[4] = {"Open File Explorer", "Screen Settings", "Toggle Dark/Light Theme", "Take Screenshot (PrtSc)"};
                 for (int k = 0; k < 4; k++) {

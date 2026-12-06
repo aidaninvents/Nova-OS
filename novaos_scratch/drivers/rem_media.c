@@ -108,6 +108,29 @@ static void dvd_probe(void) {
     }
 }
 
+static void iso_extract_rr_nm(const uint8_t *rec, uint8_t rec_len, uint8_t id_len, char *out, size_t osz) {
+    out[0] = '\0';
+    uint32_t sua = 33U + id_len + ((id_len & 1U) == 0 ? 1U : 0U);
+    if (sua >= rec_len) return;
+    size_t pos = 0;
+    uint32_t p = sua;
+    while (p + 4U <= rec_len) {
+        uint8_t s0 = rec[p], s1 = rec[p + 1], elen = rec[p + 2];
+        if (elen < 4U || p + elen > rec_len) break;
+        if (s0 == 'N' && s1 == 'M' && elen > 5U) {
+            uint8_t nflags = rec[p + 4];
+            if ((nflags & 0x06U) == 0) {
+                for (uint32_t k = 5U; k < elen && pos + 1U < osz; k++) {
+                    out[pos++] = (char)rec[p + k];
+                }
+                out[pos] = '\0';
+                if ((nflags & 0x01U) == 0) break;
+            }
+        }
+        p += elen;
+    }
+}
+
 static int iso_parse_dir(uint32_t lba, uint32_t sz, const char *prefix, NovaMediaFile *out, int max_n) {
     if (!g_dvd.present || !lba || !sz) return 0;
     uint32_t secs = (sz + 2047U) / 2048U;
@@ -127,15 +150,18 @@ static int iso_parse_dir(uint32_t lba, uint32_t sz, const char *prefix, NovaMedi
             uint8_t id_len = secbuf[pos + 32];
             if (pos + 33 + id_len <= 2048 && id_len > 0) {
                 char nm[96];
-                int nl = id_len < 95 ? id_len : 95;
-                memcpy(nm, secbuf + pos + 33, (size_t)nl);
-                nm[nl] = '\0';
                 /* Skip '.' (0x00) and '..' (0x01) */
                 if (!(id_len == 1 && (secbuf[pos + 33] == 0 || secbuf[pos + 33] == 1))) {
-                    char *sc = strchr(nm, ';');
-                    if (sc) *sc = '\0';
-                    int ln = (int)strlen(nm);
-                    if (ln > 0 && nm[ln - 1] == '.') nm[ln - 1] = '\0';
+                    iso_extract_rr_nm(secbuf + pos, rec_len, id_len, nm, sizeof(nm));
+                    if (!nm[0]) {
+                        int nl = id_len < 95 ? id_len : 95;
+                        memcpy(nm, secbuf + pos + 33, (size_t)nl);
+                        nm[nl] = '\0';
+                        char *sc = strchr(nm, ';');
+                        if (sc) *sc = '\0';
+                        int ln = (int)strlen(nm);
+                        if (ln > 0 && nm[ln - 1] == '.') nm[ln - 1] = '\0';
+                    }
                     NovaMediaFile *f = &out[cnt++];
                     memset(f, 0, sizeof(*f));
                     snprintf(f->name, sizeof(f->name), "%s", nm);
@@ -165,12 +191,13 @@ static bool iso_find_file(uint32_t dir_lba, uint32_t dir_sz, const char *name, u
             uint8_t id_len = secbuf[pos + 32];
             if (pos + 33 + id_len <= 2048 && id_len > 0 &&
                 !(id_len == 1 && (secbuf[pos + 33] == 0 || secbuf[pos + 33] == 1))) {
-                char nm[96];
+                char nm[96], rr[96];
+                iso_extract_rr_nm(secbuf + pos, rec_len, id_len, rr, sizeof(rr));
                 int nl = id_len < 95 ? id_len : 95;
                 memcpy(nm, secbuf + pos + 33, (size_t)nl); nm[nl] = '\0';
                 char *sc = strchr(nm, ';'); if (sc) *sc = '\0';
                 int ln = (int)strlen(nm); if (ln > 0 && nm[ln - 1] == '.') nm[ln - 1] = '\0';
-                if (strcasecmp(nm, name) == 0) {
+                if ((rr[0] && strcasecmp(rr, name) == 0) || strcasecmp(nm, name) == 0) {
                     memcpy(out_lba, secbuf + pos + 2, 4);
                     memcpy(out_sz,  secbuf + pos + 10, 4);
                     if (out_dir) *out_dir = (secbuf[pos + 25] & 0x02) != 0;

@@ -84,12 +84,22 @@ static void boot_kernel_common(void) {
     /* Early Boot Splash (Classic 1.03 dotted spinner on 1.03.5000.1, Segoe arc spinner on 27500) */
     for (int f = 0; f < 28; f++) {
         gfx_draw_boot_splash(is_103_ui(), f * 2,
+#ifdef __i386__
+#if NOVA_TARGET_103
+                             "Starting NovaOS...",
+                             (NOVA_BUILD_STR[0] ? "NovaOS " NOVA_BUILD_STR " • Bare-Metal x86 (32-bit) Bugfix Kernel" : "NovaOS 1.03.5000.2 • Bare-Metal x86 (32-bit) Bugfix Kernel"));
+#else
+                             g_state.version_label[0] ? g_state.version_label : "Starting Nova OS 2.00 Beta...",
+                             "Bare-Metal x86 (32-bit) HAL • Detecting ATA/AHCI, WiFi & e1000");
+#endif
+#else
 #if NOVA_TARGET_103
                              "Starting NovaOS...",
                              (NOVA_BUILD_STR[0] ? "NovaOS " NOVA_BUILD_STR " • Bare-Metal x86_64 Bugfix Kernel" : "NovaOS 1.03.5000.2 • Bare-Metal x86_64 Bugfix Kernel"));
 #else
                              g_state.version_label[0] ? g_state.version_label : "Starting Nova OS 2.00 Beta...",
                              "Bare-Metal x86_64 HAL • Detecting ATA/AHCI, WiFi & e1000");
+#endif
 #endif
         gfx_present();
         if (f == 2) { disk_init(); media_init(); }
@@ -109,7 +119,7 @@ static void boot_kernel_common(void) {
         }
     }
 
-    if (installed_disk) {
+    if (installed_disk && g_kboot_info.boot_source != NOVA_BOOT_SRC_ISO_MB2) {
         state_defaults(&g_state, "en-US");
         state_load(&g_state);
         if (!state_has_app(&g_state, "terminal")) {
@@ -161,24 +171,33 @@ static void boot_kernel_common(void) {
         }
         ui_run_desktop(&g_kboot_info);
     } else {
-        /* Live Setup Wizard backed by 32 MiB RamDisk FAT32 */
-        void *rm = malloc(32ULL * 1024ULL * 1024ULL);
-        ramdisk_init(rm, 32ULL * 1024ULL * 1024ULL);
-        fat32_format_disk(-1, 64, "NOVALIVE");
-        fat32_mount(-1);
-        vfs_mkdir_p("C:\\SYSTEM");
-        vfs_mkdir_p("C:\\Desktop");
-        vfs_mkdir_p("C:\\Documents");
-        vfs_mkdir_p("C:\\Downloads");
-        vfs_mkdir_p("C:\\Pictures");
-        vfs_mkdir_p("C:\\Packages");
-        vfs_mkdir_p("C:\\Drivers");
-        vfs_mkdir_p("C:\\Shared");
-        vfs_mkdir_p("C:\\Apps");
-
+        /* Live / Setup Wizard: mount 32 MiB RamDisk if no installed disk yet */
         const char *iso_lang = g_kboot_info.boot_cmdline[0] ? g_kboot_info.boot_cmdline : "en-US";
         state_defaults(&g_state, iso_lang);
+        if (!installed_disk) {
+            void *rm = malloc(32ULL * 1024ULL * 1024ULL);
+            ramdisk_init(rm, 32ULL * 1024ULL * 1024ULL);
+            fat32_format_disk(-1, 64, "NOVALIVE");
+            fat32_mount(-1);
+            vfs_mkdir_p("C:\\SYSTEM");
+            vfs_mkdir_p("C:\\Desktop");
+            vfs_mkdir_p("C:\\Documents");
+            vfs_mkdir_p("C:\\Downloads");
+            vfs_mkdir_p("C:\\Pictures");
+            vfs_mkdir_p("C:\\Packages");
+            vfs_mkdir_p("C:\\Drivers");
+            vfs_mkdir_p("C:\\Shared");
+            vfs_mkdir_p("C:\\Apps");
+        } else {
+            state_load(&g_state);
+        }
+
         if (run_setup_wizard(&g_kboot_info)) {
+            if (!state_has_app(&g_state, "terminal")) state_add_app(&g_state, "terminal");
+            wifi_init();
+            if (!g_state.display_auto && g_state.disp_w >= 800 && g_state.disp_h >= 600) {
+                if (display_set_mode(g_state.disp_w, g_state.disp_h, &g_kboot_info)) gfx_resize(&g_kboot_info);
+            }
             ui_run_desktop(&g_kboot_info);
         }
     }
@@ -234,8 +253,13 @@ void kmain_mb2(uint32_t mb2_addr) {
 
 void kmain_direct(NovaBootInfo *bi) {
     serial_init();
-    serial_printf("\n=== Nova OS 2.00 Beta 6 (Build 27500) Bare-Metal Boot (src=%u) ===\n",
-                  bi ? bi->boot_source : 99);
+#if NOVA_TARGET_103
+    serial_printf("\n=== NovaOS %s Bare-Metal Boot (src=%u) ===\n",
+                  NOVA_BUILD_STR, bi ? bi->boot_source : 99);
+#else
+    serial_printf("\n=== Nova OS 2.00 Beta %d (Build %d) Bare-Metal Boot (src=%u) ===\n",
+                  NOVA_BETA_NUM, NOVA_BUILD_NUM, bi ? bi->boot_source : 99);
+#endif
     if (bi && bi->magic == NOVA_BOOT_MAGIC) {
         memcpy(&g_kboot_info, bi, sizeof(g_kboot_info));
     }

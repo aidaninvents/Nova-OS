@@ -548,37 +548,34 @@ class CdpBrowser:
         page_w = max(320, min(1024, int(info.get("w", vw))))
         page_h = max(480, min(2400, int(info.get("h", 720))))
 
-        shot = self._cdp("Page.captureScreenshot", {
-            "format": "jpeg", "quality": 85,
-            "clip": {"x": 0, "y": 0, "width": page_w, "height": page_h, "scale": 1},
-            "captureBeyondViewport": True
-        }, timeout=12)
-        full_jpg = base64.b64decode(shot["data"])
-        slice_py = (
-            "import io, struct, sys\n"
-            "from PIL import Image\n"
-            "im = Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGB')\n"
-            "rw, rh = im.size\n"
-            "out = bytearray(struct.pack('<II', rw, rh))\n"
-            "tiles = []\n"
-            "for ty in range(0, rh, 400):\n"
-            " bh = min(400, rh - ty)\n"
-            " b = io.BytesIO()\n"
-            " im.crop((0, ty, rw, ty + bh)).save(b, 'JPEG', quality=84)\n"
-            " jb = b.getvalue()\n"
-            " tiles.append((ty, bh, jb))\n"
-            "out += struct.pack('<I', len(tiles))\n"
-            "for ty, bh, jb in tiles:\n"
-            " out += struct.pack('<III', ty, bh, len(jb)) + jb\n"
-            "sys.stdout.buffer.write(bytes(out))\n"
-        )
-        if USE_WSL:
-            sr = subprocess.run(["wsl", "--exec", "python3", "-c", slice_py], input=full_jpg, capture_output=True, timeout=15)
-            sliced = sr.stdout
-        else:
-            sliced = struct.pack("<IIIIII", page_w, page_h, 1, 0, page_h, len(full_jpg)) + full_jpg
-        rw, rh, tcnt = struct.unpack("<III", sliced[:12])
-        tiles_blob = sliced[12:]
+        tiles = []
+        try:
+            from PIL import Image  # native Windows Pillow if available
+            shot = self._cdp("Page.captureScreenshot", {
+                "format": "jpeg", "quality": 85,
+                "clip": {"x": 0, "y": 0, "width": page_w, "height": page_h, "scale": 1},
+                "captureBeyondViewport": True
+            }, timeout=12)
+            im = Image.open(io.BytesIO(base64.b64decode(shot["data"]))).convert("RGB")
+            rw, rh = im.size
+            for ty in range(0, rh, 400):
+                bh = min(400, rh - ty)
+                b = io.BytesIO()
+                im.crop((0, ty, rw, ty + bh)).save(b, "JPEG", quality=84)
+                tiles.append((ty, bh, b.getvalue()))
+        except Exception:
+            rw, rh = page_w, page_h
+            for ty in range(0, rh, 400):
+                bh = min(400, rh - ty)
+                shot = self._cdp("Page.captureScreenshot", {
+                    "format": "jpeg", "quality": 84,
+                    "clip": {"x": 0, "y": ty, "width": rw, "height": bh, "scale": 1},
+                    "captureBeyondViewport": True
+                }, timeout=12)
+                tiles.append((ty, bh, base64.b64decode(shot["data"])))
+
+        tcnt = len(tiles)
+        tiles_blob = b"".join(struct.pack("<III", ty, bh, len(jb)) + jb for ty, bh, jb in tiles)
 
         title_b = (info.get("title") or "Nova Chrome").encode("utf-8", "ignore")[:90]
         url_b = (info.get("url") or "").encode("utf-8", "ignore")[:300]

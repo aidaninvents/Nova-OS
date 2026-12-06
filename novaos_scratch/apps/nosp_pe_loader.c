@@ -8,7 +8,30 @@
 #include "nova_audio.h"
 #include "nova_media.h"
 
-/* ---------------- ELF64 Relocation / Loader ---------------- */
+extern NovaBootInfo g_kboot_info;
+
+/* ---------------- ELF32 / ELF64 Relocation / Loader ---------------- */
+typedef struct __attribute__((packed)) {
+    uint8_t  e_ident[16];
+    uint16_t e_type, e_machine;
+    uint32_t e_version;
+    uint32_t e_entry, e_phoff, e_shoff, e_flags;
+    uint16_t e_ehsize, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx;
+} Elf32_Ehdr;
+
+typedef struct __attribute__((packed)) {
+    uint32_t p_type, p_offset, p_vaddr, p_paddr, p_filesz, p_memsz, p_flags, p_align;
+} Elf32_Phdr;
+
+typedef struct __attribute__((packed)) {
+    int32_t  d_tag;
+    uint32_t d_val;
+} Elf32_Dyn;
+
+typedef struct __attribute__((packed)) {
+    uint32_t r_offset, r_info;
+} Elf32_Rel;
+
 typedef struct __attribute__((packed)) {
     uint8_t  e_ident[16];
     uint16_t e_type, e_machine;
@@ -32,6 +55,18 @@ typedef struct __attribute__((packed)) {
     uint64_t r_offset, r_info;
     int64_t  r_addend;
 } Elf64_Rela;
+
+static uint8_t *g_nosp_tls_buf = NULL;
+
+static inline void nosp_write_fs_base(uint64_t base) {
+#if !defined(__i386__)
+    uint32_t lo = (uint32_t)(base & 0xFFFFFFFFULL);
+    uint32_t hi = (uint32_t)(base >> 32);
+    __asm__ volatile("wrmsr" :: "c"(0xC0000100U), "a"(lo), "d"(hi));
+#else
+    (void)base;
+#endif
+}
 
 static char g_cur_arg[256] = {0};
 
@@ -130,6 +165,11 @@ static int api_app_ctl(const char *cmd, const char *arg, char *out, size_t osz) 
         if (out && osz) snprintf(out, osz, "Launched %s.", id);
         return 0;
     }
+    if (strcmp(cmd, "run_setup") == 0) {
+        run_setup_wizard_from_source(&g_kboot_info, true);
+        if (out && osz) snprintf(out, osz, "Setup wizard finished.");
+        return 0;
+    }
     return -1;
 }
 
@@ -167,7 +207,7 @@ bool nosp_unpack_to_path(const uint8_t *pkg, size_t pkg_len, const char *dir, co
     }
     const uint8_t *elf = pkg + sizeof(Nosp275Hdr);
     if (elf[0] != 0x7F || elf[1] != 'E' || elf[2] != 'L' || elf[3] != 'F') {
-        snprintf(err, esz, "Payload is not ELF64");
+        snprintf(err, esz, "Payload is not ELF");
         return false;
     }
     vfs_mkdir_p(dir);
@@ -214,6 +254,100 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
     }
     uint8_t *raw = NULL; size_t len = 0;
     if (!vfs_read_file(path, &raw, &len)) return false;
+
+#ifdef __i386__
+    if (len < sizeof(Elf32_Ehdr)) { free(raw); return false; }
+    const Elf32_Ehdr *eh = (const Elf32_Ehdr *)raw;
+    if (eh->e_ident[0] != 0x7F || eh->e_ident[1] != 'E' || eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F' ||
+        eh->e_ident[4] != 1 || eh->e_machine != 3) {
+        free(raw); return false;
+    }
+    if (eh->e_phoff >= len || eh->e_phoff + (uint32_t)eh->e_phnum * sizeof(Elf32_Phdr) > len) {
+        free(raw); return false;
+    }
+    uint32_t min_v = ~0U, max_v = 0;
+    const Elf32_Phdr *ph = (const Elf32_Phdr *)(raw + eh->e_phoff);
+    const Elf32_Phdr *dyn_ph = NULL;
+    const Elf32_Phdr *tls_ph = NULL;
+    for (int i = 0; i < eh->e_phnum; i++) {
+        if (ph[i].p_type == 1) {
+            if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset + ph[i].p_filesz > len) { free(raw); return false; }
+            if (ph[i].p_vaddr < min_v) min_v = ph[i].p_vaddr;
+            if (ph[i].p_vaddr + ph[i].p_memsz > max_v) max_v = ph[i].p_vaddr + ph[i].p_memsz;
+        } else if (ph[i].p_type == 2) dyn_ph = &ph[i];
+        else if (ph[i].p_type == 7) tls_ph = &ph[i];
+    }
+    if (max_v <= min_v || max_v - min_v > 64 * 1024 * 1024 || eh->e_entry < min_v || eh->e_entry >= max_v) {
+        free(raw); return false;
+    }
+    size_t img_sz = (size_t)(max_v - min_v + 4096);
+    uint8_t *raw_mem = calloc(1, img_sz + 4096);
+    if (!raw_mem) { free(raw); return false; }
+    uint8_t *mem = (uint8_t *)(((uintptr_t)raw_mem + 4095) & ~(uintptr_t)4095);
+    uint32_t load_bias = (eh->e_type == 3) ? ((uint32_t)(uintptr_t)mem - min_v) : 0;
+    for (int i = 0; i < eh->e_phnum; i++) {
+        if (ph[i].p_type == 1 && ph[i].p_offset + ph[i].p_filesz <= len) {
+            uint8_t *dst = (eh->e_type == 3) ? (mem + (ph[i].p_vaddr - min_v)) : (uint8_t *)(uintptr_t)ph[i].p_vaddr;
+            memcpy(dst, raw + ph[i].p_offset, (size_t)ph[i].p_filesz);
+        }
+    }
+    uint32_t init_arr_v = 0, init_arr_sz = 0;
+    if (eh->e_type == 3 && dyn_ph) {
+        const Elf32_Dyn *dyn = (const Elf32_Dyn *)(mem + (dyn_ph->p_vaddr - min_v));
+        uint32_t rel_v = 0, rel_sz = 0;
+        for (; dyn->d_tag != 0; dyn++) {
+            if (dyn->d_tag == 17 /* DT_REL */) rel_v = dyn->d_val;
+            else if (dyn->d_tag == 18 /* DT_RELSZ */) rel_sz = dyn->d_val;
+            else if (dyn->d_tag == 25 /* DT_INIT_ARRAY */) init_arr_v = dyn->d_val;
+            else if (dyn->d_tag == 27 /* DT_INIT_ARRAYSZ */) init_arr_sz = dyn->d_val;
+        }
+        if (rel_v && rel_sz) {
+            const Elf32_Rel *rel = (const Elf32_Rel *)(mem + (rel_v - min_v));
+            size_t cnt = (size_t)(rel_sz / sizeof(Elf32_Rel));
+            for (size_t i = 0; i < cnt; i++) {
+                uint8_t rt = (uint8_t)(rel[i].r_info & 0xFFU);
+                if (rt == 8 /* R_386_RELATIVE */ || rt == 1 /* R_386_32 */) {
+                    uint32_t *slot = (uint32_t *)(mem + (rel[i].r_offset - min_v));
+                    *slot += load_bias;
+                }
+            }
+        }
+    }
+    if (tls_ph && tls_ph->p_memsz > 0 && tls_ph->p_memsz <= 65536) {
+        size_t align = (size_t)(tls_ph->p_align >= 8 ? tls_ph->p_align : 8);
+        size_t real_span = ((size_t)tls_ph->p_memsz + align - 1) & ~(align - 1);
+        size_t pre = (real_span > 256) ? real_span : 256;
+        uint8_t *tbuf = (uint8_t *)calloc(1, pre + 256);
+        if (tbuf) {
+            uint8_t *tp = (uint8_t *)(((uintptr_t)(tbuf + pre + 63)) & ~(uintptr_t)63);
+            if (tls_ph->p_filesz > 0 && tls_ph->p_offset + tls_ph->p_filesz <= len) {
+                memcpy(tp - real_span, raw + tls_ph->p_offset, (size_t)tls_ph->p_filesz);
+            }
+            *(uint32_t *)tp = (uint32_t)(uintptr_t)tp;
+            arch_set_tls_base32((uint32_t)(uintptr_t)tp);
+            if (g_nosp_tls_buf) free(g_nosp_tls_buf);
+            g_nosp_tls_buf = tbuf;
+        }
+    }
+    if (init_arr_v && init_arr_sz >= 4) {
+        const uint32_t *ctors = (const uint32_t *)(mem + (init_arr_v - min_v));
+        size_t n_ctors = (size_t)(init_arr_sz / 4);
+        for (size_t i = 0; i < n_ctors; i++) {
+            if (ctors[i] && ctors[i] != ~0U) {
+                void (*ctor)(void) = (void (*)(void))(uintptr_t)ctors[i];
+                ctor();
+            }
+        }
+    }
+    uint32_t entry = load_bias + eh->e_entry;
+    free(raw);
+    snprintf(g_cur_arg, sizeof(g_cur_arg), "%s", arg ? arg : "");
+    typedef void (*ElfAppEntry)(const NovaAppApi *, const char *);
+    ElfAppEntry fn = (ElfAppEntry)(uintptr_t)entry;
+    serial_printf("[NOSP] Launching %s (ELF32 entry=%p)\n", path, (void *)(uintptr_t)entry);
+    fn(&g_api, g_cur_arg);
+    return true;
+#else
     if (len < sizeof(Elf64_Ehdr)) { free(raw); return false; }
 
     const Elf64_Ehdr *eh = (const Elf64_Ehdr *)raw;
@@ -228,6 +362,7 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
     uint64_t min_v = ~0ULL, max_v = 0;
     const Elf64_Phdr *ph = (const Elf64_Phdr *)(raw + eh->e_phoff);
     const Elf64_Phdr *dyn_ph = NULL;
+    const Elf64_Phdr *tls_ph = NULL;
     for (int i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type == 1 /* PT_LOAD */) {
             if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset + ph[i].p_filesz > len) {
@@ -237,6 +372,8 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
             if (ph[i].p_vaddr + ph[i].p_memsz > max_v) max_v = ph[i].p_vaddr + ph[i].p_memsz;
         } else if (ph[i].p_type == 2 /* PT_DYNAMIC */) {
             dyn_ph = &ph[i];
+        } else if (ph[i].p_type == 7 /* PT_TLS */) {
+            tls_ph = &ph[i];
         }
     }
     if (max_v <= min_v || max_v - min_v > 64 * 1024 * 1024 || eh->e_entry < min_v || eh->e_entry >= max_v) {
@@ -283,6 +420,25 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
     }
     (void)dest_base;
 
+    /* Set up ELF Variant II TLS block (%fs:0 = tp, .tdata/.tbss at negative offsets)
+     * and keep it resident because GUI .NOSP callbacks run after app_main returns. */
+    if (tls_ph && tls_ph->p_memsz > 0 && tls_ph->p_memsz <= 65536) {
+        size_t align = (size_t)(tls_ph->p_align >= 8 ? tls_ph->p_align : 8);
+        size_t real_span = ((size_t)tls_ph->p_memsz + align - 1) & ~(align - 1);
+        size_t pre = (real_span > 256) ? real_span : 256;
+        uint8_t *tbuf = (uint8_t *)calloc(1, pre + 256);
+        if (tbuf) {
+            uint8_t *tp = (uint8_t *)(((uintptr_t)(tbuf + pre + 63)) & ~(uintptr_t)63);
+            if (tls_ph->p_filesz > 0 && tls_ph->p_offset + tls_ph->p_filesz <= len) {
+                memcpy(tp - real_span, raw + tls_ph->p_offset, (size_t)tls_ph->p_filesz);
+            }
+            *(uint64_t *)tp = (uint64_t)(uintptr_t)tp;
+            nosp_write_fs_base((uint64_t)(uintptr_t)tp);
+            if (g_nosp_tls_buf) free(g_nosp_tls_buf);
+            g_nosp_tls_buf = tbuf;
+        }
+    }
+
     if (init_arr_v && init_arr_sz >= 8) {
         const uint64_t *ctors = (const uint64_t *)(mem + (init_arr_v - min_v));
         size_t n_ctors = (size_t)(init_arr_sz / 8);
@@ -303,6 +459,7 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
     serial_printf("[NOSP] Launching %s (ELF64 entry=%p)\n", path, (void *)(uintptr_t)entry);
     fn(&g_api, g_cur_arg);
     return true;
+#endif
 }
 
 /* ============================================================================

@@ -22,7 +22,7 @@
 #define E1000_REG_RAL0   0x5400
 #define E1000_REG_RAH0   0x5404
 
-#define RX_DESC_CNT 32
+#define RX_DESC_CNT 64
 #define TX_DESC_CNT 16
 
 typedef struct __attribute__((packed)) {
