@@ -21,9 +21,21 @@ typedef struct {
     uint64_t magic;
 } DukAllocHdr;
 
+/* Early-init static BSS arena so C++ .init_array constructors work before g_duk_api is set */
+static uint8_t s_early_heap[512 * 1024];
+static size_t  s_early_used = 0;
+
 void *malloc(size_t sz) {
-    if (!g_duk_api || !g_duk_api->malloc_fn) return NULL;
     if (sz == 0) sz = 1;
+    if (!g_duk_api || !g_duk_api->malloc_fn) {
+        size_t need = (sizeof(DukAllocHdr) + sz + 15) & ~(size_t)15;
+        if (s_early_used + need > sizeof(s_early_heap)) return NULL;
+        DukAllocHdr *h = (DukAllocHdr *)(s_early_heap + s_early_used);
+        s_early_used += need;
+        h->sz = sz;
+        h->magic = 0x44554B31554D454DULL;
+        return (void *)(h + 1);
+    }
     DukAllocHdr *h = (DukAllocHdr *)g_duk_api->malloc_fn(sizeof(DukAllocHdr) + sz + 16);
     if (!h) return NULL;
     h->sz = sz;
@@ -32,7 +44,11 @@ void *malloc(size_t sz) {
 }
 
 void free(void *ptr) {
-    if (!ptr || !g_duk_api || !g_duk_api->free_fn) return;
+    if (!ptr) return;
+    if ((uint8_t *)ptr >= s_early_heap && (uint8_t *)ptr < s_early_heap + sizeof(s_early_heap)) {
+        return; /* Static early-init bump block */
+    }
+    if (!g_duk_api || !g_duk_api->free_fn) return;
     DukAllocHdr *h = ((DukAllocHdr *)ptr) - 1;
     g_duk_api->free_fn(h);
 }

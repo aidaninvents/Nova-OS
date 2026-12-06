@@ -90,11 +90,13 @@ void NovaContainer::delete_font(litehtml::uint_ptr hFont) {
 }
 
 litehtml::pixel_t NovaContainer::text_width(const char* text, litehtml::uint_ptr hFont) {
-    if (!text) return 0;
+    if (!text || !*text) return 0;
     uint32_t sz = 16;
     if (hFont) {
         sz = reinterpret_cast<NovaFont*>(hFont)->size_px;
     }
+    int32_t w = ::measure_text(text, sz);
+    if (w >= 0) return static_cast<litehtml::pixel_t>(static_cast<float>(w));
     uint32_t char_w = (sz * 8) / 16;
     if (char_w < 5) char_w = 5;
     size_t len = std::strlen(text);
@@ -143,14 +145,44 @@ void NovaContainer::draw_list_marker(litehtml::uint_ptr /*hdc*/,
     ::draw_rect(x, y, w, h, to_argb(marker.color));
 }
 
-void NovaContainer::load_image(const char* /*src*/, const char* /*baseurl*/, bool /*redraw_on_ready*/) {
-    /* Images are fetched synchronously or cached by Nova OS image decoder */
+void NovaContainer::clear_image_cache() {
+    for (auto& e : m_images) {
+        if (e.pixels) {
+            ::free(e.pixels);
+            e.pixels = nullptr;
+        }
+    }
+    m_images.clear();
 }
 
-void NovaContainer::get_image_size(const char* /*src*/, const char* /*baseurl*/, litehtml::size& sz) {
-    /* Default placeholder dimensions when image metadata is not pre-cached */
-    sz.width  = 0;
-    sz.height = 0;
+const ImageCacheEntry* NovaContainer::find_or_load_image(const char* src, const char* baseurl) {
+    if (!src || !*src) return nullptr;
+    std::string full = resolve_url(src, baseurl);
+    if (full.empty()) return nullptr;
+    for (const auto& e : m_images) {
+        if (e.url == full) return e.pixels ? &e : nullptr;
+    }
+    if (m_images.size() >= 24) return nullptr;
+    int32_t w = 0, h = 0;
+    uint32_t* px = ::image_fetch_decode(full.c_str(), &w, &h);
+    ImageCacheEntry ent{ full, (px && w > 0) ? w : 0, (px && h > 0) ? h : 0, px };
+    m_images.push_back(ent);
+    return ent.pixels ? &m_images.back() : nullptr;
+}
+
+void NovaContainer::load_image(const char* src, const char* baseurl, bool /*redraw_on_ready*/) {
+    find_or_load_image(src, baseurl);
+}
+
+void NovaContainer::get_image_size(const char* src, const char* baseurl, litehtml::size& sz) {
+    const ImageCacheEntry* e = find_or_load_image(src, baseurl);
+    if (e && e->w > 0 && e->h > 0) {
+        sz.width  = litehtml::pixel_t(static_cast<float>(e->w));
+        sz.height = litehtml::pixel_t(static_cast<float>(e->h));
+    } else {
+        sz.width  = 0;
+        sz.height = 0;
+    }
 }
 
 void NovaContainer::draw_background(litehtml::uint_ptr /*hdc*/,
@@ -176,21 +208,12 @@ void NovaContainer::draw_image(litehtml::uint_ptr /*hdc*/,
                                const litehtml::background_layer& layer,
                                const std::string& url,
                                const std::string& base_url) {
-    std::string full = resolve_url(url.c_str(), base_url.c_str());
-    if (full.empty()) return;
-
-    size_t len = 0;
-    char* raw = ::https_fetch(full.c_str(), &len);
-    if (!raw) return;
+    const ImageCacheEntry* e = find_or_load_image(url.c_str(), base_url.c_str());
+    if (!e || !e->pixels || e->w <= 0 || e->h <= 0) return;
 
     int32_t x = static_cast<int32_t>(layer.origin_box.x);
     int32_t y = static_cast<int32_t>(layer.origin_box.y);
-    int32_t w = static_cast<int32_t>(layer.origin_box.width);
-    int32_t h = static_cast<int32_t>(layer.origin_box.height);
-    if (w > 0 && h > 0 && len >= static_cast<size_t>(w) * static_cast<size_t>(h) * 4) {
-        ::draw_image(x, y, w, h, reinterpret_cast<const uint32_t*>(raw));
-    }
-    ::free(raw);
+    ::draw_image(x, y, e->w, e->h, e->pixels);
 }
 
 void NovaContainer::draw_linear_gradient(litehtml::uint_ptr hdc,
@@ -249,7 +272,8 @@ void NovaContainer::draw_borders(litehtml::uint_ptr /*hdc*/,
 /* =========================================================================
  * Document, CSS Import, Clipping & Click Callbacks
  * ========================================================================= */
-void NovaContainer::set_caption(const char* /*caption*/) {
+void NovaContainer::set_caption(const char* caption) {
+    if (caption && *caption) ::set_page_title(caption);
 }
 
 void NovaContainer::set_base_url(const char* base_url) {

@@ -23,8 +23,11 @@ extern char* https_fetch(const char* url, size_t* out_len);
 /* Framebuffer & UI drawing hooks (color is 0xAARRGGBB) */
 extern void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t argb);
 extern void draw_text(int32_t x, int32_t y, const char* text, uint32_t argb, uint32_t font_size_px);
+extern int32_t measure_text(const char* text, uint32_t font_size_px);
 extern void draw_image(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t* bgra_pixels);
+extern uint32_t* image_fetch_decode(const char* url, int32_t* out_w, int32_t* out_h);
 extern void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h);
+extern void set_page_title(const char* title);
 
 /* Input globals exported by Nova OS assembly */
 extern volatile int32_t mouse_x;
@@ -49,6 +52,9 @@ int browser_on_click(int32_t x, int32_t y);
 
 /* RDI = delta_y -> clamps scroll offset and returns updated scroll_y */
 int32_t browser_scroll(int32_t delta_y);
+
+/* Returns full rendered document height in CSS px */
+int32_t browser_get_height(void);
 
 /* Returns last clicked anchor URL (or NULL if none), and clears it */
 const char* browser_get_pending_url(void);

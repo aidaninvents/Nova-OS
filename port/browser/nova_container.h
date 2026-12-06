@@ -19,12 +19,20 @@ struct ClipEntry {
     int32_t h;
 };
 
+struct ImageCacheEntry {
+    std::string url;
+    int32_t     w;
+    int32_t     h;
+    uint32_t*   pixels;
+};
+
 class NovaContainer : public litehtml::document_container {
 public:
     NovaContainer(uint32_t viewport_w, uint32_t viewport_h);
     ~NovaContainer() override = default;
 
     void set_viewport(uint32_t w, uint32_t h);
+    void clear_image_cache();
     const char* pending_url() const { return m_pending_url.empty() ? nullptr : m_pending_url.c_str(); }
     void clear_pending_url() { m_pending_url.clear(); }
 
@@ -85,11 +93,13 @@ private:
     static uint32_t to_argb(const litehtml::web_color& c);
     std::string resolve_url(const char* url, const char* base_url) const;
 
-    uint32_t               m_vp_w;
-    uint32_t               m_vp_h;
-    std::string            m_base_url;
-    std::string            m_pending_url;
-    std::vector<ClipEntry> m_clip_stack;
+    uint32_t                    m_vp_w;
+    uint32_t                    m_vp_h;
+    std::string                 m_base_url;
+    std::string                 m_pending_url;
+    std::vector<ClipEntry>      m_clip_stack;
+    std::vector<ImageCacheEntry> m_images;
+    const ImageCacheEntry*      find_or_load_image(const char* src, const char* baseurl);
 };
 
 } // namespace nova

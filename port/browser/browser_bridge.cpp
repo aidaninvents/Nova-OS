@@ -36,6 +36,7 @@ extern "C" int browser_load_html(const char* html, const char* base_url) {
     if (!html) return -1;
 
     g_container->clear_pending_url();
+    g_container->clear_image_cache();
     if (base_url && *base_url) {
         g_container->set_base_url(base_url);
     } else {
@@ -92,16 +93,13 @@ extern "C" int browser_on_click(int32_t x, int32_t y) {
 
     const char* next_url = g_container->pending_url();
     if (next_url && *next_url) {
-        size_t len = 0;
-        char* page = ::https_fetch(next_url, &len);
-        if (page) {
-            browser_load_html(page, next_url);
-            ::free(page);
-            return 1;
-        }
-        return 1;
+        return 2; /* Caller inspects browser_get_pending_url() & navigates cleanly */
     }
     return handled ? 1 : 0;
+}
+
+extern "C" int32_t browser_get_height(void) {
+    return g_document ? static_cast<int32_t>(g_document->height()) : static_cast<int32_t>(g_vp_h);
 }
 
 extern "C" int32_t browser_scroll(int32_t delta_y) {
