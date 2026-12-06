@@ -63,7 +63,7 @@ static void api_disk_info(int idx, char *out, size_t sz) {
     else snprintf(out, sz, "%s (%llu MB, %s)", d->dev_name, (unsigned long long)d->size_mb, d->model);
 }
 static void api_rtc(int *y, int *mo, int *d, int *h, int *mi, int *s) {
-    NovaRtcTime t; rtc_read(&t);
+    NovaRtcTime t; state_local_time(&g_state, &t);
     if (y) *y = t.year;
     if (mo) *mo = t.month;
     if (d) *d = t.day;

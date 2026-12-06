@@ -17,6 +17,23 @@ static bool g_ctx_open = false;
 static int  g_ctx_x = 0, g_ctx_y = 0;
 static bool g_act_banner = true;
 
+static void tray_layout(int sw, char *tstr, size_t tsz, const char **nstr_out,
+                        int *ck_x, int *ck_w, int *net_x, int *kbl_x, int *bell_x) {
+    NovaRtcTime rtc; state_local_time(&g_state, &rtc);
+    state_format_time(&g_state, &rtc, true, tstr, tsz);
+    int cw = gfx_measure_text(FONT_14_REG, tstr);
+    if (cw < 48) cw = 48;
+    const NovaNetState *ns = net_state();
+    const char *nstr = ns->dhcp_ok ? (g_state.wifi_connected ? "WiFi OK" : "LAN OK") : (ns->nic_found ? "No IP" : "Offline");
+    int nw = gfx_measure_text(FONT_12_REG, nstr);
+    if (nstr_out) *nstr_out = nstr;
+    *ck_w = cw + 12;
+    *ck_x = sw - 10 - *ck_w;
+    *net_x = *ck_x - 10 - nw;
+    *kbl_x = *net_x - 50;
+    *bell_x = *kbl_x - 42;
+}
+
 static UiInput g_start_search = {0};
 
 static char g_toast_title[64] = {0};
@@ -826,14 +843,16 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         g_start_search.focused = g_start_open;
                         handled = true;
                     }
-                    /* Notification bell toggle */
-                    if (!handled && pt_in_rect(ev.mx, ev.my, sw - 252, sh - 40, 34, 32)) {
+                    /* Tray hit testing using shared layout */
+                    char _tbuf[40]; int ck_x, ck_w, net_x, kbl_x, bell_x;
+                    tray_layout(sw, _tbuf, sizeof(_tbuf), NULL, &ck_x, &ck_w, &net_x, &kbl_x, &bell_x);
+                    if (!handled && pt_in_rect(ev.mx, ev.my, bell_x, sh - 40, 34, 32)) {
                         g_notif_open = !g_notif_open;
                         g_start_open = false;
                         handled = true;
                     }
                     /* Keyboard layout pill toggle */
-                    if (!handled && pt_in_rect(ev.mx, ev.my, sw - 210, sh - 38, 42, 28) && g_state.keyboard_layout_2[0]) {
+                    if (!handled && pt_in_rect(ev.mx, ev.my, kbl_x, sh - 38, 42, 28) && g_state.keyboard_layout_2[0]) {
                         char t[16]; snprintf(t, sizeof(t), "%s", g_state.keyboard_layout);
                         snprintf(g_state.keyboard_layout, 16, "%s", g_state.keyboard_layout_2);
                         snprintf(g_state.keyboard_layout_2, 16, "%s", t);
@@ -841,8 +860,14 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         handled = true;
                     }
                     /* Network status shortcut */
-                    if (!handled && pt_in_rect(ev.mx, ev.my, sw - 164, sh - 38, 64, 28)) {
+                    if (!handled && pt_in_rect(ev.mx, ev.my, net_x - 4, sh - 38, ck_x - net_x, 28)) {
                         ui_launch_app("wifi", NULL);
+                        handled = true;
+                    }
+                    /* Clock pill -> Settings Time & Date */
+                    if (!handled && pt_in_rect(ev.mx, ev.my, ck_x, sh - 40, ck_w, 32)) {
+                        g_start_open = false; g_notif_open = false;
+                        ui_launch_app("settings", "time");
                         handled = true;
                     }
                     /* Running window taskbar pills */
@@ -1178,26 +1203,27 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 tx += 152;
             }
 
-            /* Tray: Bell, Keyboard pill, Network status, RTC clock */
+            /* Tray: Bell, Keyboard pill, Network status, Local Clock */
+            char tstr[40]; const char *nstr = NULL;
+            int ck_x, ck_w, net_x, kbl_x, bell_x;
+            tray_layout(sw, tstr, sizeof(tstr), &nstr, &ck_x, &ck_w, &net_x, &kbl_x, &bell_x);
+
             int unread = ui_unread_notif_count();
-            if (pt_in_rect(mx, my, sw - 252, sh - 40, 34, 32) || g_notif_open)
-                gfx_fill_round_rect(sw - 252, sh - 40, 34, 32, 6, 0x330078D4U);
-            gfx_draw_bell_icon(sw - 243, sh - 33, (v103 && !dark) ? 0xFF0F172AU : (dark ? 0xFFF1F5F9U : 0xFF1E293BU), unread);
+            if (pt_in_rect(mx, my, bell_x, sh - 40, 34, 32) || g_notif_open)
+                gfx_fill_round_rect(bell_x, sh - 40, 34, 32, 6, 0x330078D4U);
+            gfx_draw_bell_icon(bell_x + 9, sh - 33, (v103 && !dark) ? 0xFF0F172AU : (dark ? 0xFFF1F5F9U : 0xFF1E293BU), unread);
 
             char kbl[8];
             snprintf(kbl, sizeof(kbl), "%s", input_active_layout());
             for (int k = 0; kbl[k]; k++) if (kbl[k] >= 'a' && kbl[k] <= 'z') kbl[k] -= 32;
-            gfx_fill_round_rect(sw - 210, sh - 38, 42, 28, 6, v103 ? 0x44FFFFFFU : (dark ? 0xFF1E293BU : 0xFFE2E8F0U));
-            gfx_draw_text(FONT_12_REG, sw - 200, sh - 32, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), kbl);
+            gfx_fill_round_rect(kbl_x, sh - 38, 42, 28, 6, v103 ? 0x44FFFFFFU : (dark ? 0xFF1E293BU : 0xFFE2E8F0U));
+            gfx_draw_text(FONT_12_REG, kbl_x + 10, sh - 32, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), kbl);
 
-            const NovaNetState *ns = net_state();
-            const char *nstr = ns->dhcp_ok ? (g_state.wifi_connected ? "WiFi OK" : "LAN OK") : (ns->nic_found ? "No IP" : "Offline");
-            gfx_draw_text(FONT_12_REG, sw - 160, sh - 32, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFCBD5E1U : 0xFF1E293BU), nstr);
+            gfx_draw_text(FONT_12_REG, net_x, sh - 32, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFCBD5E1U : 0xFF1E293BU), nstr);
 
-            NovaRtcTime rtc; rtc_read(&rtc);
-            char tstr[32];
-            snprintf(tstr, sizeof(tstr), "%02d:%02d:%02d", rtc.hour, rtc.minute, rtc.second);
-            gfx_draw_text(FONT_14_REG, sw - 96, sh - 33, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), tstr);
+            if (pt_in_rect(mx, my, ck_x, sh - 40, ck_w, 32))
+                gfx_fill_round_rect(ck_x, sh - 40, ck_w, 32, 6, 0x330078D4U);
+            gfx_draw_text(FONT_14_REG, ck_x + 6, sh - 33, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), tstr);
 
             /* 7. Start menu, Notification Center & Context menu overlays */
             draw_start_menu(dark, mx, my);

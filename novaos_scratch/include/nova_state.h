@@ -2,6 +2,7 @@
 #define NOVA_STATE_H
 
 #include "nova_types.h"
+#include "nova_arch.h"
 
 #ifndef NOVA_TARGET_103
 #define NOVA_TARGET_103 0
@@ -40,6 +41,11 @@ typedef struct {
     char     boot_spinner[32];     /* "newbootspin.fnt" / "oldbootspin.fnt" */
     char     theme[16];            /* "light" / "dark" */
     bool     aero;                 /* Nova Aero glossy translucent glass effects */
+    int      tz_offset_min;        /* Timezone offset in minutes from CMOS/UTC */
+    int      time_manual_min;      /* Manual date/time adjustment in minutes */
+    bool     time_24h;             /* true=24h, false=12h AM/PM */
+    bool     time_show_sec;        /* show seconds in taskbar clock */
+    bool     time_show_date;       /* show MM/DD date in taskbar clock */
     bool     display_auto;
     int      disp_w, disp_h;
     char     username[32];
@@ -68,5 +74,8 @@ const char *state_tr(const NovaState *st, const char *key);
 const char *state_app_name(const NovaState *st, const char *id, const char *fallback);
 int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
 int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
+void state_local_time(const NovaState *st, NovaRtcTime *out);
+void state_format_time(const NovaState *st, const NovaRtcTime *t, bool include_date, char *out, size_t sz);
+void state_tz_label(int tz_min, char *out, size_t sz);
 
 #endif
