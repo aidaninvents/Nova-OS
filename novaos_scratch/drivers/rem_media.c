@@ -571,13 +571,16 @@ void media_scan_all(NovaMediaDev devs_out[3]) {
 int media_list_dir(NovaMediaKind kind, const char *subpath, NovaMediaFile *out, int max_n) {
     if (kind == MEDIA_DVD) {
         if (!g_dvd.present) return 0;
-        if (subpath && *subpath && strcmp(subpath, "/") != 0) {
-            uint32_t lba = 0, sz = 0; bool isd = false;
-            const char *nm = (*subpath == '/') ? subpath + 1 : subpath;
-            if (iso_find_file(g_dvd.root_lba, g_dvd.root_sz, nm, &lba, &sz, &isd) && isd) {
-                return iso_parse_dir(lba, sz, nm, out, max_n);
+        if (subpath && *subpath) {
+            const char *nm = subpath;
+            while (*nm == '/' || *nm == '\\') nm++;
+            if (*nm) {
+                uint32_t lba = 0, sz = 0; bool isd = false;
+                if (iso_find_file(g_dvd.root_lba, g_dvd.root_sz, nm, &lba, &sz, &isd) && isd) {
+                    return iso_parse_dir(lba, sz, nm, out, max_n);
+                }
+                return 0;
             }
-            return 0;
         }
         return iso_parse_dir(g_dvd.root_lba, g_dvd.root_sz, "", out, max_n);
     }
@@ -591,7 +594,9 @@ bool media_read_file(NovaMediaKind kind, const char *path, uint8_t **data_out, s
     if (kind == MEDIA_DVD) {
         if (!g_dvd.present) return false;
         uint32_t cur_lba = g_dvd.root_lba, cur_sz = g_dvd.root_sz;
-        char tmp[160]; snprintf(tmp, sizeof(tmp), "%s", path[0] == '/' ? path + 1 : path);
+        while (*path == '/' || *path == '\\') path++;
+        char tmp[160]; snprintf(tmp, sizeof(tmp), "%s", path);
+        for (int k = 0; tmp[k]; k++) if (tmp[k] == '\\') tmp[k] = '/';
         char *sl = strchr(tmp, '/');
         if (sl) {
             *sl = '\0';

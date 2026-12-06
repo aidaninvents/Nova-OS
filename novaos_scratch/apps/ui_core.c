@@ -258,6 +258,24 @@ static void exec_notif_action(const char *action) {
     else if (strcmp(action, "chrome") == 0) ui_launch_app("chrome", NULL);
 }
 
+static int push_eol_status_notif(bool show_toasts) {
+    char eol_dt[16] = {0};
+    int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
+    if (dleft < 0) {
+        ui_push_notification("eol-final-upd", "End of Support Reached",
+            "Support ended for this build. Final security update has released and App Shop is closed (Terminal: open \"appshop.nosp\" - revive).",
+            "update", "Update Now?", true, show_toasts);
+        return 1;
+    }
+    if (dleft <= 7) {
+        ui_push_notification("eol-local-check", "Nova OS Support Notice",
+            "Your version of Nova OS is about to go out of support (<= 7 days left), which means u wont receive security updates.",
+            "update", "Update Now?", true, show_toasts);
+        return 1;
+    }
+    return 0;
+}
+
 void ui_poll_server_notifications(bool show_toasts) {
     g_last_notif_poll = timer_ms();
     const char *urls[2] = {
@@ -270,12 +288,7 @@ void ui_poll_server_notifications(bool show_toasts) {
         free(dat); dat = NULL;
     }
     if (!dat) {
-        /* Offline fallback EOL warning: trigger ONLY within 1 week (<= 7 days) of regular EOL */
-        if (state_days_to_eol(g_state.build, NULL, NULL, 0) <= 7) {
-            ui_push_notification("eol-local-check", "Nova OS Support Notice",
-                "Your version of Nova OS is about to go out of support, which means u wont receive security updates.",
-                "update", "Update Now?", true, show_toasts);
-        }
+        push_eol_status_notif(show_toasts);
         return;
     }
     const char *cur = (const char *)dat;
@@ -319,12 +332,7 @@ void ui_poll_server_notifications(bool show_toasts) {
         }
         cur = cb + 1;
     }
-    if (!eol_pushed && state_days_to_eol(g_state.build, NULL, NULL, 0) <= 7) {
-        ui_push_notification("eol-local-check", "Nova OS Support Notice",
-            "Your version of Nova OS is about to go out of support, which means u wont receive security updates.",
-            "update", "Update Now?", true, show_toasts);
-        added++;
-    }
+    if (!eol_pushed) added += push_eol_status_notif(show_toasts);
     free(dat);
     serial_printf("[NOTIF] Polled server feed (%d active notices)\n", added);
 }
@@ -569,9 +577,10 @@ static void draw_start_menu(bool dark, int mx, int my) {
         gfx_fill_round_rect(mx0, my0, mw, mh, 6, bg);
         if (g_state.aero) draw_aero_gloss(mx0, my0, mw, 52, 6);
         gfx_stroke_round_rect(mx0, my0, mw, mh, 6, g_state.aero ? 0x99FFFFFFU : 0xFF1D4ED8U);
-        gfx_draw_text(FONT_14_BLD, mx0 + 16, my0 + 12, fg, "Nova OS 1.03 Start Menu");
+        gfx_draw_text(FONT_14_BLD, mx0 + 16, my0 + 12, fg,
+                      is_minimal_dot1() ? "Nova OS EOL Security Start" : "Nova OS 1.03 Start Menu");
         char sub[64];
-        snprintf(sub, sizeof(sub), "%s • 1.03.5000.1 (Patched)", g_state.username);
+        snprintf(sub, sizeof(sub), "%s • %s", g_state.username, g_state.build);
         gfx_draw_text(FONT_12_REG, mx0 + 16, my0 + 32, dark ? 0xFF93C5FDU : 0xFF082F49U, sub);
 
         int ty = my0 + 58, col = 0, row = 0, all_n = 0;

@@ -18,11 +18,11 @@ REPO_OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/nosp_repo_2750
 TMP_ELF = Path("/tmp/nosp_elf_27500_v2")
 
 CATALOG_META = [
-    ("chrome",     "Nova Chrome 131", "Chrome.NOSP",       "27500.202612p3", "BearSSL TLS 1.2 Chrome 131 with 24 FPS real video playback & AC'97 audio"),
+    ("chrome",     "Nova Chrome 131", "Chrome.NOSP",       "27500.202612p4", "BearSSL TLS 1.2 Chrome 131 with Duktape JS + 24 FPS HD video"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
-    ("terminal",   "Terminal",        "Terminal.NOSP",     "27500.202612", "Nova Shell for FAT32 C:\\ & ICMP ping (ELF64)"),
+    ("terminal",   "Terminal",        "Terminal.NOSP",     "27500.202612p4", "Nova Console (open \"appshop.nosp\" - revive, eol, FAT32 & ping)"),
     ("notepad",    "Notepad",         "Notepad.NOSP",      "27500.202612", "Persistent FAT32 text editor (ELF64)"),
     ("sysmonitor", "System Monitor",  "SystemMonitor.NOSP","27500.202612", "Kernel uptime, disk & .NOSP diagnostics (ELF64)"),
     ("diskutil",   "Disk Manager",    "DiskManager.NOSP",  "27500.202612", "Storage & FAT32 partition inspector (ELF64)"),
@@ -415,13 +415,38 @@ def main():
         "-Wl,-Bsymbolic", "-Wl,-e,app_main", "-Wl,-z,norelro",
     ]
 
+    dk_dir = ROOT / "third_party" / "duktape"
+    dk_setjmp_o = TMP_ELF / "duk_setjmp.o"
+    dk_libc_o = TMP_ELF / "nova_duk_libc.o"
+    dk_core_o = TMP_ELF / "duktape.o"
+    subprocess.run(["nasm", "-f", "elf64", str(dk_dir / "duk_setjmp.asm"), "-o", str(dk_setjmp_o)], check=True)
+    dk_cflags = [
+        "-m64", "-ffreestanding", "-nostdlib", "-fno-stack-protector",
+        "-fPIE", "-fvisibility=hidden", "-fno-plt",
+        "-U__linux__", "-U__gnu_linux__", "-U__GLIBC__", "-U__unix__", "-U__unix", "-Uunix",
+        "-mno-red-zone", "-O2",
+        f"-I{ROOT / 'include'}", f"-I{dk_dir / 'compat'}", f"-I{dk_dir}",
+    ]
+    subprocess.run(["gcc", *dk_cflags, "-c", str(dk_dir / "nova_duk_libc.c"), "-o", str(dk_libc_o)], check=True)
+    if not dk_core_o.exists() or (dk_dir / "duktape.c").stat().st_mtime > dk_core_o.stat().st_mtime:
+        subprocess.run(["gcc", *dk_cflags, "-c", str(dk_dir / "duktape.c"), "-o", str(dk_core_o)], check=True)
+
     catalog_pkgs = []
     for app_id, name, filename, ver, desc in CATALOG_META:
         src = APPS_SRC / f"{app_id}.c"
         if not src.exists():
             raise SystemExit(f"Missing {src}")
         elf_path = TMP_ELF / f"{app_id}.elf"
-        subprocess.run(["gcc", *cflags, str(src), "-o", str(elf_path)], check=True)
+        if app_id == "chrome":
+            ch_cflags = [
+                *cflags, "-DNOVA_SDK_NO_MEM",
+                f"-I{dk_dir}", f"-I{dk_dir / 'compat'}",
+                str(src), str(dk_core_o), str(dk_libc_o), str(dk_setjmp_o),
+                "-o", str(elf_path),
+            ]
+            subprocess.run(["gcc", *ch_cflags], check=True)
+        else:
+            subprocess.run(["gcc", *cflags, str(src), "-o", str(elf_path)], check=True)
 
         # Verify ONLY R_X86_64_RELATIVE (no external symbols / GOT_DAT)
         rel_out = subprocess.check_output(["readelf", "-r", str(elf_path)], text=True)
@@ -562,9 +587,17 @@ def main():
         "27200": Path("/tmp/n27200_v1/novaos.elf"),
         "27100": Path("/tmp/n27100_v1/novaos.elf"),
         "1.03.5000.1": Path("/tmp/n103_v1/novaos.elf"),
+        "1.00.0000.1": Path("/tmp/ndot1_10000001/novaos.elf"),
+        "1.01.0000.1": Path("/tmp/ndot1_10100001/novaos.elf"),
+        "1.02.0000.1": Path("/tmp/ndot1_10200001/novaos.elf"),
+        "1.02.1000.1": Path("/tmp/ndot1_10210001/novaos.elf"),
+        "1.02.2000.1": Path("/tmp/ndot1_10220001/novaos.elf"),
+        "1.02.3000.1": Path("/tmp/ndot1_10230001/novaos.elf"),
+        "1.02.4000.1": Path("/tmp/ndot1_10240001/novaos.elf"),
+        "1.02.5000.1": Path("/tmp/ndot1_10250001/novaos.elf"),
     }
     for btag, ksrc in kern_sources.items():
-        fname = "novaos-10350001.elf" if btag == "1.03.5000.1" else f"novaos-{btag}.elf"
+        fname = f"novaos-{btag.replace('.', '')}.elf"
         if ksrc.exists() and ksrc.stat().st_size > 100000:
             (kern_dir / fname).write_bytes(ksrc.read_bytes())
             kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fname}"
@@ -572,36 +605,42 @@ def main():
     k275_url = kern_urls.get("27500", "")
     k103_url = kern_urls.get("1.03.5000.1", "")
 
-    # --- Monthly Security Updates + Multi-Beta Selector + Latest Chrome Patches for ALL versions ---
+    # --- Monthly Security Updates + Multi-Beta Selector + EOL .1 Point Releases ---
+    from datetime import date as _date
+    today = _date.today()
+    def is_eol_soon(ed):
+        d = _date.fromisoformat(ed)
+        return (d - today).days <= 7
+
     upd_dir = REPO_OUT / "updates"
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     updates = [
         {
-            "package_id": "UT27500-202612-P3",
+            "package_id": "UT27500-202612-P4",
             "target_build": "27500",
             "beta_target": "27500",
-            "title": "Nova OS 2.00 Beta 6 (Build 27500) + Nova Aero + Chrome 131",
+            "title": "Nova OS 2.00 Beta 6 (27500): Time Settings + Chrome 131 Duktape JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "SR",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2026-12-30"),
             "eol_date": "2026-12-30",
-            "notes": "Upgrades to Beta 6 Build 27500, Chrome 131 (24 FPS MP4 video + AC'97 audio), native .NOSP execution",
+            "notes": "Beta 6 Build 27500 with embedded Duktape JavaScript engine, Time Settings, Nova Aero & native .NOSP",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27500", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P3.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P4.json",
         },
         {
             "package_id": "UT27400-BETA5",
             "target_build": "27400",
             "beta_target": "27400",
-            "title": "Nova OS 2.00 Beta 5 (Build 27400) + Nova Aero + Chrome 131",
+            "title": "Nova OS 2.00 Beta 5 (Build 27400) + Time Settings + Chrome 131 JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "SR",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2026-12-25"),
             "eol_date": "2026-12-25",
-            "notes": "Install Beta 5 (Build 27400) kernel + Chrome 131 (.NOSP)",
+            "notes": "Install Beta 5 (Build 27400) kernel + Chrome 131 Duktape JS (.NOSP)",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27400", k275_url),
@@ -611,12 +650,12 @@ def main():
             "package_id": "UT27300-BETA4",
             "target_build": "27300",
             "beta_target": "27300",
-            "title": "Nova OS 2.00 Beta 4 (Build 27300) + Nova Aero + Chrome 131",
+            "title": "Nova OS 2.00 Beta 4 (Build 27300) + Time Settings + Chrome 131 JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "SR",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2026-12-22"),
             "eol_date": "2026-12-22",
-            "notes": "Install Beta 4 (Build 27300) kernel + Chrome 131 (.NOSP)",
+            "notes": "Install Beta 4 (Build 27300) kernel + Chrome 131 Duktape JS (.NOSP)",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27300", k275_url),
@@ -626,12 +665,12 @@ def main():
             "package_id": "UT27200-BETA3",
             "target_build": "27200",
             "beta_target": "27200",
-            "title": "Nova OS 2.00 Beta 3 (Build 27200) + Nova Aero + Chrome 131",
+            "title": "Nova OS 2.00 Beta 3 (Build 27200) + Time Settings + Chrome 131 JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "SR",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2026-12-21"),
             "eol_date": "2026-12-21",
-            "notes": "Install Beta 3 (Build 27200) kernel + Chrome 131 (.NOSP)",
+            "notes": "Install Beta 3 (Build 27200) kernel + Chrome 131 Duktape JS (.NOSP)",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27200", k275_url),
@@ -641,141 +680,127 @@ def main():
             "package_id": "UT27100-BETA2",
             "target_build": "27100",
             "beta_target": "27100",
-            "title": "Nova OS 2.00 Beta 2 (Build 27100) + Nova Aero + Chrome 131",
+            "title": "Nova OS 2.00 Beta 2 (Build 27100) + Time Settings + Chrome 131 JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "SR",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2026-12-21"),
             "eol_date": "2026-12-21",
-            "notes": "Install Beta 2 (Build 27100) kernel + Chrome 131 (.NOSP)",
+            "notes": "Install Beta 2 (Build 27100) kernel + Chrome 131 Duktape JS (.NOSP)",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27100", k275_url),
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27100-BETA2.json",
         },
         {
-            "package_id": "UT10350001-202612-P3",
+            "package_id": "UT10350001-202612-P4",
             "target_build": "1.03.5000.1",
-            "title": "Patch KB202612-P4 for 1.03.5000.1: Nova Aero + Chrome 131 HD + Security",
+            "title": "Patch KB202612-P4 for 1.03.5000.1: Time Settings + Chrome 131 Duktape JS + Nova Aero",
             "security_month": "2026-12-P4",
             "channel": "LTS",
-            "eol_soon": False,
+            "eol_soon": is_eol_soon("2027-12-05"),
             "eol_date": "2027-12-05",
-            "notes": "1.03 classic UI + Chrome 131 real 24 FPS video + native .NOSP + Dec security",
+            "notes": "1.03 classic UI + Time Settings + Nova Aero + Chrome 131 JavaScript Engine + native .NOSP",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P3.json",
-        },
-        {
-            "package_id": "UT27500-202612-P2",
-            "target_build": "27500",
-            "title": "Patch KB202612-P2: Smooth YouTube + Wi-Fi Fix + Security (Reboot Required)",
-            "security_month": "2026-12-P2",
-            "channel": "MR/SR",
-            "eol_soon": True,
-            "eol_date": "2027-01-15",
-            "notes": "Superseded by KB202612-P3",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k275_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P2.json",
-        },
-        {
-            "package_id": "UT10350001-202612-P2",
-            "target_build": "1.03.5000.1",
-            "title": "Patch KB202612-P2 for 1.03.5000.1",
-            "security_month": "2026-12-P2",
-            "channel": "LTS",
-            "eol_soon": True,
-            "eol_date": "2027-01-15",
-            "notes": "Superseded by KB202612-P3",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P2.json",
-        },
-        {
-            "package_id": "UT10350001F1035000",
-            "target_build": "1.03.5000",
-            "title": "Upgrade NovaOS 1.03.5000 -> 1.03.5000.1 (Nova Aero + Chrome 131)",
-            "security_month": "2026-12-P4",
-            "channel": "MR",
-            "eol_soon": False,
-            "eol_date": "2027-11-21",
-            "notes": "Updates 1.03.5000 to 1.03.5000.1 keeping classic 1.03 GUI and spinner",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001F1035000.json",
-        },
-        {
-            "package_id": "UT10350001F1025000",
-            "target_build": "1.02.5000",
-            "title": "Upgrade NovaOS 1.02.5000 LTS -> 1.03.5000.1 (Nova Aero + Chrome 131)",
-            "security_month": "2026-12-P4",
-            "channel": "LTS",
-            "eol_soon": False,
-            "eol_date": "2027-11-20",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001F1025000.json",
-        },
-        {
-            "package_id": "UT10350001F1015000",
-            "target_build": "1.01.5000",
-            "title": "Upgrade NovaOS 1.01.5000 -> 1.03.5000.1 (Dec 2026 Security)",
-            "security_month": "2026-12-P4",
-            "channel": "LTS",
-            "eol_soon": True,
-            "eol_date": "2026-12-10",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001F1015000.json",
-        },
-        {
-            "package_id": "UT10350001F100",
-            "target_build": "1.00",
-            "title": "Upgrade NovaOS 1.00 -> 1.03.5000.1 (Dec 2026 Security)",
-            "security_month": "2026-12-P4",
-            "channel": "LTS",
-            "eol_soon": True,
-            "eol_date": "2026-12-07",
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001F100.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P4.json",
         },
     ]
+
+    # Legacy 1.00 - 1.02.5000 -> .1 Final EOL Security Updates (adds ONLY Update option + Notifications!)
+    dot1_specs = [
+        ("1.00",       "1.00.0000.1", "2026-12-07"),
+        ("1.00.0000",  "1.00.0000.1", "2026-12-07"),
+        ("1.01",       "1.01.0000.1", "2026-12-10"),
+        ("1.01.0000",  "1.01.0000.1", "2026-12-10"),
+        ("1.02.0000",  "1.02.0000.1", "2026-12-10"),
+        ("1.02.1000",  "1.02.1000.1", "2026-12-14"),
+        ("1.02.2000",  "1.02.2000.1", "2026-12-14"),
+        ("1.02.3000",  "1.02.3000.1", "2026-12-15"),
+        ("1.02.4000",  "1.02.4000.1", "2026-12-15"),
+        ("1.02.5000",  "1.02.5000.1", "2027-11-20"),
+    ]
+    for src_b, dst_b, eol_d in dot1_specs:
+        pkg_id = f"EOL-DOT1-{dst_b.replace('.', '')}"
+        updates.append({
+            "package_id": pkg_id,
+            "target_build": src_b,
+            "title": f"Final EOL Security Update {src_b} -> {dst_b} (Update + Notifications)",
+            "security_month": "2026-12-EOL",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon(eol_d),
+            "eol_date": eol_d,
+            "notes": f"Appends .1 ({dst_b}) with ONLY the Update option and Notifications UI.",
+            "nosp_filename": "",
+            "nosp_url": "",
+            "kernel_url": kern_urls.get(dst_b, k103_url),
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+        })
+
+    # Upgrade path from 1.03.0000..1.03.5000 & .1 builds -> 1.03.5000.1 Full Security LTS
+    for src_103, eol_d in [
+        ("1.03.0000", "2026-12-20"), ("1.03.1000", "2026-12-21"),
+        ("1.03.2000", "2026-12-21"), ("1.03.3000", "2026-12-21"),
+        ("1.03.4000", "2026-12-21"), ("1.03.5000", "2027-11-21"),
+    ] + [(d, "2027-01-31") for d in sorted(set(x[1] for x in dot1_specs))]:
+        pkg_id = f"UT10350001F{src_103.replace('.', '')}"
+        updates.append({
+            "package_id": pkg_id,
+            "target_build": src_103,
+            "title": f"Security Rollup {src_103} -> 1.03.5000.1 LTS (Dec 2026)",
+            "security_month": "2026-12-P4",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon(eol_d),
+            "eol_date": eol_d,
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "kernel_url": k103_url,
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+        })
+
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
-    (REPO_OUT / "updates.json").write_text(json.dumps({"security_month": "2026-12-P3", "supported_versions": ["27500", "27400", "27300", "27200", "27100", "1.03.5000.1", "1.03.5000", "1.02.5000", "1.01.5000", "1.00"], "updates": updates}, indent=2))
+    supported_list = [
+        "27500", "27400", "27300", "27200", "27100", "27000",
+        "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000",
+        "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000",
+        "1.01.0000", "1.00.0000",
+        "1.00.0000.1", "1.01.0000.1", "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
+        "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
+    ]
+    (REPO_OUT / "updates.json").write_text(json.dumps({"security_month": "2026-12-P4", "supported_versions": supported_list, "updates": updates}, indent=2))
 
-    # Standalone downloadable patch bundle (KB202612-P3)
+    # Standalone downloadable patch bundle (KB202612-P4)
     import zipfile
-    patch_zip = REPO_OUT / "NovaOS-KB202612-P3-Chrome131-Patch.zip"
+    patch_zip = REPO_OUT / "NovaOS-KB202612-P4-Chrome131-Patch.zip"
     with zipfile.ZipFile(patch_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write(REPO_OUT / "Chrome.NOSP", "Chrome.NOSP")
-        zf.write(upd_dir / "UT27500-202612-P3.json", "UT27500-202612-P3.json")
-        zf.write(upd_dir / "UT10350001-202612-P3.json", "UT10350001-202612-P3.json")
+        zf.write(REPO_OUT / "Terminal.NOSP", "Terminal.NOSP")
+        zf.write(upd_dir / "UT27500-202612-P4.json", "UT27500-202612-P4.json")
+        zf.write(upd_dir / "UT10350001-202612-P4.json", "UT10350001-202612-P4.json")
         zf.writestr("README-PATCH.txt",
-                    "Nova OS KB202612-P3 Downloadable Patch\n"
-                    "- Upgrades Chrome.NOSP to Chrome 131 (27500.202612p3: genuine 24 FPS video + AC'97 PCM)\n"
-                    "- Enables multi-Beta selector (27100..27500) directly from 1.03.5000.1 + native .NOSP execution\n")
-    (REPO_OUT / "NovaOS-Patch-KB202612-P3-Chrome131.NOSP").write_bytes((REPO_OUT / "Chrome.NOSP").read_bytes())
+                    "Nova OS KB202612-P4 Downloadable Patch\n"
+                    "- Embeds Duktape 2.7.0 JavaScript Engine into standalone Chrome.NOSP\n"
+                    "- Adds Time & Date Settings + Nova Aero + 1-Week EOL + App Shop Console Revive\n")
+    (REPO_OUT / "NovaOS-Patch-KB202612-P4-Chrome131.NOSP").write_bytes((REPO_OUT / "Chrome.NOSP").read_bytes())
+    # Copy updated packages into release_27500/ too
+    rel_dir = ROOT.parent / "release_27500"
+    if rel_dir.exists():
+        shutil.copy2(REPO_OUT / "Chrome.NOSP", rel_dir / "Chrome.NOSP")
+        shutil.copy2(REPO_OUT / "Chrome.NOSP", rel_dir / "NovaOS-Patch-KB202612-P4-Chrome131.NOSP")
+        shutil.copy2(patch_zip, rel_dir / "NovaOS-KB202612-P4-Chrome131-Patch.zip")
 
-    # --- Notifications feed (End-of-Support warning 1 week before regular EOL + Latest Update) ---
+    # --- Notifications feed (End-of-Support warning STRICTLY when <= 7 days before regular EOL!) ---
     notifs = {
-        "server_time": "2026-12-05T19:00:00Z",
+        "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
             {
                 "id": "eol-warn-202612-100",
-                "target": "1.00,1.00.0000",
+                "target": "1.00,1.00.0000,0.8.5648,0.9.5167",
                 "type": "eol_warning",
                 "eol_date": "2026-12-07",
                 "title": "Nova OS Support Notice",
-                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL), which means u wont receive security updates.",
+                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL). A final .1 security update is releasing and App Shop will close.",
                 "action": "update",
                 "action_label": "Update Now?",
             },
@@ -785,7 +810,7 @@ def main():
                 "type": "eol_warning",
                 "eol_date": "2026-12-10",
                 "title": "Nova OS Support Notice",
-                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL), which means u wont receive security updates.",
+                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL). A final .1 security update is releasing and App Shop will close.",
                 "action": "update",
                 "action_label": "Update Now?",
             },
@@ -794,14 +819,14 @@ def main():
                 "target": "all",
                 "type": "security",
                 "title": "Patch KB202612-P4 Available",
-                "message": "Nova Aero Glossy Glass + Chrome 131 Full-Video HD YouTube + Chromium Live Web + Native .NOSP!",
+                "message": "Chrome 131 JavaScript Engine (Duktape) + Time Settings + Nova Aero + Console EOL Tools!",
                 "action": "update",
                 "action_label": "Update Now?",
             },
         ],
     }
     (REPO_OUT / "notifications.json").write_text(json.dumps(notifs, indent=2))
-    print(f"[UPDATES] Wrote updates.json + Patch KB202612-P2 + notifications.json")
+    print(f"[UPDATES] Wrote updates.json ({len(updates)} entries) + Patch KB202612-P4 + notifications.json")
 
 
 if __name__ == "__main__":

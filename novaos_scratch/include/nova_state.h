@@ -16,7 +16,16 @@
 #define NOVA_BETA_NUM 6
 #endif
 
+#ifndef NOVA_MINIMAL_DOT1
+#define NOVA_MINIMAL_DOT1 0
+#endif
+
+#ifndef NOVA_BUILD_STR
+#define NOVA_BUILD_STR ""
+#endif
+
 static inline bool is_103_ui(void) { return NOVA_TARGET_103 != 0; }
+static inline bool is_minimal_dot1(void) { return NOVA_MINIMAL_DOT1 != 0; }
 
 typedef struct {
     char id[32];
@@ -46,6 +55,7 @@ typedef struct {
     bool     time_24h;             /* true=24h, false=12h AM/PM */
     bool     time_show_sec;        /* show seconds in taskbar clock */
     bool     time_show_date;       /* show MM/DD date in taskbar clock */
+    bool     appshop_revived;      /* override App Shop EOL lock via console -revive */
     bool     display_auto;
     int      disp_w, disp_h;
     char     username[32];
