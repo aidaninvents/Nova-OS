@@ -22,9 +22,20 @@ extern char* https_fetch(const char* url, size_t* out_len);
 
 /* Framebuffer & UI drawing hooks (color is 0xAARRGGBB) */
 extern void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t argb);
+extern void draw_rect_r(int32_t x, int32_t y, int32_t w, int32_t h,
+                        int32_t r_tl, int32_t r_tr, int32_t r_br, int32_t r_bl, uint32_t argb);
+extern void draw_border_r(int32_t x, int32_t y, int32_t w, int32_t h,
+                          int32_t bt, int32_t bb, int32_t bl, int32_t br,
+                          int32_t r_tl, int32_t r_tr, int32_t r_br, int32_t r_bl,
+                          uint32_t c_top, uint32_t c_bot, uint32_t c_left, uint32_t c_right);
 extern void draw_text(int32_t x, int32_t y, const char* text, uint32_t argb, uint32_t font_size_px);
+extern void draw_text_w(int32_t x, int32_t y, const char* text, uint32_t argb,
+                        uint32_t font_size_px, int32_t weight, int32_t italic);
 extern int32_t measure_text(const char* text, uint32_t font_size_px);
+extern int32_t measure_text_w(const char* text, uint32_t font_size_px, int32_t weight, int32_t italic);
 extern void draw_image(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t* bgra_pixels);
+extern void draw_image_scaled(int32_t x, int32_t y, int32_t dst_w, int32_t dst_h,
+                              int32_t src_w, int32_t src_h, const uint32_t* bgra_pixels);
 extern uint32_t* image_fetch_decode(const char* url, int32_t* out_w, int32_t* out_h);
 extern void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h);
 extern void set_page_title(const char* title);

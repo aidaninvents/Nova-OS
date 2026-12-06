@@ -86,7 +86,7 @@ static void boot_kernel_common(void) {
         gfx_draw_boot_splash(is_103_ui(), f * 2,
 #if NOVA_TARGET_103
                              "Starting NovaOS...",
-                             "NovaOS 1.03.5000.1 • Bare-Metal x86_64 Security Kernel");
+                             (NOVA_BUILD_STR[0] ? "NovaOS " NOVA_BUILD_STR " • Bare-Metal x86_64 Bugfix Kernel" : "NovaOS 1.03.5000.2 • Bare-Metal x86_64 Bugfix Kernel"));
 #else
                              g_state.version_label[0] ? g_state.version_label : "Starting Nova OS 2.00 Beta...",
                              "Bare-Metal x86_64 HAL • Detecting ATA/AHCI, WiFi & e1000");
@@ -125,23 +125,25 @@ static void boot_kernel_common(void) {
                 const char *idn = (strcasecmp(afs[i].name, "Terminal.NOSP") == 0) ? "terminal" : "chrome";
                 char ep[64];
                 snprintf(ep, sizeof(ep), "C:\\Apps\\%s.elf", idn);
-                bool need = !vfs_exists(ep);
-                if (!need) {
-                    uint8_t *ex = NULL; size_t exl = 0;
-                    if (vfs_read_file(ep, &ex, &exl)) {
-                        if (exl + sizeof(Nosp275Hdr) != afs[i].size) need = true;
-                        free(ex);
-                    } else need = true;
-                }
-                if (need) {
-                    uint8_t *np = NULL; size_t nl = 0; char aid[32] = {0}, err[64] = {0};
-                    if (media_read_file(MEDIA_DVD, afs[i].path, &np, &nl) && np) {
+                uint8_t *np = NULL; size_t nl = 0;
+                if (media_read_file(MEDIA_DVD, afs[i].path, &np, &nl) && np && nl > sizeof(Nosp275Hdr)) {
+                    size_t elf_sz = nl - sizeof(Nosp275Hdr);
+                    bool need = !vfs_exists(ep);
+                    if (!need) {
+                        uint8_t *ex = NULL; size_t exl = 0;
+                        if (vfs_read_file(ep, &ex, &exl)) {
+                            if (exl != elf_sz || memcmp(ex, np + sizeof(Nosp275Hdr), exl) != 0) need = true;
+                            free(ex);
+                        } else need = true;
+                    }
+                    if (need) {
+                        char aid[32] = {0}, err[64] = {0};
                         vfs_mkdir_p("C:\\Packages"); vfs_mkdir_p("C:\\Apps");
                         char pdst[64]; snprintf(pdst, sizeof(pdst), "C:\\Packages\\%s", afs[i].name);
                         vfs_write_file(pdst, np, nl);
                         nosp_unpack_to_apps(np, nl, aid, sizeof(aid), err, sizeof(err));
-                        free(np);
                     }
+                    free(np);
                 }
             }
         }

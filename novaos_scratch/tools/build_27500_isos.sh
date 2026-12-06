@@ -3,14 +3,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="/tmp/n275_v2"
-OUT103="/tmp/n103_v1"
+OUT103="/tmp/n1032_v1"
 REL_DIR="$ROOT/../release_27500"
 mkdir -p "$OUT" "$OUT103" "$REL_DIR"
 
-echo "=== 1. Compiling Bare-Metal x86_64 Kernels (Betas 27100..27500 & 1.03.5000.1) ==="
+echo "=== 1. Compiling Bare-Metal x86_64 Kernels (Betas 27100..27500 & 1.03.5000.2 Bugfix) ==="
 bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27500 6
 cp -u "$OUT/libbearssl.a" "$OUT103/libbearssl.a"
-bash "$ROOT/tools/build_kernel.sh" "$OUT103" 1 10350001 0
+bash "$ROOT/tools/build_kernel.sh" "$OUT103" 1 10350002 0 0 "1.03.5000.2"
 for pair in "27400:5" "27300:4" "27200:3" "27100:2"; do
     B_NUM="${pair%%:*}"
     B_IDX="${pair##*:}"
@@ -155,7 +155,7 @@ make_iso "NovaOS-2.00-Beta6-27500-EN.iso" "EN"
 make_iso "NovaOS-2.00-Beta6-27500-ES.iso" "ES"
 make_iso "NovaOS-2.00-Beta6-27500-IT.iso" "IT"
 
-echo "=== 5. Packing NVBP275 bootpack for 1.03.5000.1 & Building 1.03.5000.1 ISOs ==="
+echo "=== 5. Packing NVBP275 bootpack for 1.03.5000.2 & Building 1.03.5000.2 Bugfix ISOs (1.03.5000.1 frozen) ==="
 python3 - <<PY
 import struct
 from pathlib import Path
@@ -190,7 +190,7 @@ make_iso_103() {
         for appn in Chrome.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP; do
             [ -f "$patch_src/$appn" ] && cp "$patch_src/$appn" "$stage/apps/$appn"
         done
-        cp "$patch_src/updates/UT10350001-202612-P3.json" "$stage/patches/UT10350001-202612-P3.json" 2>/dev/null || true
+        cp "$patch_src/updates/UT10350002-202612-P5.json" "$stage/patches/UT10350002-202612-P5.json" 2>/dev/null || true
     fi
     if [ "$mode" = "MultiLang" ]; then
         cat > "$stage/boot/grub/grub.cfg" <<'EOF'
@@ -200,15 +200,15 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "NovaOS 1.03.5000.1 (Security Patched) - English (US)" {
+menuentry "NovaOS 1.03.5000.2 (Bugfix + Chrome ES2023) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "NovaOS 1.03.5000.1 (Security Patched) - Italiano (IT)" {
+menuentry "NovaOS 1.03.5000.2 (Bugfix + Chrome ES2023) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "NovaOS 1.03.5000.1 (Security Patched) - Espanol (ES)" {
+menuentry "NovaOS 1.03.5000.2 (Bugfix + Chrome ES2023) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
@@ -221,18 +221,18 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "NovaOS 1.03.5000.1 (Security Patched)" {
+menuentry "NovaOS 1.03.5000.2 (Bugfix + Chrome ES2023)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
 EOF
     fi
-    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_103" >/dev/null 2>&1
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_1032" >/dev/null 2>&1
     ls -lh "$REL_DIR/$iso_name"
 }
 
-make_iso_103 "NovaOS-1.03.5000.1-MultiLang.iso" "MultiLang"
-make_iso_103 "NovaOS-1.03.5000.1-EN.iso" "EN"
+make_iso_103 "NovaOS-1.03.5000.2-MultiLang.iso" "MultiLang"
+make_iso_103 "NovaOS-1.03.5000.2-EN.iso" "EN"
 
 echo "=== 6. Building Removable Media Driver Packs (Floppy FAT12, USB FAT32, DVD ISO) ==="
 if [ -d "$REL_DIR/sample_wifi_nosp" ]; then

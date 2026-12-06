@@ -8,14 +8,16 @@ Single Letter logo:
 
 **Nova OS** (as of **December 5, 2026**) is a 100% bare-metal x86_64 operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernel, BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64 applications.
 
-## What's New (December 2026 Security Update • P4)
-- **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on both `1.03.5000.1` and `2.00` builds.
+## What's New (December 2026 Bugfix & Browser Upgrade • P5 / 1.03.5000.2)
+- **Upgraded Bare-Metal `Chrome.NOSP` (HTML5 + CSS3 + TrueType + SVG + QuickJS ES2023)**:
+  - **QuickJS 0.8.0 (ES2023)** replaces Duktape natively inside bare-metal `Chrome.NOSP` (`3.79 MB` PIE ELF64, Zero Linux): `let`/`const`, arrow functions, classes, template literals, `Promise`/microtasks, BigInt (`LibBF`), RegExp, plus `document.getElementById`, `querySelector`, `document.write`, `alert`, `console.log`, `onclick`, and external `<script src>`.
+  - **Smooth Anti-Aliased TrueType Typography (`stb_truetype.h` + Embedded `DejaVuSans.ttf` / `Bold`)**: 1024-glyph LRU atlas cache with crisp UTF-8 bullets, italic oblique shear, bold weights, and proportional kerning.
+  - **Full Image & Vector Stack + Modern CSS3 Surfaces**: `stb_image.h` (`PNG`, `JPEG`, `GIF`, `BMP`, `TGA`), **NanoSVG** (`SVG` + `data:` URIs) with kernel bilinear alpha preservation, anti-aliased SDF `border-radius` cards & pills (`draw_rect_r` / `draw_border_r`), multi-stop CSS linear/radial gradients, Flexbox, CSS Grid (`1fr` tracks/gaps), tables, and BearSSL TLS 1.2 networking.
+  - **NovaOS `1.03.5000.2` LTS Bugfix Release**: Stops updating `1.03.5000.1` and releases `1.03.5000.2` (bilinear alpha fix + quote-aware HTML parser + full `1.00` and above OTA server support).
+- **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on `1.03.5000.x` and `2.00` builds.
 - **Time & Date Settings**: Click the taskbar clock or open **Settings → Time & Date** to switch between `24-Hour` and `12-Hour AM/PM` formats, toggle seconds/taskbar date, cycle or fine-tune UTC time zones (`-30m` / `+30m`), adjust clock/calendar offsets (`±1 Day`, `±1 Hr`, `±1 Min`), and persist settings across reboots (`C:\SYSTEM\STATE.INI`).
 - **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
-- **Nova Chrome 131 (`.NOSP`) — Full HTML5 + CSS3 + JS + HD Video**:
-  - **Embedded Gumbo WHATWG HTML5 Parser + LiteHTML CSS3 Layout Engine + Duktape 2.7.0 ES5/ES6 JavaScript** natively inside bare-metal `Chrome.NOSP` (`2.05 MB` PIE ELF64, Zero Linux): full CSS3 cascade, `<style>`, external `<link rel="stylesheet">`, Flexbox, CSS Grid (`1fr` tracks/gaps), box model, borders, tables, rounded badges, image decoding, anchor click navigation, interactive `chrome://css` & `chrome://js` test pages, `document.getElementById`, `querySelector`, `document.write`, `alert`, `console.log`, `onclick`, and external `<script src>`.
-  - **Live Chromium Mode (`Web: Live`)**: Bridges real desktop Blink/V8 viewports via Chromium CDP over [nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py) for heavy web apps (because the bare-metal `.NOSP` kernel omits Linux/POSIX/X11/glibc ABIs required to execute a ~600 MB desktop Chrome binary natively).
-  - Full-video **`720x405 HD`** (`20 FPS`) & **`640x360`** (`360p`) YouTube playback with synchronized `22050 Hz` AC'97 PCM audio chunks and seek support across the entire video via the host relay + BearSSL HTTPS fallback.
+- **Live Chromium Mode (`Web: Live`)**: Bridges real desktop Blink/V8 viewports via Chromium CDP over [nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py) for heavy web apps (because the bare-metal `.NOSP` kernel omits Linux/POSIX/X11/glibc ABIs required to execute a ~600 MB desktop Chrome binary natively), alongside **`720x405 HD`** (`20 FPS`) / `360p` AC'97 YouTube playback.
 - **EOL Security Policy & Console App Shop Revive**:
   - Within **7 days** before a build's Regular End of Support (`27500` Dec 30, `2x` betas Dec 21–25, and `1.03.5000.1` Dec 5 2027 are NOT triggered early), Nova OS alerts the user.
   - Once Regular EOL ends: a **Final Security Update** releases (`1.00–1.02.5000` receive `.1` minimal updates adding **ONLY** the **Update** option & **Notifications**; `1.03–1.03.5000.1` & Betas receive final security updates) and **App Shop closes** for that build.
@@ -32,7 +34,7 @@ Requires Ubuntu / WSL with `gcc`, `nasm`, `ld`, `xorriso`, `grub-mkrescue`, `mto
 
 ```bash
 cd novaos_scratch
-# Build all 6 bare-metal kernels (27100..27500 + 1.03.5000.1) & hybrid BIOS+UEFI ISOs:
+# Build all 6 bare-metal kernels (27100..27500 + 1.03.5000.2 bugfix) & hybrid BIOS+UEFI ISOs:
 bash tools/build_27500_isos.sh
 
 # Build full .NOSP catalog, 2,112 Wi-Fi driver packages, updates.json & notifications.json:
@@ -56,7 +58,8 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 - Nova OS 1.01.0000 Build 0000
 - Nova OS 1.02.0000 Build 0000 .. Nova OS 1.02.5000 LTS Build 5000
 - Nova OS 1.03.0000 Build 0000 .. Nova OS 1.03.5000 LTS Build 5000
-- **Nova OS 1.03.5000.1 LTS** *(Dec 2026 Security LTS — classic 1.03 UI + old spinner + Nova Aero + Chrome 131 + multi-Beta upgrade support)*
+- **Nova OS 1.03.5000.1 LTS** *(Frozen Dec 2026 Security LTS — classic 1.03 UI + old spinner + Nova Aero + multi-Beta upgrade support)*
+- **Nova OS 1.03.5000.2 LTS** *(Dec 6, 2026 Bugfix LTS — upgrades `1.03.5000.1` + upgraded bare-metal Chrome ES2023/TTF/SVG + bilinear alpha fix)*
 
 **2X:**
 - Nova OS 2.00 Beta 1 Build 27000
@@ -106,7 +109,8 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 | 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
 | 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
 | 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | Dec 21, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (350d left) |
-| **1.03.5000.1** | **Nova OS 1.03.5000.1 LTS** | **Hypernova 6.1 (LTS)** | **Dec 5, 2026** | **Dec 5, 2027** | **Jan 5, 2028** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (364d left) |
+| 1.03.5000.1 | Nova OS 1.03.5000.1 LTS | Hypernova 6.1 (Frozen LTS) | Dec 5, 2026 | Dec 5, 2027 | Jan 5, 2028 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (364d left) |
+| **1.03.5000.2** | **Nova OS 1.03.5000.2 LTS** | **Hypernova 6.2 (Bugfix LTS)** | **Dec 6, 2026** | **Dec 5, 2027** | **Jan 5, 2028** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (364d left) |
 | 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
 | 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
 | 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |

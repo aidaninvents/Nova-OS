@@ -318,9 +318,12 @@ void gfx_draw_img(const NovaImg *img, int x, int y) {
     int x1 = MIN(c.x1, x + img->w), y1 = MIN(c.y1, y + img->h);
     if (x0 >= x1 || y0 >= y1) return;
 
-    /* Fast path for opaque 32-bit images (wallpapers & decoded JPEG video frames) */
+    /* Fast path for opaque full-frame images (wallpapers & decoded JPEG video frames) */
     size_t npx = (size_t)img->w * (size_t)img->h;
-    bool opaque = ((img->argb[0] >> 24) == 255U && (img->argb[npx >> 1] >> 24) == 255U &&
+    bool opaque = (img->w >= 512 && img->h >= 256 &&
+                   (img->argb[0] >> 24) == 255U &&
+                   (img->argb[img->w - 1] >> 24) == 255U &&
+                   (img->argb[npx >> 1] >> 24) == 255U &&
                    (img->argb[npx - 1] >> 24) == 255U);
     if (opaque) {
         size_t span_bytes = (size_t)(x1 - x0) * 4U;
