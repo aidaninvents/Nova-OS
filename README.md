@@ -6,9 +6,20 @@ Single Letter logo:
 
 # Nova OS
 
-**Nova OS** (as of **December 5, 2026**) is a 100% bare-metal x86_64 operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernel, BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64 applications.
+**Nova OS** (as of **December 6, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64/ELF32 applications.
 
-## What's New (December 2026 Bugfix & Browser Upgrade • P5 / 1.03.5000.2)
+## What's New (December 2026 • Beta 7 Build 27600 — 64-bit & 32-bit)
+- **Dual 64-bit (`x64`) & 32-bit (`x86`) Bare-Metal Editions**:
+  - Dedicated 64-bit (`x86_64` `ELF64`) and 32-bit (`i686` `ELF32` protected mode) kernels, unified Stage2 `ELF32`/`ELF64` disk loader (`boot/stage2_elf.c`), and full native PIE `ELF32`/`ELF64` `.NOSP` app suite (including `Chrome.NOSP` with LiteHTML + QuickJS ES2023 + BearSSL on both architectures).
+- **Lock Screen, Aero Classic vs. Aero Blur & Personalization (`Settings → Personalization`)**:
+  - Press **`Ctrl+L`** or click **Lock Screen** in Start/Clock Flyout to lock the session with optional account PIN unlock (`Boot Lock` toggle supported).
+  - Switch between **Flat Off**, **Aero Classic** (glossy gradient), and **Aero Blur** (live frosted gaussian-box background blur across titlebars, glass panels, Start menu, clock flyout, and taskbar).
+  - 7 Theme Presets, 7 accent color swatches, 6 wallpapers (`Scenic`, `Aurora`, `Midnight`, `Sunset`, `Graphite`, `Emerald`), and clickable taskbar Clock Calendar / Quick-Status Flyout + Window Snap Zones + `Ctrl+Tab` Aero Switcher.
+- **Partition Selection Setup, Existing OS Upgrade Detection & In-Explorer `.ISO` Browser (`setup.nosp`)**:
+  - Booting any Build `27600` ISO (or launching `setup.nosp` from inside a mounted `.iso` in File Explorer `M:`) scans existing partitions (`1.03.x`, `27500`, `27600`, etc.) and prompts **"Upgrade (Keep Files, Apps & Settings)"** vs. **"Fresh Install"**, with MBR 1-partition / 2-partition split, format, and target partition selection.
+- **Beta Opt-Out & Keep Current OS (`.1`/`.2`) + Google.com Bare-Metal Fix**:
+  - Enroll or **Cancel Beta Testing** / **Keep Current OS (.1/.2)** in **Settings → Update**.
+  - Fixed the `O(N^2)` heap walk freeze (`pmm_heap.c` Next-Fit roving cursor `g_rover`) and ELF `.tbss` TLS fault (`nosp_pe_loader.c` `IA32_FS_BASE` / 32-bit `%gs` GDT descriptor) so `https://www.google.com/` renders cleanly in bare-metal Chrome HTML5 mode.
 - **Upgraded Bare-Metal `Chrome.NOSP` (HTML5 + CSS3 + TrueType + SVG + QuickJS ES2023)**:
   - **QuickJS 0.8.0 (ES2023)** replaces Duktape natively inside bare-metal `Chrome.NOSP` (`3.79 MB` PIE ELF64, Zero Linux): `let`/`const`, arrow functions, classes, template literals, `Promise`/microtasks, BigInt (`LibBF`), RegExp, plus `document.getElementById`, `querySelector`, `document.write`, `alert`, `console.log`, `onclick`, and external `<script src>`.
   - **Smooth Anti-Aliased TrueType Typography (`stb_truetype.h` + Embedded `DejaVuSans.ttf` / `Bold`)**: 1024-glyph LRU atlas cache with crisp UTF-8 bullets, italic oblique shear, bold weights, and proportional kerning.
@@ -72,6 +83,7 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 - Nova OS 2.00 Beta 4 Build 27300
 - Nova OS 2.00 Beta 5 Build 27400
 - **Nova OS 2.00 Beta 6 Build 27500** *(Polaris 6 — MultiLang/EN/ES/IT)*
+- **Nova OS 2.00 Beta 7 Build 27600** *(x64 64-bit & x86 32-bit — MultiLang/EN/ES/IT: Lock Screen, Aero Blur, Partition Setup, ISO Explorer + `setup.nosp`, Google HTML5 fix)*
 
 ---
 
@@ -122,4 +134,5 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 | 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
 | 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
 | 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (19d left) |
-| **2.00.27500** | **Nova OS 2.00 Beta 6** | **Polaris 6** | **Nov 30, 2026** | **Dec 30, 2026** | **Jan 31, 2027** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (24d left) |
+| 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (24d left) |
+| **2.00.27600** | **Nova OS 2.00 Beta 7 (64-bit & 32-bit)** | **Polaris 7** | **Dec 6, 2026** | **Dec 31, 2026** | **Jan 31, 2027** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (25d left) |

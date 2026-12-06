@@ -251,6 +251,217 @@ void gfx_stroke_round_rect(int x, int y, int w, int h, int r, uint32_t argb) {
     gfx_fill_rect_alpha(x + w - 1, y + r, 1, h - 2 * r, argb);
 }
 
+/* Fast Two-Pass Integer Separable Box Blur directly over g_bb for Aero Blur glass */
+static uint32_t *g_blur_tmp = NULL;
+static size_t    g_blur_cap = 0;
+
+void gfx_blur_rect(int x, int y, int w, int h, int round_r, int blur_r) {
+    if (!g_bb || w <= 4 || h <= 4 || blur_r <= 0) return;
+    ClipRect c = cur_clip();
+    int x0 = MAX(c.x0, MAX(0, x));
+    int y0 = MAX(c.y0, MAX(0, y));
+    int x1 = MIN(c.x1, MIN(g_w, x + w));
+    int y1 = MIN(c.y1, MIN(g_h, y + h));
+    int rw = x1 - x0, rh = y1 - y0;
+    if (rw <= 2 || rh <= 2) return;
+
+    size_t need = (size_t)rw * (size_t)rh;
+    if (need > g_blur_cap) {
+        uint32_t *nb = realloc(g_blur_tmp, need * 4U);
+        if (!nb) return;
+        g_blur_tmp = nb;
+        g_blur_cap = need;
+    }
+
+    int rad = blur_r;
+    if (rad > 12) rad = 12;
+    /* Horizontal sliding-sum pass -> g_blur_tmp */
+    for (int ry = 0; ry < rh; ry++) {
+        const uint32_t *src = g_bb + (size_t)(y0 + ry) * g_w + x0;
+        uint32_t *dst = g_blur_tmp + (size_t)ry * rw;
+        uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (int kx = 0; kx <= rad && kx < rw; kx++) {
+            uint32_t p = src[kx];
+            sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
+        }
+        for (int rx = 0; rx < rw; rx++) {
+            dst[rx] = 0xFF000000U | ((sr / cnt) << 16) | ((sg / cnt) << 8) | (sb / cnt);
+            int add_x = rx + rad + 1;
+            int rem_x = rx - rad;
+            if (add_x < rw) {
+                uint32_t p = src[add_x];
+                sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
+            }
+            if (rem_x >= 0) {
+                uint32_t p = src[rem_x];
+                sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--;
+            }
+        }
+    }
+
+    /* Vertical sliding-sum pass -> back into g_bb (respecting rounded corner radius) */
+    int r = round_r;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (int rx = 0; rx < rw; rx++) {
+        int px = x0 + rx;
+        int dx = px - x;
+        uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (int ky = 0; ky <= rad && ky < rh; ky++) {
+            uint32_t p = g_blur_tmp[(size_t)ky * rw + rx];
+            sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
+        }
+        for (int ry = 0; ry < rh; ry++) {
+            int py = y0 + ry;
+            bool inside = true;
+            if (r > 0) {
+                int dy = py - y;
+                if ((dx < r || dx > w - 1 - r) && (dy < r || dy > h - 1 - r)) {
+                    int cx = (dx < r) ? r : (w - 1 - r);
+                    int cy = (dy < r) ? r : (h - 1 - r);
+                    int ddx = dx - cx, ddy = dy - cy;
+                    if (ddx * ddx + ddy * ddy > r * r) inside = false;
+                }
+            }
+            if (inside) {
+                g_bb[(size_t)py * g_w + px] = 0xFF000000U | ((sr / cnt) << 16) | ((sg / cnt) << 8) | (sb / cnt);
+            }
+            int add_y = ry + rad + 1;
+            int rem_y = ry - rad;
+            if (add_y < rh) {
+                uint32_t p = g_blur_tmp[(size_t)add_y * rw + rx];
+                sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
+            }
+            if (rem_y >= 0) {
+                uint32_t p = g_blur_tmp[(size_t)rem_y * rw + rx];
+                sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--;
+            }
+        }
+    }
+}
+
+void gfx_fill_aero_panel(int x, int y, int w, int h, int r_top, int r_bot, uint32_t tint_argb, int aero_mode) {
+    if (w <= 0 || h <= 0) return;
+    if (aero_mode == 2) {
+        int mr = MAX(r_top, r_bot);
+        gfx_blur_rect(x, y, w, h, mr, 7);
+        gfx_fill_round_rect_ex(x, y, w, h, r_top, r_bot, tint_argb);
+    } else if (aero_mode == 1) {
+        gfx_fill_round_rect_ex(x, y, w, h, r_top, r_bot, tint_argb);
+    } else {
+        gfx_fill_round_rect_ex(x, y, w, h, r_top, r_bot, tint_argb | 0xFF000000U);
+    }
+}
+
+static uint32_t lerp_rgb(uint32_t c0, uint32_t c1, int num, int den) {
+    if (den <= 0) return c0;
+    if (num <= 0) return c0;
+    if (num >= den) return c1;
+    int r = (int)((c0 >> 16) & 0xFF) + (((int)((c1 >> 16) & 0xFF) - (int)((c0 >> 16) & 0xFF)) * num) / den;
+    int g = (int)((c0 >> 8) & 0xFF) + (((int)((c1 >> 8) & 0xFF) - (int)((c0 >> 8) & 0xFF)) * num) / den;
+    int b = (int)(c0 & 0xFF) + (((int)(c1 & 0xFF) - (int)(c0 & 0xFF)) * num) / den;
+    return 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+void gfx_draw_wallpaper_preset(uint8_t wp_id, bool dark, uint32_t accent) {
+    if (wp_id == 0) {
+        const NovaImg *wp = gfx_wallpaper(dark);
+        if (wp && wp->argb) gfx_draw_img(wp, 0, 0);
+        else gfx_clear(dark ? 0xFF0A192EU : 0xFF3A8DDE);
+        return;
+    }
+    static NovaImg s_wp = {0};
+    static uint8_t s_id = 0xFF;
+    static bool s_dk = false;
+    static uint32_t s_acc = 0;
+    if (!s_wp.argb || s_wp.w != g_w || s_wp.h != g_h || s_id != wp_id || s_dk != dark || s_acc != accent) {
+        free(s_wp.argb);
+        s_wp.w = g_w; s_wp.h = g_h;
+        s_wp.argb = malloc((size_t)g_w * (size_t)g_h * 4U);
+        s_id = wp_id; s_dk = dark; s_acc = accent;
+        if (s_wp.argb) {
+            uint32_t c_tl = 0xFF0F172AU, c_tr = 0xFF1D4ED8U, c_bl = 0xFF0284C7U, c_br = 0xFF0F766EU;
+            if (wp_id == 1) { /* Aurora Wave */
+                c_tl = dark ? 0xFF061224U : 0xFF1E3A8AU; c_tr = 0xFF0D9488U;
+                c_bl = dark ? 0xFF0F172AU : 0xFF2563EBU; c_br = 0xFF7C3AEDU;
+            } else if (wp_id == 2) { /* Deep Nebula */
+                c_tl = 0xFF050816U; c_tr = 0xFF312E81U;
+                c_bl = 0xFF0F172AU; c_br = accent ? accent : 0xFF9333EAU;
+            } else if (wp_id == 3) { /* Frutiger Aqua */
+                c_tl = 0xFF0369A1U; c_tr = 0xFF38BDF8U;
+                c_bl = 0xFF0EA5E9U; c_br = 0xFF6EE7B7U;
+            } else if (wp_id == 4) { /* Sunset Silk */
+                c_tl = dark ? 0xFF2E1065U : 0xFF7C2D12U; c_tr = 0xFFEA580CU;
+                c_bl = dark ? 0xFF1E1B4BU : 0xFFDB2777U; c_br = 0xFFF59E0BU;
+            } else { /* Emerald Dusk */
+                c_tl = 0xFF022C22U; c_tr = 0xFF047857U;
+                c_bl = 0xFF064E3BU; c_br = 0xFF10B981U;
+            }
+            for (int py = 0; py < g_h; py++) {
+                uint32_t left = lerp_rgb(c_tl, c_bl, py, g_h);
+                uint32_t right = lerp_rgb(c_tr, c_br, py, g_h);
+                uint32_t *row = s_wp.argb + (size_t)py * g_w;
+                for (int px = 0; px < g_w; px++) {
+                    uint32_t base = lerp_rgb(left, right, px, g_w);
+                    /* Subtle aurora/bokeh wave highlight */
+                    int wv = ((px / 3) ^ (py / 2)) & 31;
+                    int arc = (px * 2 - py * 3);
+                    if (arc < 0) arc = -arc;
+                    if (arc < 160) {
+                        int boost = (160 - arc) / 8 + (wv >> 2);
+                        int r = MIN(255, (int)((base >> 16) & 0xFF) + boost);
+                        int g = MIN(255, (int)((base >> 8) & 0xFF) + boost);
+                        int b = MIN(255, (int)(base & 0xFF) + boost + 4);
+                        base = 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+                    }
+                    row[px] = base;
+                }
+            }
+        }
+    }
+    if (s_wp.argb) gfx_draw_img(&s_wp, 0, 0);
+}
+
+void gfx_draw_text_2x(NovaFontId fid, int x, int y, uint32_t color, const char *utf8) {
+    if (!utf8 || !g_bb) return;
+    const NovaFont *f = (fid == FONT_12_REG) ? &g_font_f12_reg :
+                        (fid == FONT_14_BLD) ? &g_font_f14_bld :
+                        (fid == FONT_22_BLD) ? &g_font_f22_bld : &g_font_f14_reg;
+    uint32_t rgb = color & 0xFFFFFFU;
+    uint32_t base_a = (color >> 24) ? (color >> 24) : 255U;
+    ClipRect cl = cur_clip();
+    int cx = x;
+    const char *p = utf8;
+    while (*p) {
+        uint8_t ch = (uint8_t)*p++;
+        const NovaGlyph *g = &f->glyphs[0];
+        for (int i = 0; i < f->count; i++) {
+            if (f->glyphs[i].cp == ch) { g = &f->glyphs[i]; break; }
+        }
+        const uint8_t *bmp = f->bitmap + g->offset;
+        int gx0 = cx + g->xoff * 2, gy0 = y + g->yoff * 2;
+        for (int row = 0; row < g->h; row++) {
+            for (int col = 0; col < g->w; col++) {
+                uint8_t cov = bmp[row * g->w + col];
+                if (cov == 0) continue;
+                uint32_t a = (base_a * cov) / 255U;
+                uint32_t col_a = (a << 24) | rgb;
+                for (int sy = 0; sy < 2; sy++) {
+                    int py = gy0 + row * 2 + sy;
+                    if (py < cl.y0 || py >= cl.y1) continue;
+                    for (int sx = 0; sx < 2; sx++) {
+                        int px = gx0 + col * 2 + sx;
+                        if (px < cl.x0 || px >= cl.x1) continue;
+                        uint32_t *d = &g_bb[(size_t)py * g_w + px];
+                        *d = alpha_blend(*d, col_a);
+                    }
+                }
+            }
+        }
+        cx += g->adv * 2;
+    }
+}
+
 void gfx_draw_shadow(int x, int y, int w, int h, int r) {
     (void)r;
     /* Fast crisp border shadow: blend only the visible outer perimeter, never the covered interior! */
@@ -467,10 +678,15 @@ void gfx_present(void) {
     volatile uint8_t *fb = (volatile uint8_t *)(uintptr_t)g_bi->fb_addr;
     uint32_t pitch = g_bi->fb_pitch ? g_bi->fb_pitch : (uint32_t)(g_w * 4);
     if (pitch == (uint32_t)(g_w * 4)) {
-        size_t qwords = ((size_t)g_w * (size_t)g_h) >> 1;
         void *d = (void *)fb;
         const void *s = (const void *)g_bb;
+#ifdef __i386__
+        size_t dwords = (size_t)g_w * (size_t)g_h;
+        __asm__ volatile("rep movsl" : "+D"(d), "+S"(s), "+c"(dwords) : : "memory");
+#else
+        size_t qwords = ((size_t)g_w * (size_t)g_h) >> 1;
         __asm__ volatile("rep movsq" : "+D"(d), "+S"(s), "+c"(qwords) : : "memory");
+#endif
         return;
     }
     for (int y = 0; y < g_h; y++) {

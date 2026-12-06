@@ -96,6 +96,7 @@ void ui_push_notification(const char *id, const char *title, const char *msg,
 void ui_poll_server_notifications(bool show_toasts);
 int  ui_unread_notif_count(void);
 void ui_trigger_prtsc(void);
+void ui_lock_screen(void);
 void ui_launch_app(const char *app_id, const char *arg);
 void ui_run_desktop(NovaBootInfo *bi);
 void ui_handle_global_event(const NovaEvent *ev);
@@ -108,5 +109,6 @@ void app_open_appstore(void);
 
 /* Installer & Setup entry (returns true to continue to desktop, false if rebooted) */
 bool run_setup_wizard(NovaBootInfo *bi);
+bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode);
 
 #endif

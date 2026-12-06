@@ -287,18 +287,20 @@ static void handle_rx_frame(const uint8_t *f, size_t len) {
         }
         if (g_tcp.state == TCP_ESTABLISHED || g_tcp.state == TCP_FIN_WAIT) {
             if (flags & 0x10) g_tcp.snd_una = ack;
-            if (tlen > 0 && seq == g_tcp.rcv_nxt) {
-                if (g_tcp.rx_len + tlen > g_tcp.rx_cap) {
-                    size_t ncap = (g_tcp.rx_cap ? g_tcp.rx_cap * 2 : 65536);
-                    while (ncap < g_tcp.rx_len + tlen) ncap *= 2;
-                    uint8_t *nb = realloc(g_tcp.rx_buf, ncap);
-                    if (nb) { g_tcp.rx_buf = nb; g_tcp.rx_cap = ncap; }
+            if (tlen > 0) {
+                if (seq == g_tcp.rcv_nxt) {
+                    if (g_tcp.rx_len + tlen > g_tcp.rx_cap) {
+                        size_t ncap = (g_tcp.rx_cap ? g_tcp.rx_cap * 2 : 65536);
+                        while (ncap < g_tcp.rx_len + tlen) ncap *= 2;
+                        uint8_t *nb = realloc(g_tcp.rx_buf, ncap);
+                        if (nb) { g_tcp.rx_buf = nb; g_tcp.rx_cap = ncap; }
+                    }
+                    if (g_tcp.rx_buf && g_tcp.rx_len + tlen <= g_tcp.rx_cap) {
+                        memcpy(g_tcp.rx_buf + g_tcp.rx_len, td, tlen);
+                        g_tcp.rx_len += tlen;
+                        g_tcp.rcv_nxt += (uint32_t)tlen;
+                    }
                 }
-                if (g_tcp.rx_buf && g_tcp.rx_len + tlen <= g_tcp.rx_cap) {
-                    memcpy(g_tcp.rx_buf + g_tcp.rx_len, td, tlen);
-                    g_tcp.rx_len += tlen;
-                }
-                g_tcp.rcv_nxt += (uint32_t)tlen;
                 tcp_send_seg(0x10, NULL, 0);
             }
             if (flags & 0x01) {
@@ -615,7 +617,7 @@ static const br_x509_class g_nx_vtable = {
 
 static int sock_read_cb(void *ctx, unsigned char *buf, size_t len) {
     (void)ctx;
-    int r = tcp_read_raw(buf, len, 12000);
+    int r = tcp_read_raw(buf, len, 6000);
     return (r > 0) ? r : -1;
 }
 static int sock_write_cb(void *ctx, const unsigned char *buf, size_t len) {
@@ -712,18 +714,17 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
 
     if (is_https) {
         br_ssl_client_context *sc = calloc(1, sizeof(*sc));
-        br_x509_minimal_context *xc_unused = NULL;
-        (void)xc_unused;
+        br_x509_minimal_context *dummy_xc = calloc(1, sizeof(*dummy_xc));
         NovaTlsX509 *nx = calloc(1, sizeof(*nx));
         uint8_t *iobuf = malloc(BR_SSL_BUFSIZE_BIDI);
-        if (!sc || !nx || !iobuf) {
-            free(sc); free(nx); free(iobuf); tcp_close();
+        uint8_t *tmp = malloc(4096);
+        if (!sc || !dummy_xc || !nx || !iobuf || !tmp) {
+            free(sc); free(dummy_xc); free(nx); free(iobuf); free(tmp); tcp_close();
             snprintf(err_out, esz, "OOM allocating TLS context");
             return false;
         }
         /* Init full client ciphers + TLS 1.2 floor + X.509 leaf key extractor */
-        br_x509_minimal_context dummy_xc;
-        br_ssl_client_init_full(sc, &dummy_xc, NULL, 0);
+        br_ssl_client_init_full(sc, dummy_xc, NULL, 0);
         br_ssl_engine_set_versions(&sc->eng, BR_TLS12, BR_TLS12);
         nx->vtable = &g_nx_vtable;
         br_ssl_engine_set_x509(&sc->eng, &nx->vtable);
@@ -739,14 +740,14 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
         if (br_sslio_write_all(&ioc, req, (size_t)rlen) < 0 || br_sslio_flush(&ioc) < 0) {
             int err = br_ssl_engine_last_error(&sc->eng);
             snprintf(err_out, esz, "TLS handshake/send error (%d)", err);
-            free(sc); free(nx); free(iobuf); tcp_close();
+            free(sc); free(dummy_xc); free(nx); free(iobuf); free(tmp); tcp_close();
             return false;
         }
-        uint8_t tmp[4096];
         size_t expected_total = 0;
         bool is_chunked_rx = false;
         for (;;) {
-            int n = br_sslio_read(&ioc, tmp, sizeof(tmp));
+            if (br_ssl_engine_current_state(&sc->eng) == BR_SSL_CLOSED) break;
+            int n = br_sslio_read(&ioc, tmp, 4096);
             if (n <= 0) break;
             if (raw_len + (size_t)n + 1 > MAX_HTTP_BYTES) break;
             if (raw_len + (size_t)n + 1 > raw_cap) {
@@ -779,15 +780,16 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
             if (expected_total && raw_len >= expected_total) break;
             if (is_chunked_rx && raw_len >= 5 && memcmp(raw + raw_len - 5, "0\r\n\r\n", 5) == 0) break;
         }
-        free(sc); free(nx); free(iobuf);
+        free(sc); free(dummy_xc); free(nx); free(iobuf); free(tmp);
     } else {
         if (!tcp_write_raw(req, (size_t)rlen)) {
             tcp_close(); snprintf(err_out, esz, "HTTP send failed"); return false;
         }
-        uint8_t tmp[4096];
+        uint8_t *tmp = malloc(4096);
+        if (!tmp) { tcp_close(); snprintf(err_out, esz, "OOM HTTP rx"); return false; }
         size_t expected_total = 0;
         for (;;) {
-            int n = tcp_read_raw(tmp, sizeof(tmp), 45000);
+            int n = tcp_read_raw(tmp, 4096, 10000);
             if (n <= 0) break;
             if (raw_len + (size_t)n + 1 > MAX_HTTP_BYTES) break;
             if (raw_len + (size_t)n + 1 > raw_cap) {
@@ -817,6 +819,7 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
             }
             if (expected_total && raw_len >= expected_total) break;
         }
+        free(tmp);
     }
     tcp_close();
 
@@ -834,6 +837,7 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
     }
     size_t hdr_len = (size_t)(hdr_end - (const char *)raw) + 4;
     char *hdr = malloc(hdr_len + 1);
+    if (!hdr) { free(raw); snprintf(err_out, esz, "OOM HTTP header"); return false; }
     memcpy(hdr, raw, hdr_len); hdr[hdr_len] = '\0';
 
     int code = 0;

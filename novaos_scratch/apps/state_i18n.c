@@ -93,7 +93,15 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     else snprintf(st->keyboard_layout, 16, "us");
     snprintf(st->update_channel, sizeof(st->update_channel), "MR");
     snprintf(st->theme, sizeof(st->theme), "light");
-    st->aero = false;
+    st->aero_mode = is_103_ui() ? 0 : 2; /* Default Aero Blur on 27600, Classic on 1.03 */
+    st->aero = (st->aero_mode > 0);
+    st->theme_preset = 0;
+    st->accent_color = 0xFF0078D4U;
+    st->wallpaper_id = 0;
+    st->lock_on_boot = false;
+    st->beta_opt_out = false;
+    st->stay_current_os = false;
+    st->install_part_lba = 2048;
     st->tz_offset_min = 0;
     st->time_manual_min = 0;
     st->time_24h = true;
@@ -149,11 +157,15 @@ bool state_save(const NovaState *st) {
     int pos = snprintf(buf, 4096,
         "build=%s\nsec_patch=%s\nedition=%s\nactivated=%d\nkey=%s\noobe=%d\n"
         "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
-        "spin=%s\ntheme=%s\naero=%d\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\nshop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
+        "spin=%s\ntheme=%s\naero=%d\naero_mode=%u\npreset=%u\naccent=%u\nwp_id=%u\nlock_boot=%d\n"
+        "beta_opt_out=%d\nstay_cur=%d\npart_lba=%u\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\n"
+        "shop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
         "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
         st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
         st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
-        st->boot_spinner, st->theme, st->aero ? 1 : 0,
+        st->boot_spinner, st->theme, st->aero ? 1 : 0, (unsigned)st->aero_mode, (unsigned)st->theme_preset,
+        (unsigned)st->accent_color, (unsigned)st->wallpaper_id, st->lock_on_boot ? 1 : 0,
+        st->beta_opt_out ? 1 : 0, st->stay_current_os ? 1 : 0, (unsigned)st->install_part_lba,
         st->tz_offset_min, st->time_manual_min, st->time_24h ? 1 : 0, st->time_show_sec ? 1 : 0, st->time_show_date ? 1 : 0,
         st->appshop_revived ? 1 : 0,
         st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
@@ -168,10 +180,13 @@ bool state_save(const NovaState *st) {
     return ok;
 }
 
+static uint32_t strtoul_simple(const char *s);
+
 bool state_load(NovaState *st) {
     uint8_t *raw = NULL; size_t sz = 0;
     if (!vfs_read_file("C:\\SYSTEM\\STATE.INI", &raw, &sz)) return false;
     state_defaults(st, "en-US");
+    bool saw_aero_mode = false;
     char *s = (char *)raw;
     while (*s) {
         char *eol = strchr(s, '\n');
@@ -198,7 +213,27 @@ bool state_load(NovaState *st) {
 #endif
             }
             else if (strcmp(k, "theme") == 0) snprintf(st->theme, 16, "%s", v);
-            else if (strcmp(k, "aero") == 0) st->aero = (atoi(v) != 0);
+            else if (strcmp(k, "aero") == 0) {
+                st->aero = (atoi(v) != 0);
+                if (!saw_aero_mode && is_103_ui()) {
+                    st->aero_mode = st->aero ? 1 : 0;
+                } else if (st->aero && st->aero_mode == 0) {
+                    st->aero_mode = 1;
+                }
+            }
+            else if (strcmp(k, "aero_mode") == 0) {
+                saw_aero_mode = true;
+                int m = atoi(v);
+                st->aero_mode = (uint8_t)(m < 0 ? 0 : (m > 2 ? 2 : m));
+                st->aero = (st->aero_mode > 0);
+            }
+            else if (strcmp(k, "preset") == 0) st->theme_preset = (uint8_t)(atoi(v) & 7);
+            else if (strcmp(k, "accent") == 0) st->accent_color = (uint32_t)strtoul_simple(v);
+            else if (strcmp(k, "wp_id") == 0) st->wallpaper_id = (uint8_t)(atoi(v) % 6);
+            else if (strcmp(k, "lock_boot") == 0) st->lock_on_boot = (atoi(v) != 0);
+            else if (strcmp(k, "beta_opt_out") == 0) st->beta_opt_out = (atoi(v) != 0);
+            else if (strcmp(k, "stay_cur") == 0) st->stay_current_os = (atoi(v) != 0);
+            else if (strcmp(k, "part_lba") == 0) st->install_part_lba = (uint32_t)atoi(v);
             else if (strcmp(k, "tz_min") == 0) st->tz_offset_min = atoi(v);
             else if (strcmp(k, "time_adj") == 0) st->time_manual_min = atoi(v);
             else if (strcmp(k, "t24") == 0) st->time_24h = (atoi(v) != 0);
@@ -284,6 +319,35 @@ const char *state_tr(const NovaState *st, const char *key) {
         }
     }
     return key;
+}
+
+static const struct { const char *name; uint32_t accent; bool dark; } g_presets[7] = {
+    {"Sky Blue (Default)",   0xFF0078D4U, false},
+    {"Midnight Slate",       0xFF38BDF8U, true},
+    {"Frutiger Aqua",        0xFF0EA5E9U, false},
+    {"Emerald Glass",        0xFF10B981U, true},
+    {"Sunset Coral",         0xFFF97316U, false},
+    {"Royal Violet",         0xFF8B5CF6U, true},
+    {"AMOLED Obsidian",      0xFFE11D48U, true},
+};
+
+const char *state_preset_name(int preset_id) {
+    if (preset_id < 0 || preset_id >= 7) preset_id = 0;
+    return g_presets[preset_id].name;
+}
+uint32_t state_preset_accent(int preset_id) {
+    if (preset_id < 0 || preset_id >= 7) preset_id = 0;
+    return g_presets[preset_id].accent;
+}
+bool state_preset_is_dark(int preset_id) {
+    if (preset_id < 0 || preset_id >= 7) preset_id = 0;
+    return g_presets[preset_id].dark;
+}
+
+static uint32_t strtoul_simple(const char *s) {
+    uint32_t v = 0;
+    while (s && *s >= '0' && *s <= '9') { v = v * 10U + (uint32_t)(*s - '0'); s++; }
+    return v;
 }
 
 const char *state_app_name(const NovaState *st, const char *id, const char *fallback) {
@@ -408,6 +472,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1") ||
                  strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strcmp(build, "27600") == 0)                                      { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
         else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }
         else if (strcmp(build, "27300") == 0)                                      { ey = 2026; em = 12; ed = 22; }

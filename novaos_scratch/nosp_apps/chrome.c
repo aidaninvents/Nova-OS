@@ -896,11 +896,11 @@ static int lh_pick_font(uint32_t font_size_px) {
 char *https_fetch(const char *url, size_t *out_len) {
     if (out_len) *out_len = 0;
     if (!g_api || !g_api->http_get_fn || !url || !*url) return NULL;
-    if (g_lh_fetch_cnt >= 16) return NULL;
+    if (g_lh_fetch_cnt >= 6) return NULL;
     g_lh_fetch_cnt++;
     uint8_t *raw = NULL; size_t sz = 0; int st = 0; char err[64] = {0};
     if (!g_api->http_get_fn(url, &raw, &sz, &st, err, sizeof(err)) || !raw) return NULL;
-    if (st != 200 || sz == 0 || sz > 1024 * 1024) {
+    if (st != 200 || sz == 0 || sz > 512 * 1024) {
         g_api->free_fn(raw);
         return NULL;
     }
@@ -921,11 +921,11 @@ uint32_t *image_fetch_decode(const char *url, int32_t *out_w, int32_t *out_h) {
         return cg_decode_data_uri(url, out_w, out_h);
     }
     if (!g_api || !g_api->http_get_fn) return NULL;
-    if (g_lh_fetch_cnt >= 20) return NULL;
+    if (g_lh_fetch_cnt >= 10) return NULL;
     g_lh_fetch_cnt++;
     uint8_t *raw = NULL; size_t sz = 0; int st = 0; char err[64] = {0};
     if (!g_api->http_get_fn(url, &raw, &sz, &st, err, sizeof(err)) || !raw) return NULL;
-    if (st != 200 || sz < 8 || sz > 1536 * 1024) {
+    if (st != 200 || sz < 8 || sz > 768 * 1024) {
         g_api->free_fn(raw);
         return NULL;
     }
@@ -1059,12 +1059,12 @@ static void chrome_run_scripts(ChromeApp *app, const char *base_url, const char 
         }
         const char *sc_end = s_find_ci(gt + 1, "</script>");
         if (sc_src[0] && g_api && g_api->http_get_fn && app->ext_script_cnt < 4) {
-            char full[240];
+            char full[512];
             resolve_url(base_url, sc_src, full, sizeof(full));
             app->ext_script_cnt++;
             uint8_t *sd = NULL; size_t sl = 0; int sst = 0; char serr[64] = {0};
             if (g_api->http_get_fn(full, &sd, &sl, &sst, serr, sizeof(serr)) && sd) {
-                if (sst == 200 && sl > 0 && sl < 262144) chrome_js_eval(app, (const char *)sd, sl);
+                if (sst == 200 && sl > 0 && sl < 131072) chrome_js_eval(app, (const char *)sd, sl);
                 g_api->free_fn(sd);
             }
         } else if (sc_end && sc_end > gt + 1 && tag[tlen > 0 ? tlen - 1 : 0] != '/') {
@@ -1502,6 +1502,7 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     s_copy(app->url, url, sizeof(app->url));
     app->url_len = (int)s_len(app->url);
     s_copy(app->status, "Loading...", sizeof(app->status));
+    if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] nav start %s\n", url);
     clear_dom(app);
     chrome_js_reset(app);
     app->loading = true;
@@ -1604,6 +1605,7 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     app->http_status = st;
 
     if (!ok || !raw) {
+        if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] nav fail %s (%s)\n", app->url, err);
         s_copy(app->title, "Connection Failed", sizeof(app->title));
         s_copy(app->status, err[0] ? err : "HTTPS fetch error", sizeof(app->status));
         add_dom(app, DOM_H1, "Unable to reach site", "", "", 0);
@@ -1649,10 +1651,15 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         } else {
             s_copy(app->title, "Nova Chrome", sizeof(app->title));
             g_lh_fetch_cnt = 0;
+            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] run_scripts rlen=%u\n", (unsigned)rlen);
             chrome_run_scripts(app, app->url, html, rlen);
-            if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
+            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] scripts_done -> browser_init\n");
+            int bi_rc = browser_init(944, 530);
+            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] browser_init=%d -> load_html\n", bi_rc);
+            if (bi_rc == 0 && browser_load_html(html, app->url) == 0) {
                 app->lh_active = true;
                 app->doc_height = browser_get_height();
+                if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] load_html ok h=%d\n", app->doc_height);
             } else {
                 parse_html_dom(app, app->url, html, rlen);
                 if (app->js_enabled) {
@@ -1702,6 +1709,7 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         s_cat(app->status, " scripts", sizeof(app->status));
     }
     if (!app->lh_active) layout_dom(app, 928);
+    if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] nav ok %s lh=%d st=%d\n", app->url, app->lh_active ? 1 : 0, st);
 }
 
 /* ---------- YouTube Full-Video Chunked Playback Ticker ---------- */

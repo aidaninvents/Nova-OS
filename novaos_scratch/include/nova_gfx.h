@@ -33,6 +33,10 @@ void gfx_stroke_round_rect(int x, int y, int w, int h, int r, uint32_t argb);
 void gfx_draw_shadow(int x, int y, int w, int h, int r);
 void gfx_draw_bell_icon(int x, int y, uint32_t color, int unread_count);
 void gfx_draw_103_wallpaper(bool dark);
+void gfx_draw_wallpaper_preset(uint8_t wp_id, bool dark, uint32_t accent);
+void gfx_blur_rect(int x, int y, int w, int h, int round_r, int blur_r);
+void gfx_fill_aero_panel(int x, int y, int w, int h, int r_top, int r_bot, uint32_t tint_argb, int aero_mode);
+void gfx_draw_text_2x(NovaFontId fid, int x, int y, uint32_t color, const char *utf8);
 void gfx_clip_push(int x, int y, int w, int h);
 void gfx_clip_pop(void);
 

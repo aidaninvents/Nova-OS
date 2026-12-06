@@ -6,6 +6,31 @@ typedef struct __attribute__((packed)) {
     uint8_t  base_mid, access, gran, base_hi;
 } GdtEntry;
 
+#ifdef __i386__
+typedef struct __attribute__((packed)) {
+    uint16_t limit;
+    uint32_t base;
+} GdtPtr;
+
+typedef struct __attribute__((packed)) {
+    uint16_t offset_lo, selector;
+    uint8_t  zero, type_attr;
+    uint16_t offset_hi;
+} IdtEntry;
+
+typedef struct __attribute__((packed)) {
+    uint16_t limit;
+    uint32_t base;
+} IdtPtr;
+
+typedef struct __attribute__((packed)) {
+    uint32_t esi, edi, ebp, edx, ecx, ebx, eax;
+    uint32_t int_no, err_code;
+    uint32_t eip, cs, eflags;
+} CpuFrame;
+
+extern void tls_reload_gs32(void);
+#else
 typedef struct __attribute__((packed)) {
     uint16_t limit;
     uint64_t base;
@@ -29,6 +54,7 @@ typedef struct __attribute__((packed)) {
     uint64_t int_no, err_code;
     uint64_t rip, cs, rflags, rsp, ss;
 } CpuFrame;
+#endif
 
 extern void gdt_load_asm(GdtPtr *ptr);
 extern void idt_load_asm(IdtPtr *ptr);
@@ -42,22 +68,28 @@ DECL_ISR(32) DECL_ISR(33) DECL_ISR(34) DECL_ISR(35) DECL_ISR(36) DECL_ISR(37) DE
 DECL_ISR(40) DECL_ISR(41) DECL_ISR(42) DECL_ISR(43) DECL_ISR(44) DECL_ISR(45) DECL_ISR(46) DECL_ISR(47)
 DECL_ISR(128)
 
-static GdtEntry g_gdt[3];
+static GdtEntry g_gdt[4];
 static GdtPtr   g_gdtp;
 static IdtEntry g_idt[256];
 static IdtPtr   g_idtp;
+static uint8_t  g_k_tls_blk[4096] __attribute__((aligned(64)));
 
 static volatile uint64_t g_ticks = 0;
 
 static void idt_set(int vec, void (*fn)(void), uint8_t flags) {
-    uint64_t addr = (uint64_t)(uintptr_t)fn;
+    uintptr_t addr = (uintptr_t)fn;
     g_idt[vec].offset_lo  = (uint16_t)(addr & 0xFFFFU);
     g_idt[vec].selector   = 0x08;
-    g_idt[vec].ist        = 0;
     g_idt[vec].type_attr  = flags;
-    g_idt[vec].offset_mid = (uint16_t)((addr >> 16) & 0xFFFFU);
-    g_idt[vec].offset_hi  = (uint32_t)((addr >> 32) & 0xFFFFFFFFU);
+#ifdef __i386__
     g_idt[vec].zero       = 0;
+    g_idt[vec].offset_hi  = (uint16_t)((addr >> 16) & 0xFFFFU);
+#else
+    g_idt[vec].ist        = 0;
+    g_idt[vec].offset_mid = (uint16_t)((addr >> 16) & 0xFFFFU);
+    g_idt[vec].offset_hi  = (uint32_t)(((uint64_t)addr >> 32) & 0xFFFFFFFFU);
+    g_idt[vec].zero       = 0;
+#endif
 }
 
 static void pic_remap(void) {
@@ -370,9 +402,15 @@ static void ps2_mouse_init(void) {
 /* ---------------- Common ISR Dispatcher ---------------- */
 void isr_common_handler(CpuFrame *f) {
     if (f->int_no < 32) {
+#ifdef __i386__
+        serial_printf("\n[PANIC] CPU32 Exception #%u err=0x%x eip=0x%x esp=0x%x\n",
+                      (unsigned)f->int_no, (unsigned)f->err_code,
+                      (unsigned)f->eip, (unsigned)(uintptr_t)f);
+#else
         serial_printf("\n[PANIC] CPU Exception #%llu err=0x%llx rip=0x%llx rsp=0x%llx\n",
                       (unsigned long long)f->int_no, (unsigned long long)f->err_code,
                       (unsigned long long)f->rip, (unsigned long long)f->rsp);
+#endif
         for (;;) cpu_hlt();
     }
     if (f->int_no >= 32 && f->int_no < 48) {
@@ -399,8 +437,38 @@ void isr_common_handler(CpuFrame *f) {
     }
 }
 
+void arch_set_tls_base32(uint32_t base) {
+#ifdef __i386__
+    g_gdt[3].limit_lo = 0xFFFFU;
+    g_gdt[3].base_lo  = (uint16_t)(base & 0xFFFFU);
+    g_gdt[3].base_mid = (uint8_t)((base >> 16) & 0xFFU);
+    g_gdt[3].access   = 0x92;
+    g_gdt[3].gran     = 0xCF;
+    g_gdt[3].base_hi  = (uint8_t)((base >> 24) & 0xFFU);
+    tls_reload_gs32();
+#else
+    (void)base;
+#endif
+}
+
 void arch_init(void) {
     memset(g_gdt, 0, sizeof(g_gdt));
+    memset(g_k_tls_blk, 0, sizeof(g_k_tls_blk));
+    uintptr_t ktp = (uintptr_t)(g_k_tls_blk + 2048);
+    *(uintptr_t *)ktp = ktp;
+#ifdef __i386__
+    /* 0x08 32-bit code, 0x10 32-bit data, 0x18 32-bit TLS GS */
+    g_gdt[1].limit_lo = 0xFFFFU; g_gdt[1].access = 0x9A; g_gdt[1].gran = 0xCF;
+    g_gdt[2].limit_lo = 0xFFFFU; g_gdt[2].access = 0x92; g_gdt[2].gran = 0xCF;
+    g_gdt[3].limit_lo = 0xFFFFU;
+    g_gdt[3].base_lo  = (uint16_t)(ktp & 0xFFFFU);
+    g_gdt[3].base_mid = (uint8_t)((ktp >> 16) & 0xFFU);
+    g_gdt[3].access   = 0x92; g_gdt[3].gran = 0xCF;
+    g_gdt[3].base_hi  = (uint8_t)((ktp >> 24) & 0xFFU);
+    g_gdtp.limit = sizeof(g_gdt) - 1;
+    g_gdtp.base  = (uint32_t)(uintptr_t)g_gdt;
+    gdt_load_asm(&g_gdtp);
+#else
     /* 0x08 64-bit code */
     g_gdt[1].access = 0x9A; g_gdt[1].gran = 0xAF;
     /* 0x10 64-bit data */
@@ -408,6 +476,12 @@ void arch_init(void) {
     g_gdtp.limit = sizeof(g_gdt) - 1;
     g_gdtp.base  = (uint64_t)(uintptr_t)g_gdt;
     gdt_load_asm(&g_gdtp);
+    {
+        uint32_t lo = (uint32_t)((uint64_t)ktp & 0xFFFFFFFFULL);
+        uint32_t hi = (uint32_t)((uint64_t)ktp >> 32);
+        __asm__ volatile("wrmsr" :: "c"(0xC0000100U), "a"(lo), "d"(hi));
+    }
+#endif
 
     memset(g_idt, 0, sizeof(g_idt));
     idt_set(0, isr0, 0x8E);   idt_set(1, isr1, 0x8E);   idt_set(2, isr2, 0x8E);   idt_set(3, isr3, 0x8E);
@@ -425,7 +499,11 @@ void arch_init(void) {
     idt_set(128, isr128, 0xEE);
 
     g_idtp.limit = sizeof(g_idt) - 1;
+#ifdef __i386__
+    g_idtp.base  = (uint32_t)(uintptr_t)g_idt;
+#else
     g_idtp.base  = (uint64_t)(uintptr_t)g_idt;
+#endif
     pic_remap();
     pit_init(100); /* 10 ms tick */
     idt_load_asm(&g_idtp);

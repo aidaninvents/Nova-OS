@@ -142,9 +142,13 @@ static const JSCFunctionListEntry qjs_elem_props[] = {
     JS_CGETSET_MAGIC_DEF("id",          qjs_elem_get_prop, qjs_elem_set_prop, 4),
     JS_CGETSET_MAGIC_DEF("href",        qjs_elem_get_prop, qjs_elem_set_prop, 5),
     JS_CGETSET_MAGIC_DEF("onclick",     qjs_elem_get_prop, qjs_elem_set_prop, 6),
-    JS_CFUNC_DEF("addEventListener", 2, qjs_elem_nop),
-    JS_CFUNC_DEF("setAttribute",     2, qjs_elem_nop),
-    JS_CFUNC_DEF("appendChild",      1, qjs_elem_nop),
+    JS_CFUNC_DEF("addEventListener",    2, qjs_elem_nop),
+    JS_CFUNC_DEF("removeEventListener", 2, qjs_elem_nop),
+    JS_CFUNC_DEF("setAttribute",        2, qjs_elem_nop),
+    JS_CFUNC_DEF("getAttribute",        1, qjs_elem_nop),
+    JS_CFUNC_DEF("removeAttribute",     1, qjs_elem_nop),
+    JS_CFUNC_DEF("appendChild",         1, qjs_elem_nop),
+    JS_CFUNC_DEF("focus",               0, qjs_elem_nop),
 };
 
 static JSValue qjs_make_dom_element(JSContext *ctx, int idx) {
@@ -152,7 +156,11 @@ static JSValue qjs_make_dom_element(JSContext *ctx, int idx) {
     JSValue obj = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, obj, "__nova_idx", JS_NewInt32(ctx, idx));
     JS_SetPropertyStr(ctx, obj, "style", JS_NewObject(ctx));
-    JS_SetPropertyStr(ctx, obj, "classList", JS_NewObject(ctx));
+    JSValue cl = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, cl, "add", JS_NewCFunction(ctx, qjs_elem_nop, "add", 1));
+    JS_SetPropertyStr(ctx, cl, "remove", JS_NewCFunction(ctx, qjs_elem_nop, "remove", 1));
+    JS_SetPropertyStr(ctx, cl, "toggle", JS_NewCFunction(ctx, qjs_elem_nop, "toggle", 1));
+    JS_SetPropertyStr(ctx, obj, "classList", cl);
     JS_SetPropertyFunctionList(ctx, obj, qjs_elem_props, (int)(sizeof(qjs_elem_props) / sizeof(qjs_elem_props[0])));
     return obj;
 }
@@ -239,14 +247,43 @@ static JSValue qjs_set_timeout(JSContext *ctx, JSValue this_val, int argc, JSVal
     return JS_NewInt32(ctx, 1);
 }
 
+static JSValue qjs_empty_arr(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val; (void)argc; (void)argv;
+    return JS_NewArray(ctx);
+}
+
+static JSValue qjs_xhr_ctor(JSContext *ctx, JSValue new_target, int argc, JSValue *argv) {
+    (void)new_target; (void)argc; (void)argv;
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "open", JS_NewCFunction(ctx, qjs_elem_nop, "open", 2));
+    JS_SetPropertyStr(ctx, obj, "send", JS_NewCFunction(ctx, qjs_elem_nop, "send", 1));
+    JS_SetPropertyStr(ctx, obj, "setRequestHeader", JS_NewCFunction(ctx, qjs_elem_nop, "setRequestHeader", 2));
+    JS_SetPropertyStr(ctx, obj, "abort", JS_NewCFunction(ctx, qjs_elem_nop, "abort", 0));
+    return obj;
+}
+
+static JSValue qjs_match_media(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val; (void)argc; (void)argv;
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "matches", JS_NewBool(ctx, 0));
+    JS_SetPropertyStr(ctx, obj, "addListener", JS_NewCFunction(ctx, qjs_elem_nop, "addListener", 1));
+    JS_SetPropertyStr(ctx, obj, "addEventListener", JS_NewCFunction(ctx, qjs_elem_nop, "addEventListener", 2));
+    return obj;
+}
+
 static const JSCFunctionListEntry qjs_doc_props[] = {
     JS_CGETSET_DEF("title", qjs_doc_get_title, qjs_doc_set_title),
-    JS_CFUNC_DEF("write",            1, qjs_doc_write),
-    JS_CFUNC_DEF("writeln",          1, qjs_doc_write),
-    JS_CFUNC_DEF("getElementById",   1, qjs_doc_get_by_id),
-    JS_CFUNC_DEF("querySelector",    1, qjs_doc_query_selector),
-    JS_CFUNC_DEF("createElement",    1, qjs_doc_create_el),
-    JS_CFUNC_DEF("addEventListener", 2, qjs_elem_nop),
+    JS_CFUNC_DEF("write",                1, qjs_doc_write),
+    JS_CFUNC_DEF("writeln",              1, qjs_doc_write),
+    JS_CFUNC_DEF("getElementById",       1, qjs_doc_get_by_id),
+    JS_CFUNC_DEF("querySelector",        1, qjs_doc_query_selector),
+    JS_CFUNC_DEF("querySelectorAll",     1, qjs_empty_arr),
+    JS_CFUNC_DEF("getElementsByTagName", 1, qjs_empty_arr),
+    JS_CFUNC_DEF("getElementsByClassName",1, qjs_empty_arr),
+    JS_CFUNC_DEF("createElement",        1, qjs_doc_create_el),
+    JS_CFUNC_DEF("createTextNode",       1, qjs_doc_create_el),
+    JS_CFUNC_DEF("addEventListener",     2, qjs_elem_nop),
+    JS_CFUNC_DEF("removeEventListener",  2, qjs_elem_nop),
 };
 
 static void chrome_js_destroy(ChromeApp *app) {
@@ -273,7 +310,7 @@ static void chrome_js_reset(ChromeApp *app) {
     qs->rt = JS_NewRuntime();
     if (!qs->rt) { free(qs); return; }
     JS_SetMemoryLimit(qs->rt, 16u * 1024u * 1024u);
-    JS_SetMaxStackSize(qs->rt, 512u * 1024u);
+    JS_SetMaxStackSize(qs->rt, 192u * 1024u);
     qs->ctx = JS_NewContext(qs->rt);
     if (!qs->ctx) { JS_FreeRuntime(qs->rt); free(qs); return; }
     app->js_ctx = qs;
@@ -288,6 +325,9 @@ static void chrome_js_reset(ChromeApp *app) {
     JS_SetPropertyStr(ctx, global, "queueMicrotask", JS_NewCFunction(ctx, qjs_set_timeout, "queueMicrotask", 1));
     JS_SetPropertyStr(ctx, global, "requestAnimationFrame", JS_NewCFunction(ctx, qjs_set_timeout, "requestAnimationFrame", 1));
     JS_SetPropertyStr(ctx, global, "clearTimeout", JS_NewCFunction(ctx, qjs_elem_nop, "clearTimeout", 1));
+    JS_SetPropertyStr(ctx, global, "addEventListener", JS_NewCFunction(ctx, qjs_elem_nop, "addEventListener", 2));
+    JS_SetPropertyStr(ctx, global, "matchMedia", JS_NewCFunction(ctx, qjs_match_media, "matchMedia", 1));
+    JS_SetPropertyStr(ctx, global, "XMLHttpRequest", JS_NewCFunction2(ctx, qjs_xhr_ctor, "XMLHttpRequest", 0, JS_CFUNC_constructor, 0));
 
     /* console */
     JSValue con = JS_NewObject(ctx);
@@ -316,6 +356,7 @@ static void chrome_js_reset(ChromeApp *app) {
     JS_SetPropertyStr(ctx, doc, "URL", JS_NewString(ctx, app->url));
     JSValue body = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, body, "appendChild", JS_NewCFunction(ctx, qjs_elem_nop, "appendChild", 1));
+    JS_SetPropertyStr(ctx, doc, "head", JS_DupValue(ctx, body));
     JS_SetPropertyStr(ctx, doc, "body", JS_DupValue(ctx, body));
     JS_SetPropertyStr(ctx, doc, "documentElement", body);
     JS_SetPropertyStr(ctx, global, "document", doc);

@@ -280,3 +280,44 @@ int getentropy(void *buf, size_t len) {
     }
     return 0;
 }
+
+#ifdef __i386__
+/* Freestanding 64-bit integer division helpers for 32-bit (-m32 without libgcc.a) */
+uint64_t __udivmoddi4(uint64_t num, uint64_t den, uint64_t *rem_out) {
+    uint64_t quot = 0, rem = 0;
+    if (den == 0) {
+        if (rem_out) *rem_out = 0;
+        return 0;
+    }
+    for (int i = 63; i >= 0; i--) {
+        rem = (rem << 1) | ((num >> i) & 1ULL);
+        if (rem >= den) {
+            rem -= den;
+            quot |= (1ULL << i);
+        }
+    }
+    if (rem_out) *rem_out = rem;
+    return quot;
+}
+uint64_t __udivdi3(uint64_t n, uint64_t d) { return __udivmoddi4(n, d, NULL); }
+uint64_t __umoddi3(uint64_t n, uint64_t d) { uint64_t r = 0; __udivmoddi4(n, d, &r); return r; }
+int64_t  __divdi3(int64_t n, int64_t d) {
+    int neg = ((n < 0) ^ (d < 0));
+    uint64_t un = (n < 0) ? (uint64_t)(-n) : (uint64_t)n;
+    uint64_t ud = (d < 0) ? (uint64_t)(-d) : (uint64_t)d;
+    uint64_t q = __udivmoddi4(un, ud, NULL);
+    return neg ? -(int64_t)q : (int64_t)q;
+}
+int64_t  __moddi3(int64_t n, int64_t d) {
+    int neg = (n < 0);
+    uint64_t un = (n < 0) ? (uint64_t)(-n) : (uint64_t)n;
+    uint64_t ud = (d < 0) ? (uint64_t)(-d) : (uint64_t)d;
+    uint64_t r = 0; __udivmoddi4(un, ud, &r);
+    return neg ? -(int64_t)r : (int64_t)r;
+}
+int64_t  __divmoddi4(int64_t n, int64_t d, int64_t *rem) {
+    int64_t q = __divdi3(n, d);
+    if (rem) *rem = n - q * d;
+    return q;
+}
+#endif

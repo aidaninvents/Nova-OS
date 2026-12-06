@@ -180,40 +180,7 @@ static void fat_free_chain(uint32_t clus) {
     }
 }
 
-bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label) {
-    uint64_t tot_sec = 0;
-    if (disk_idx == -1) {
-        tot_sec = 131072; /* 64 MiB */
-    } else {
-        const NovaDiskDev *d = disk_get(disk_idx);
-        if (!d) return false;
-        tot_sec = d->sectors;
-    }
-    if (reserve_lba < 1) reserve_lba = 2048;
-    if (tot_sec <= reserve_lba + 8192) return false;
-
-    uint64_t part_secs = tot_sec - reserve_lba;
-    if (part_secs > 0xFFFFFFFFULL) part_secs = 0xFFFFFFFFULL;
-
-    /* Write MBR with Partition 1 = FAT32 LBA (0x0C), Bootable (0x80) */
-    uint8_t mbr[512];
-    memset(mbr, 0, sizeof(mbr));
-    if (disk_idx >= 0) {
-        /* Preserve boot code bytes 0..445 if caller writes MBR separately */
-        disk_read(disk_idx, 0, 1, mbr);
-    }
-    memset(mbr + 446, 0, 64);
-    MbrPart p1 = {0};
-    p1.boot_ind = 0x80;
-    p1.part_type = 0xEF; /* UEFI Spec MBR ESP + FAT32 LBA (works for both BIOS Stage2 & UEFI OVMF) */
-    p1.chs_start[0] = 0xFE; p1.chs_start[1] = 0xFF; p1.chs_start[2] = 0xFF;
-    p1.chs_end[0]   = 0xFE; p1.chs_end[1]   = 0xFF; p1.chs_end[2]   = 0xFF;
-    p1.lba_start = (uint32_t)reserve_lba;
-    p1.sectors   = (uint32_t)part_secs;
-    memcpy(mbr + 446, &p1, sizeof(p1));
-    mbr[510] = 0x55; mbr[511] = 0xAA;
-    if (!disk_write(disk_idx, 0, 1, mbr)) return false;
-
+static bool fat32_format_volume(int disk_idx, uint64_t part_lba, uint64_t part_secs, const char *vol_label) {
     /* Compute FAT32 geometry ensuring >= 65525 clusters (UEFI FatDxe / MS FAT32 spec) */
     uint32_t spc = 8;
     if (part_secs < 560000ULL) spc = 4;
@@ -236,7 +203,7 @@ bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label
     bpb.media         = 0xF8;
     bpb.sec_per_trk   = 63;
     bpb.num_heads     = 255;
-    bpb.hidd_sec      = (uint32_t)reserve_lba;
+    bpb.hidd_sec      = (uint32_t)part_lba;
     bpb.tot_sec32     = (uint32_t)part_secs;
     bpb.fat_sz32      = fat_sz;
     bpb.root_clus     = 2;
@@ -244,12 +211,12 @@ bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label
     bpb.bk_boot_sec   = 6;
     bpb.drv_num       = 0x80;
     bpb.boot_sig      = 0x29;
-    bpb.vol_id        = 0x20027500U;
+    bpb.vol_id        = 0x20027600U;
     memset(bpb.vol_lab, ' ', 11);
     if (vol_label) {
         for (int i = 0; i < 11 && vol_label[i]; i++) bpb.vol_lab[i] = vol_label[i];
     } else {
-        memcpy(bpb.vol_lab, "NOVAOS_275 ", 11);
+        memcpy(bpb.vol_lab, "NOVAOS_276 ", 11);
     }
     memcpy(bpb.fil_sys_type, "FAT32   ", 8);
 
@@ -257,8 +224,8 @@ bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label
     memset(sec, 0, 512);
     memcpy(sec, &bpb, sizeof(bpb));
     sec[510] = 0x55; sec[511] = 0xAA;
-    if (!disk_write(disk_idx, reserve_lba, 1, sec)) return false;
-    if (!disk_write(disk_idx, reserve_lba + 6, 1, sec)) return false;
+    if (!disk_write(disk_idx, part_lba, 1, sec)) return false;
+    if (!disk_write(disk_idx, part_lba + 6, 1, sec)) return false;
 
     /* FSInfo sector */
     memset(sec, 0, 512);
@@ -268,14 +235,14 @@ bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label
     memcpy(sec + 488, &s2, 4);
     memcpy(sec + 492, &s3, 4);
     memcpy(sec + 508, &s4, 4);
-    disk_write(disk_idx, reserve_lba + 1, 1, sec);
-    disk_write(disk_idx, reserve_lba + 7, 1, sec);
+    disk_write(disk_idx, part_lba + 1, 1, sec);
+    disk_write(disk_idx, part_lba + 7, 1, sec);
 
     /* Zero FATs + root directory cluster */
     uint8_t *zbuf = calloc(1, 64 * 512);
     if (!zbuf) return false;
     uint32_t fat_total_secs = fat_sz * 2;
-    uint64_t lba = reserve_lba + rsvd;
+    uint64_t lba = part_lba + rsvd;
     uint32_t rem = fat_total_secs + spc;
     while (rem > 0) {
         uint32_t ch = (rem > 64) ? 64 : rem;
@@ -291,12 +258,92 @@ bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label
     memcpy(f0 + 0, &e0, 4);
     memcpy(f0 + 4, &e1, 4);
     memcpy(f0 + 8, &e2, 4);
-    disk_write(disk_idx, reserve_lba + rsvd, 1, f0);
-    disk_write(disk_idx, reserve_lba + rsvd + fat_sz, 1, f0);
+    disk_write(disk_idx, part_lba + rsvd, 1, f0);
+    disk_write(disk_idx, part_lba + rsvd + fat_sz, 1, f0);
     disk_flush(disk_idx);
     serial_printf("[FAT32] Formatted disk %d @ LBA %llu (%u MB, FAT=%u secs)\n",
-                  disk_idx, (unsigned long long)reserve_lba, (unsigned)((part_secs * 512ULL) >> 20), fat_sz);
+                  disk_idx, (unsigned long long)part_lba, (unsigned)((part_secs * 512ULL) >> 20), fat_sz);
     return true;
+}
+
+bool fat32_format_partition(int disk_idx, int slot, uint64_t part_lba, uint64_t part_secs, bool set_active, const char *vol_label) {
+    if (slot < 0 || slot >= 4 || part_secs < 8192) return false;
+    if (disk_idx >= 0) {
+        const NovaDiskDev *d = disk_get(disk_idx);
+        if (!d || part_lba + part_secs > d->sectors) return false;
+        uint8_t mbr[512];
+        memset(mbr, 0, sizeof(mbr));
+        disk_read(disk_idx, 0, 1, mbr);
+        MbrPart parts[4];
+        memcpy(parts, mbr + 446, sizeof(parts));
+        if (mbr[510] != 0x55 || mbr[511] != 0xAA) memset(parts, 0, sizeof(parts));
+        if (set_active) {
+            for (int i = 0; i < 4; i++) parts[i].boot_ind = 0;
+        }
+        parts[slot].boot_ind = set_active ? 0x80 : 0x00;
+        parts[slot].part_type = 0xEF;
+        parts[slot].chs_start[0] = 0xFE; parts[slot].chs_start[1] = 0xFF; parts[slot].chs_start[2] = 0xFF;
+        parts[slot].chs_end[0]   = 0xFE; parts[slot].chs_end[1]   = 0xFF; parts[slot].chs_end[2]   = 0xFF;
+        parts[slot].lba_start = (uint32_t)part_lba;
+        parts[slot].sectors   = (uint32_t)part_secs;
+        memcpy(mbr + 446, parts, sizeof(parts));
+        mbr[510] = 0x55; mbr[511] = 0xAA;
+        if (!disk_write(disk_idx, 0, 1, mbr)) return false;
+    }
+    return fat32_format_volume(disk_idx, part_lba, part_secs, vol_label);
+}
+
+bool fat32_create_split_partitions(int disk_idx, int num_parts) {
+    const NovaDiskDev *d = disk_get(disk_idx);
+    if (!d || d->sectors < 32768) return false;
+    if (num_parts < 1) num_parts = 1;
+    if (num_parts > 3) num_parts = 3;
+    uint8_t mbr[512];
+    memset(mbr, 0, sizeof(mbr));
+    disk_read(disk_idx, 0, 1, mbr);
+    memset(mbr + 446, 0, 64);
+    uint64_t avail = d->sectors - 2048ULL;
+    uint64_t slice = (avail / (uint64_t)num_parts) & ~2047ULL;
+    if (slice < 8192) return false;
+    MbrPart parts[4];
+    memset(parts, 0, sizeof(parts));
+    uint64_t cur = 2048ULL;
+    for (int i = 0; i < num_parts; i++) {
+        uint64_t secs = (i == num_parts - 1) ? (d->sectors - cur) : slice;
+        if (secs > 0xFFFFFFFFULL) secs = 0xFFFFFFFFULL;
+        parts[i].boot_ind = (i == 0) ? 0x80 : 0x00;
+        parts[i].part_type = 0xEF;
+        parts[i].chs_start[0] = 0xFE; parts[i].chs_start[1] = 0xFF; parts[i].chs_start[2] = 0xFF;
+        parts[i].chs_end[0]   = 0xFE; parts[i].chs_end[1]   = 0xFF; parts[i].chs_end[2]   = 0xFF;
+        parts[i].lba_start = (uint32_t)cur;
+        parts[i].sectors   = (uint32_t)secs;
+        cur += secs;
+    }
+    memcpy(mbr + 446, parts, sizeof(parts));
+    mbr[510] = 0x55; mbr[511] = 0xAA;
+    if (!disk_write(disk_idx, 0, 1, mbr)) return false;
+    for (int i = 0; i < num_parts; i++) {
+        char lbl[12];
+        snprintf(lbl, sizeof(lbl), i == 0 ? "NOVAOS_SYS" : "NOVADATA_%d", i + 1);
+        fat32_format_volume(disk_idx, parts[i].lba_start, parts[i].sectors, lbl);
+    }
+    return true;
+}
+
+bool fat32_format_disk(int disk_idx, uint64_t reserve_lba, const char *vol_label) {
+    uint64_t tot_sec = 0;
+    if (disk_idx == -1) {
+        tot_sec = 131072; /* 64 MiB */
+    } else {
+        const NovaDiskDev *d = disk_get(disk_idx);
+        if (!d) return false;
+        tot_sec = d->sectors;
+    }
+    if (reserve_lba < 1) reserve_lba = 2048;
+    if (tot_sec <= reserve_lba + 8192) return false;
+    uint64_t part_secs = tot_sec - reserve_lba;
+    if (part_secs > 0xFFFFFFFFULL) part_secs = 0xFFFFFFFFULL;
+    return fat32_format_partition(disk_idx, 0, reserve_lba, part_secs, true, vol_label);
 }
 
 bool fat32_write_raw_boot(int disk_idx, const void *mbr_512, const void *stage2, uint32_t stage2_bytes) {
@@ -322,24 +369,28 @@ bool fat32_write_raw_boot(int disk_idx, const void *mbr_512, const void *stage2,
     return true;
 }
 
-bool fat32_mount(int disk_idx) {
+bool fat32_mount_part(int disk_idx, uint64_t req_lba) {
     uint8_t sbuf[512];
-    if (!disk_read(disk_idx, 0, 1, sbuf)) return false;
-    uint64_t part_lba = 0;
-    if (memcmp(sbuf + 82, "FAT32   ", 8) == 0) {
-        part_lba = 0;
-    } else {
-        MbrPart parts[4];
-        memcpy(parts, sbuf + 446, sizeof(parts));
-        for (int i = 0; i < 4; i++) {
-            if ((parts[i].part_type == 0x0B || parts[i].part_type == 0x0C || parts[i].part_type == 0xEF || parts[i].part_type == 0x06) &&
-                parts[i].lba_start > 0 && parts[i].sectors > 0) {
-                part_lba = parts[i].lba_start;
-                break;
+    if (!disk_read(disk_idx, req_lba, 1, sbuf)) return false;
+    uint64_t part_lba = req_lba;
+    if (req_lba == 0) {
+        if (memcmp(sbuf + 82, "FAT32   ", 8) == 0) {
+            part_lba = 0;
+        } else {
+            MbrPart parts[4];
+            memcpy(parts, sbuf + 446, sizeof(parts));
+            uint64_t fallback = 0;
+            for (int i = 0; i < 4; i++) {
+                if ((parts[i].part_type == 0x0B || parts[i].part_type == 0x0C || parts[i].part_type == 0xEF || parts[i].part_type == 0x06) &&
+                    parts[i].lba_start > 0 && parts[i].sectors > 0) {
+                    if (parts[i].boot_ind == 0x80) { part_lba = parts[i].lba_start; break; }
+                    if (fallback == 0) fallback = parts[i].lba_start;
+                }
             }
+            if (part_lba == 0) part_lba = fallback;
+            if (part_lba == 0) return false;
+            if (!disk_read(disk_idx, part_lba, 1, sbuf)) return false;
         }
-        if (part_lba == 0) return false;
-        if (!disk_read(disk_idx, part_lba, 1, sbuf)) return false;
     }
 
     Fat32Bpb bpb;
@@ -365,6 +416,94 @@ bool fat32_mount(int disk_idx) {
     serial_printf("[FAT32] Mounted disk %d @ LBA %llu (%u clusters)\n",
                   disk_idx, (unsigned long long)part_lba, g_fs.total_clusters);
     return true;
+}
+
+bool fat32_mount(int disk_idx) {
+    return fat32_mount_part(disk_idx, 0);
+}
+
+int fat32_scan_partitions(int disk_idx, NovaPartInfo *out, int max_n) {
+    if (!out || max_n <= 0 || disk_idx < 0) return 0;
+    const NovaDiskDev *dk = disk_get(disk_idx);
+    if (!dk) return 0;
+    uint8_t sbuf[512];
+    if (!disk_read(disk_idx, 0, 1, sbuf)) return 0;
+
+    FatFs saved = g_fs;
+    int cnt = 0;
+
+    if (memcmp(sbuf + 82, "FAT32   ", 8) == 0) {
+        NovaPartInfo *pi = &out[cnt++];
+        memset(pi, 0, sizeof(*pi));
+        pi->slot = 0; pi->part_type = 0x0C; pi->bootable = true;
+        pi->lba_start = 0; pi->sectors = dk->sectors; pi->size_mb = dk->size_mb;
+        if (fat32_mount_part(disk_idx, 0)) {
+            pi->has_fat32 = true;
+            snprintf(pi->label, sizeof(pi->label), "%s", g_fs.vol_label);
+            uint8_t *idat = NULL; size_t isz = 0;
+            if (vfs_read_file("C:\\SYSTEM\\INST.DAT", &idat, &isz) && idat) {
+                pi->has_novaos = true;
+                char *bp = strstr((const char *)idat, "build=");
+                if (bp) {
+                    bp += 6; int k = 0;
+                    while (bp[k] && bp[k] != '\n' && bp[k] != '\r' && k < 30) { pi->novaos_ver[k] = bp[k]; k++; }
+                    pi->novaos_ver[k] = '\0';
+                }
+                free(idat);
+            } else if (vfs_exists("C:\\BOOT\\NOVAOS.ELF")) {
+                pi->has_novaos = true; snprintf(pi->novaos_ver, sizeof(pi->novaos_ver), "NovaOS");
+            }
+        }
+        g_fs = saved;
+        return cnt;
+    }
+
+    if (sbuf[510] == 0x55 && sbuf[511] == 0xAA) {
+        MbrPart parts[4];
+        memcpy(parts, sbuf + 446, sizeof(parts));
+        for (int i = 0; i < 4 && cnt < max_n; i++) {
+            if (parts[i].part_type == 0 || parts[i].sectors == 0) continue;
+            NovaPartInfo *pi = &out[cnt++];
+            memset(pi, 0, sizeof(*pi));
+            pi->slot = i;
+            pi->part_type = parts[i].part_type;
+            pi->bootable = (parts[i].boot_ind == 0x80);
+            pi->lba_start = parts[i].lba_start;
+            pi->sectors = parts[i].sectors;
+            pi->size_mb = (parts[i].sectors * 512ULL) >> 20;
+            if (fat32_mount_part(disk_idx, parts[i].lba_start)) {
+                pi->has_fat32 = true;
+                snprintf(pi->label, sizeof(pi->label), "%s", g_fs.vol_label);
+                uint8_t *idat = NULL; size_t isz = 0;
+                if (vfs_read_file("C:\\SYSTEM\\INST.DAT", &idat, &isz) && idat) {
+                    pi->has_novaos = true;
+                    char *bp = strstr((const char *)idat, "build=");
+                    if (bp) {
+                        bp += 6; int k = 0;
+                        while (bp[k] && bp[k] != '\n' && bp[k] != '\r' && k < 30) { pi->novaos_ver[k] = bp[k]; k++; }
+                        pi->novaos_ver[k] = '\0';
+                    }
+                    free(idat);
+                } else if (vfs_exists("C:\\BOOT\\NOVAOS.ELF")) {
+                    pi->has_novaos = true; snprintf(pi->novaos_ver, sizeof(pi->novaos_ver), "NovaOS");
+                } else if (vfs_exists("C:\\BOOT\\KERNEL.BIN")) {
+                    pi->has_novaos = true; snprintf(pi->novaos_ver, sizeof(pi->novaos_ver), "1.03 (OG)");
+                }
+            } else {
+                /* Probe legacy raw NVFS header (sectors 1..128) for OG 1.00 - 1.03 installs */
+                uint8_t psec[512];
+                for (uint64_t lba = parts[i].lba_start; lba < parts[i].lba_start + 32; lba += 8) {
+                    if (disk_read(disk_idx, lba, 1, psec) && memcmp(psec, "NVFS", 4) == 0) {
+                        pi->has_novaos = true;
+                        snprintf(pi->novaos_ver, sizeof(pi->novaos_ver), "1.0x Legacy");
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    g_fs = saved;
+    return cnt;
 }
 
 bool fat32_is_mounted(void) { return g_fs.mounted; }
@@ -724,6 +863,38 @@ int vfs_list_dir(const char *path, VfsEntry *out, int max_entries) {
     uint32_t cl = df.first_cluster ? df.first_cluster : g_fs.root_clus;
     dir_find_or_list(cl, NULL, NULL, out, max_entries, &cnt);
     return cnt;
+}
+
+bool vfs_read_range(const char *path, uint64_t offset, size_t len, void *out, size_t *out_read) {
+    if (out_read) *out_read = 0;
+    DirFound df;
+    if (!resolve_path(path, &df) || df.is_dir || !out) return false;
+    if (offset >= df.size) return true;
+    if (offset + len > df.size) len = (size_t)(df.size - offset);
+    if (len == 0) return true;
+
+    uint8_t *cbuf = malloc(g_fs.clus_bytes);
+    if (!cbuf) return false;
+
+    uint32_t skip_clus = (uint32_t)(offset / g_fs.clus_bytes);
+    uint32_t in_off    = (uint32_t)(offset % g_fs.clus_bytes);
+    uint32_t c = df.first_cluster;
+    for (uint32_t s = 0; s < skip_clus && c >= 2 && c < g_fs.total_clusters + 2; s++) {
+        c = fat_get(c);
+    }
+    size_t got = 0;
+    while (got < len && c >= 2 && c < g_fs.total_clusters + 2) {
+        if (!read_clus(c, cbuf)) { free(cbuf); return false; }
+        uint32_t avail = g_fs.clus_bytes - in_off;
+        size_t take = ((len - got) < avail) ? (len - got) : avail;
+        memcpy((uint8_t *)out + got, cbuf + in_off, take);
+        got += take;
+        in_off = 0;
+        c = fat_get(c);
+    }
+    free(cbuf);
+    if (out_read) *out_read = got;
+    return got == len;
 }
 
 bool vfs_read_file(const char *path, uint8_t **data_out, size_t *size_out) {

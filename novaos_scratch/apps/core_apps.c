@@ -6,6 +6,7 @@
 #include "nova_wifi.h"
 #include "nova_media.h"
 #include "nova_vbox.h"
+#include "nova_iso.h"
 
 extern NovaBootInfo g_kboot_info;
 
@@ -26,7 +27,11 @@ static void cpuid_brand(char *out, size_t sz) {
         while (*p == ' ') p++;
         snprintf(out, sz, "%s", p);
     } else {
+#ifdef __i386__
+        snprintf(out, sz, "x86 (32-bit) Processor");
+#else
         snprintf(out, sz, "x86_64 Processor");
+#endif
     }
 }
 
@@ -34,8 +39,9 @@ static void cpuid_brand(char *out, size_t sz) {
  * 1. FILE EXPLORER (FAT32 C:\ + VBox Shared Folders S:\ + DVD/USB/Floppy + DnD)
  * ============================================================================ */
 typedef struct {
-    int           mode; /* 0=FAT32/PC, 1=VBox Shared S:\, 2=DVD D:\, 3=USB U:\, 4=Floppy A:\ */
+    int           mode; /* 0=FAT32/PC, 1=VBox Shared S:\, 2=DVD D:\, 3=USB U:\, 4=Floppy A:\, 5=ISO M:\ */
     char          cur_dir[256];
+    char          iso_vol[48];
     VfsEntry      entries[64];
     int           entry_cnt;
     NovaSfShare   sf_shares[8];
@@ -73,6 +79,17 @@ static void files_reload(FilesCtx *fc) {
         }
         return;
     }
+    if (fc->mode == 5) {
+        if (!iso_is_mounted()) {
+            fc->mfile_cnt = 0;
+            snprintf(fc->status, sizeof(fc->status), "No .ISO mounted. Double-click any .iso file to open it.");
+            return;
+        }
+        fc->mfile_cnt = iso_mount_list_dir(fc->cur_dir[0] ? fc->cur_dir : "/", fc->mfiles, 64);
+        snprintf(fc->status, sizeof(fc->status), "ISO (%s) %s (%d items) - Double-click setup.nosp or files!",
+                 fc->iso_vol[0] ? fc->iso_vol : "M:", fc->cur_dir[0] ? fc->cur_dir : "/", fc->mfile_cnt);
+        return;
+    }
     if (fc->mode >= 2 && fc->mode <= 4) {
         NovaMediaKind mk = (fc->mode == 2) ? MEDIA_DVD : (fc->mode == 3 ? MEDIA_USB : MEDIA_FLOPPY);
         fc->mfile_cnt = media_list_dir(mk, fc->cur_dir, fc->mfiles, 64);
@@ -92,6 +109,16 @@ static void files_reload(FilesCtx *fc) {
 
 static void files_launch_buf_or_path(FilesCtx *fc, const char *name, const uint8_t *raw, size_t sz, const char *fat_path) {
     size_t n = strlen(name);
+    if (n > 4 && strcasecmp(name + n - 4, ".iso") == 0) {
+        if (iso_mount_open(fat_path, fat_path ? NULL : raw, fat_path ? 0 : sz, fc->iso_vol, sizeof(fc->iso_vol))) {
+            fc->mode = 5;
+            fc->cur_dir[0] = '\0';
+            files_reload(fc);
+        } else {
+            snprintf(fc->status, sizeof(fc->status), "Failed to open ISO: %s", name);
+        }
+        return;
+    }
     if (n > 5 && strcasecmp(name + n - 5, ".NOSP") == 0 && raw) {
         char aid[48] = {0}, err[128] = {0}, ppath[192];
         vfs_mkdir_p("C:\\Packages");
@@ -144,6 +171,23 @@ static void files_open_item(FilesCtx *fc, int idx) {
         }
         return;
     }
+    if (fc->mode == 5) {
+        if (idx < 0 || idx >= fc->mfile_cnt) return;
+        NovaMediaFile *mf = &fc->mfiles[idx];
+        if (mf->is_dir) {
+            snprintf(fc->cur_dir, sizeof(fc->cur_dir), "/%s", mf->path[0] == '/' ? mf->path + 1 : mf->path);
+            files_reload(fc);
+            return;
+        }
+        uint8_t *raw = NULL; size_t sz = 0;
+        if (iso_mount_read_file(mf->path, &raw, &sz)) {
+            files_launch_buf_or_path(fc, mf->name, raw, sz, NULL);
+            free(raw);
+        } else {
+            snprintf(fc->status, sizeof(fc->status), "Failed to read ISO entry: %s", mf->name);
+        }
+        return;
+    }
     if (fc->mode >= 2 && fc->mode <= 4) {
         if (idx < 0 || idx >= fc->mfile_cnt) return;
         NovaMediaFile *mf = &fc->mfiles[idx];
@@ -167,6 +211,11 @@ static void files_open_item(FilesCtx *fc, int idx) {
         fc->mode = 0;
         snprintf(fc->cur_dir, sizeof(fc->cur_dir), "%s", full);
         files_reload(fc);
+        return;
+    }
+    size_t en = strlen(e->name);
+    if (en > 4 && strcasecmp(e->name + en - 4, ".iso") == 0) {
+        files_launch_buf_or_path(fc, e->name, NULL, 0, full);
         return;
     }
     uint8_t *raw = NULL; size_t sz = 0;
@@ -220,16 +269,19 @@ static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
     ui_draw_button(bx + 10, by + 6, 70, 30, "^ Up", false, dark, mx, my);
     ui_draw_button(bx + 88, by + 6, 108, 30, "New Folder", false, dark, mx, my);
     ui_draw_button(bx + 204, by + 6, 130, 30, "Download URL", false, dark, mx, my);
-    ui_draw_button(bx + 342, by + 6, 76, 30, "Delete", false, dark, mx, my);
+    ui_draw_button(bx + 342, by + 6, 76, 30, fc->mode == 5 ? "Extract" : "Delete", false, dark, mx, my);
     gfx_draw_text(FONT_12_REG, bx + 430, by + 13, 0xFF64748BU,
-                  fc->mode == 1 ? "Shared (S:)" : (fc->mode == 2 ? "DVD (D:)" : (fc->mode == 3 ? "USB (U:)" : (fc->mode == 4 ? "Floppy (A:)" : (fc->cur_dir[0] ? fc->cur_dir : "This PC")))));
+                  fc->mode == 5 ? (fc->cur_dir[0] ? fc->cur_dir : "ISO (M:\\)") :
+                  (fc->mode == 1 ? "Shared (S:)" : (fc->mode == 2 ? "DVD (D:)" : (fc->mode == 3 ? "USB (U:)" : (fc->mode == 4 ? "Floppy (A:)" : (fc->cur_dir[0] ? fc->cur_dir : "This PC"))))));
 
     gfx_fill_rect(bx, by + 42, 174, bh - 70, sb);
     gfx_fill_rect(bx + 173, by + 42, 1, bh - 70, dark ? 0xFF334155U : 0xFFCBD5E1U);
-    static const char *snames[9] = {"This PC", "Local Disk (C:)", "Shared (S:)", "DVD Drive (D:)", "USB Drive (U:)", "Floppy (A:)", "Desktop", "Downloads", "Pictures"};
-    for (int i = 0; i < 9; i++) {
+    static const char *snames[10] = {"This PC", "Local Disk (C:)", "Shared (S:)", "DVD Drive (D:)", "USB Drive (U:)", "Floppy (A:)", "ISO Image (M:)", "Desktop", "Downloads", "Pictures"};
+    for (int i = 0; i < 10; i++) {
         int sy = by + 48 + i * 31;
-        if (pt_in_rect(mx, my, bx + 8, sy, 158, 27)) gfx_fill_round_rect(bx + 8, sy, 158, 27, 6, 0x260078D4U);
+        bool active_sb = (i == 6 && fc->mode == 5 && iso_is_mounted());
+        if (active_sb) gfx_fill_round_rect(bx + 8, sy, 158, 27, 6, 0x330078D4U);
+        else if (pt_in_rect(mx, my, bx + 8, sy, 158, 27)) gfx_fill_round_rect(bx + 8, sy, 158, 27, 6, 0x260078D4U);
         gfx_draw_text(FONT_14_REG, bx + 16, sy + 5, fg, snames[i]);
     }
 
@@ -274,13 +326,19 @@ static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
             gfx_draw_text(FONT_12_REG, rx + 8, iy + 6, fc->sf_ents[i].is_dir ? 0xFF10B981U : 0xFF64748BU, fc->sf_ents[i].is_dir ? "[DIR]" : "[SF]");
             gfx_draw_text(FONT_14_REG, rx + 58, iy + 5, fg, fc->sf_ents[i].name);
         }
-    } else if (fc->mode >= 2 && fc->mode <= 4) {
-        if (fc->mfile_cnt == 0) gfx_draw_text(FONT_14_REG, rx + 10, ry + 20, 0xFF64748BU, "No medium or files detected on this drive.");
+    } else if (fc->mode >= 2 && fc->mode <= 5) {
+        if (fc->mfile_cnt == 0) gfx_draw_text(FONT_14_REG, rx + 10, ry + 20, 0xFF64748BU,
+            fc->mode == 5 ? "No files in this ISO folder." : "No medium or files detected on this drive.");
         for (int i = 0; i < fc->mfile_cnt && ry + i * 32 < by + bh - 34; i++) {
             int iy = ry + i * 32;
             if (i == fc->selected) gfx_fill_round_rect(rx, iy, rw, 28, 6, 0x330078D4U);
-            gfx_draw_text(FONT_12_REG, rx + 8, iy + 6, fc->mfiles[i].is_dir ? 0xFF0078D4U : 0xFF64748BU, fc->mfiles[i].is_dir ? "[DIR]" : "[MED]");
+            const char *tag = fc->mfiles[i].is_dir ? "[DIR]" : (fc->mode == 5 ? "[ISO]" : "[MED]");
+            gfx_draw_text(FONT_12_REG, rx + 8, iy + 6, fc->mfiles[i].is_dir ? 0xFF0078D4U : 0xFF64748BU, tag);
             gfx_draw_text(FONT_14_REG, rx + 58, iy + 5, fg, fc->mfiles[i].name);
+            if (!fc->mfiles[i].is_dir && fc->mode == 5) {
+                char sz[32]; snprintf(sz, sizeof(sz), "%llu B", (unsigned long long)fc->mfiles[i].size);
+                gfx_draw_text(FONT_12_REG, rx + rw - 95, iy + 6, 0xFF64748BU, sz);
+            }
         }
     } else if (fc->entry_cnt == 0) {
         gfx_draw_text(FONT_14_REG, rx + 10, ry + 20, 0xFF64748BU, "This folder is empty.");
@@ -333,7 +391,14 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
     if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 6, 70, 30)) {
-        if (fc->mode != 0 && !fc->cur_dir[0]) fc->mode = 0;
+        if (fc->mode == 5) {
+            if (!fc->cur_dir[0] || strcmp(fc->cur_dir, "/") == 0) { fc->mode = 0; fc->cur_dir[0] = '\0'; }
+            else {
+                char *sl = strrchr(fc->cur_dir, '/');
+                if (sl && sl > fc->cur_dir) *sl = '\0';
+                else fc->cur_dir[0] = '\0';
+            }
+        } else if (fc->mode != 0 && !fc->cur_dir[0]) fc->mode = 0;
         else if (!fc->cur_dir[0] || strcmp(fc->cur_dir, "C:\\") == 0) fc->cur_dir[0] = '\0';
         else {
             char *sl = strrchr(fc->cur_dir, '\\');
@@ -353,14 +418,29 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
         ui_input_set(&fc->in_box, "https://"); fc->in_box.focused = true;
         return;
     }
-    if (pt_in_rect(ev->mx, ev->my, bx + 342, by + 6, 76, 30) && fc->selected >= 0 && fc->mode == 0 && fc->cur_dir[0]) {
-        char full[384];
-        if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(full, sizeof(full), "C:\\%s", fc->entries[fc->selected].name);
-        else snprintf(full, sizeof(full), "%s\\%s", fc->cur_dir, fc->entries[fc->selected].name);
-        vfs_delete(full); files_reload(fc); return;
+    if (pt_in_rect(ev->mx, ev->my, bx + 342, by + 6, 76, 30) && fc->selected >= 0) {
+        if (fc->mode == 5 && fc->selected < fc->mfile_cnt && !fc->mfiles[fc->selected].is_dir) {
+            uint8_t *raw = NULL; size_t sz = 0;
+            if (iso_mount_read_file(fc->mfiles[fc->selected].path, &raw, &sz) && raw) {
+                char dst[192];
+                vfs_mkdir_p("C:\\Downloads");
+                snprintf(dst, sizeof(dst), "C:\\Downloads\\%s", fc->mfiles[fc->selected].name);
+                vfs_write_file(dst, raw, sz);
+                free(raw);
+                snprintf(fc->status, sizeof(fc->status), "Extracted %s -> C:\\Downloads (%u B)",
+                         fc->mfiles[fc->selected].name, (unsigned)sz);
+            }
+            return;
+        }
+        if (fc->mode == 0 && fc->cur_dir[0]) {
+            char full[384];
+            if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(full, sizeof(full), "C:\\%s", fc->entries[fc->selected].name);
+            else snprintf(full, sizeof(full), "%s\\%s", fc->cur_dir, fc->entries[fc->selected].name);
+            vfs_delete(full); files_reload(fc); return;
+        }
     }
 
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
         if (pt_in_rect(ev->mx, ev->my, bx + 8, by + 48 + i * 31, 158, 27)) {
             fc->cur_dir[0] = '\0';
             if (i == 0) { fc->mode = 0; }
@@ -369,9 +449,10 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
             else if (i == 3) { fc->mode = 2; }
             else if (i == 4) { fc->mode = 3; }
             else if (i == 5) { fc->mode = 4; }
+            else if (i == 6) { fc->mode = 5; }
             else {
                 static const char *extra[3] = {"C:\\Desktop", "C:\\Downloads", "C:\\Pictures"};
-                fc->mode = 0; snprintf(fc->cur_dir, 256, "%s", extra[i - 6]); vfs_mkdir_p(fc->cur_dir);
+                fc->mode = 0; snprintf(fc->cur_dir, 256, "%s", extra[i - 7]); vfs_mkdir_p(fc->cur_dir);
             }
             files_reload(fc); return;
         }
@@ -922,14 +1003,24 @@ static const struct { const char *lbl; int delta_min; } TIME_ADJ_BTNS[6] = {
     {"+1 Min", 1}, {"+1 Hr", 60}, {"+1 Day", 1440}
 };
 
-static const char *BETA_TARGET_BUILDS[6] = { "", "27500", "27400", "27300", "27200", "27100" };
-static const char *BETA_TARGET_LABELS[6] = {
+static const char *BETA_TARGET_BUILDS[7] = { "", "27600", "27500", "27400", "27300", "27200", "27100" };
+static const char *BETA_TARGET_LABELS[7] = {
     "Beta Target: Auto (Latest)",
+    "Target: Beta 7 (27600)",
     "Target: Beta 6 (27500)",
     "Target: Beta 5 (27400)",
     "Target: Beta 4 (27300)",
     "Target: Beta 3 (27200)",
     "Target: Beta 2 (27100)"
+};
+static const uint32_t ACCENT_SWATCHES[7] = {
+    0xFF0078D4U, 0xFF38BDF8U, 0xFF06B6D4U, 0xFF10B981U, 0xFFF97316U, 0xFF8B5CF6U, 0xFFE11D48U
+};
+static const char *WALL_NAMES[6] = {
+    "0: Scenic", "1: Aurora", "2: Nebula", "3: Frutiger", "4: Sunset", "5: Emerald"
+};
+static const char *PRESET_SHORT[7] = {
+    "  Sky Blue", "  Midnight", "  Frutiger", "  Emerald", "  Sunset", "  Violet", "  Obsidian"
 };
 
 static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
@@ -965,7 +1056,11 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         char cpu[64]; cpuid_brand(cpu, sizeof(cpu));
         uint64_t tot = 0, fr = 0; vfs_stat(&tot, &fr, NULL, 0);
         char lines[8][96];
+#ifdef __i386__
+        snprintf(lines[0], 96, "Architecture: 100%% Bare-Metal x86 (32-bit) Kernel (Zero Linux)");
+#else
         snprintf(lines[0], 96, "Architecture: 100%% Bare-Metal x86_64 Kernel (Zero Linux)");
+#endif
         snprintf(lines[1], 96, "Processor: %s", cpu);
         snprintf(lines[2], 96, "Memory: %llu MB RAM (Heap free: %llu MB)",
                  (unsigned long long)(g_kboot_info.ram_bytes >> 20), (unsigned long long)(heap_free_bytes() >> 20));
@@ -996,19 +1091,49 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             ui_draw_button(px + col * 210, py + 122 + row * 44, 195, 36, sc->modes[i].label, cur, dark, mx, my);
         }
     } else if (sc->tab == 2) {
-        gfx_draw_text(FONT_22_BLD, px, py, fg, "Personalization & Nova Aero");
-        ui_draw_button(px, py + 50, 220, 36, strcmp(g_state.theme, "dark") == 0 ? "Switch to Light Theme" : "Switch to Dark Theme", true, dark, mx, my);
-        int aero_y = is_103_ui() ? (py + 102) : (py + 152);
-        ui_draw_button(px, aero_y, 280, 36,
-                       g_state.aero ? "Nova Aero: ON (Glossy Glass)" : "Nova Aero: OFF (Classic)",
-                       g_state.aero, dark, mx, my);
-        if (is_103_ui()) {
-            gfx_draw_text(FONT_14_REG, px, py + 154, 0xFF64748BU, "Boot Spinner: Classic 1.03 Dotted Ring (oldbootspin.fnt)");
-            gfx_draw_text(FONT_12_REG, px, py + 182, 0xFF64748BU, "Nova Aero adds glossy glass shine & transparency across windows and taskbar.");
-        } else {
-            ui_draw_button(px, py + 102, 260, 36, strstr(g_state.boot_spinner, "old") ? "Boot Spinner: Old (Classic)" : "Boot Spinner: New Segoe", false, dark, mx, my);
-            gfx_draw_text(FONT_12_REG, px, py + 202, 0xFF64748BU, "Nova Aero adds glossy glass shine & transparency across windows and taskbar.");
+        gfx_draw_text(FONT_22_BLD, px, py, fg, "Personalization, Themes & Nova Aero");
+        ui_draw_button(px, py + 36, 155, 30, dark ? "Switch to Light" : "Switch to Dark", false, dark, mx, my);
+        const char *gl = (g_state.aero_mode == 2) ? "Glass: Aero Blur (Live)"
+                       : (g_state.aero_mode == 1 ? "Glass: Aero Classic" : "Glass: Flat Off");
+        ui_draw_button(px + 165, py + 36, 225, 30, gl, g_state.aero_mode > 0, dark, mx, my);
+        ui_draw_button(px + 400, py + 36, 125, 30, "Lock Screen", true, dark, mx, my);
+
+        gfx_draw_text(FONT_12_REG, px, py + 76, 0xFF64748BU, "Theme Presets:");
+        for (int i = 0; i < 7; i++) {
+            int col = i % 4, row = i / 4;
+            int bx0 = px + col * 132, by0 = py + 96 + row * 34;
+            bool cur = (g_state.theme_preset == i);
+            ui_draw_button(bx0, by0, 124, 28, PRESET_SHORT[i], cur, dark, mx, my);
+            gfx_fill_round_rect(bx0 + 6, by0 + 8, 8, 12, 3, state_preset_accent(i));
         }
+        ui_draw_button(px + 396, py + 130, 128, 28, g_state.lock_on_boot ? "Boot Lock: ON" : "Boot Lock: OFF",
+                       g_state.lock_on_boot, dark, mx, my);
+
+        gfx_draw_text(FONT_12_REG, px, py + 170, 0xFF64748BU, "Accent Color:");
+        for (int k = 0; k < 7; k++) {
+            int sx = px + 106 + k * 36, sy = py + 164;
+            gfx_fill_round_rect(sx, sy, 28, 26, 6, ACCENT_SWATCHES[k]);
+            if (g_state.accent_color == ACCENT_SWATCHES[k]) {
+                gfx_stroke_round_rect(sx - 2, sy - 2, 32, 30, 7, fg);
+            }
+        }
+
+        gfx_draw_text(FONT_12_REG, px, py + 202, 0xFF64748BU, "Wallpaper Preset:");
+        for (int k = 0; k < 6; k++) {
+            int col = k % 3, row = k / 3;
+            ui_draw_button(px + col * 176, py + 222 + row * 36, 168, 30, WALL_NAMES[k],
+                           g_state.wallpaper_id == k, dark, mx, my);
+        }
+
+        if (is_103_ui()) {
+            gfx_draw_text(FONT_12_REG, px, py + 306, 0xFF64748BU, "Boot Spinner: Classic 1.03 Dotted Ring (oldbootspin.fnt)");
+        } else {
+            ui_draw_button(px, py + 302, 250, 30,
+                           strstr(g_state.boot_spinner, "old") ? "Boot Spinner: Old (Classic)" : "Boot Spinner: New Segoe",
+                           false, dark, mx, my);
+        }
+        gfx_draw_text(FONT_12_REG, px, py + 342, 0xFF64748BU,
+                      "Aero Classic = glossy glass | Aero Blur = live blurred glass backdrop");
     } else if (sc->tab == 3) {
         gfx_draw_text(FONT_22_BLD, px, py, fg, "Time & Date Settings");
         NovaRtcTime lt, hw;
@@ -1051,28 +1176,41 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         ui_draw_button(px + pw - 120, py + 78, 110, 36, "Activate", true, dark, mx, my);
         if (sc->msg[0]) gfx_draw_text(FONT_14_REG, px, py + 130, 0xFF0078D4U, sc->msg);
     } else if (sc->tab == 5) {
-        gfx_draw_text(FONT_22_BLD, px, py, fg, "Nova OS Update & Monthly Security");
-        char ch_lbl[96];
-        snprintf(ch_lbl, sizeof(ch_lbl), "Build: %s | Patch: %s | Channel: %s (%s)",
+        gfx_draw_text(FONT_22_BLD, px, py, fg, "Nova OS Update & Beta Opt-Out (.1 / .2)");
+        char ch_lbl[120];
+        const char *trk = (g_state.beta_opt_out || g_state.stay_current_os) ? "Keep OS (.1/.2)" : (g_state.beta_enrolled ? "Beta Insider" : "Standard");
+        snprintf(ch_lbl, sizeof(ch_lbl), "Build: %s | Patch: %s | Ch: %s | %s",
                  g_state.build, g_state.security_patch[0] ? g_state.security_patch : "2026-12",
-                 g_state.update_channel, strcmp(g_state.update_channel, "SR") == 0 ? "Side Release" : "Main Release");
-        gfx_draw_text(FONT_14_REG, px, py + 40, fg, ch_lbl);
-        ui_draw_button(px, py + 74, 190, 34, "Switch MR / SR Channel", false, dark, mx, my);
-        ui_draw_button(px + 205, py + 74, 210, 34, state_tr(&g_state, "check_upd"), true, dark, mx, my);
+                 g_state.update_channel, trk);
+        gfx_draw_text(FONT_14_REG, px, py + 34, fg, ch_lbl);
+        ui_draw_button(px, py + 62, 172, 32, "Switch MR / SR", false, dark, mx, my);
+        ui_draw_button(px + 180, py + 62, 175, 32, state_tr(&g_state, "check_upd"), true, dark, mx, my);
+        ui_draw_button(px + 363, py + 62, 165, 32,
+                       g_state.beta_opt_out ? "Rejoin Beta Testing" : "Cancel Beta Testing",
+                       g_state.beta_opt_out, dark, mx, my);
 
-        gfx_draw_text(FONT_12_REG, px, py + 124, 0xFF64748BU, "• MR (Main Release): Major releases & monthly rollups");
-        gfx_draw_text(FONT_12_REG, px, py + 144, 0xFF64748BU, "• SR (Side Release): Beta builds & rapid security updates");
-        ui_draw_button(px, py + 174, 215, 34, state_tr(&g_state, "beta_btn"), true, dark, mx, my);
-        ui_draw_button(px + 225, py + 174, 240, 34, BETA_TARGET_LABELS[sc->upd_beta_idx % 6], false, dark, mx, my);
-        if (g_state.beta_enrolled || sc->upd_beta_idx > 0) {
-            gfx_clip_push(px, py + 216, pw, 40);
-            gfx_draw_text(FONT_12_REG, px, py + 218, 0xFF16A34AU, state_tr(&g_state, "beta_ok"));
+        ui_draw_button(px, py + 104, 252, 32,
+                       g_state.stay_current_os ? "Keep Current OS (.1/.2): ON" : "Keep Current OS (.1/.2): OFF",
+                       g_state.stay_current_os, dark, mx, my);
+        ui_draw_button(px + 260, py + 104, 268, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 7], false, dark, mx, my);
+
+        ui_draw_button(px, py + 146, 215, 32, state_tr(&g_state, "beta_btn"),
+                       g_state.beta_enrolled && !g_state.beta_opt_out, dark, mx, my);
+        if (g_state.beta_opt_out || g_state.stay_current_os) {
+            gfx_clip_push(px + 224, py + 150, pw - 224, 26);
+            gfx_draw_text(FONT_12_REG, px + 224, py + 153, 0xFFF97316U, "Beta canceled: receiving .1/.2 current-OS fixes");
+            gfx_clip_pop();
+        } else if (g_state.beta_enrolled || sc->upd_beta_idx > 0) {
+            gfx_clip_push(px + 224, py + 150, pw - 224, 26);
+            gfx_draw_text(FONT_12_REG, px + 224, py + 153, 0xFF16A34AU, state_tr(&g_state, "beta_ok"));
             gfx_clip_pop();
         }
+        gfx_draw_text(FONT_12_REG, px, py + 188, 0xFF64748BU, "• Cancel Beta / Keep Current OS: stays on current OS with .1/.2 bugfixes only");
+        gfx_draw_text(FONT_12_REG, px, py + 208, 0xFF64748BU, "• SR (Side Release): Beta builds & rapid upgrades (1.03 / 27500 -> 27600)");
         if (sc->upd_msg[0]) {
-            gfx_clip_push(px, py + 252, pw, 60);
-            gfx_draw_text(FONT_14_REG, px, py + 254, 0xFF0078D4U, sc->upd_msg);
-            if (sc->upd_sec_title[0]) gfx_draw_text(FONT_12_REG, px, py + 278, fg, sc->upd_sec_title);
+            gfx_clip_push(px, py + 236, pw, 62);
+            gfx_draw_text(FONT_14_REG, px, py + 240, 0xFF0078D4U, sc->upd_msg);
+            if (sc->upd_sec_title[0]) gfx_draw_text(FONT_12_REG, px, py + 264, fg, sc->upd_sec_title);
             gfx_clip_pop();
         }
         if (sc->upd_reboot_req) {
@@ -1107,10 +1245,12 @@ static void settings_check_updates(SettingsCtx *sc) {
         return;
     }
     const char *want_beta = NULL;
-    if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 6) {
-        want_beta = BETA_TARGET_BUILDS[sc->upd_beta_idx];
-    } else if ((is_103_ui() && g_state.beta_enrolled) || strcmp(g_state.update_channel, "SR") == 0) {
-        if (is_103_ui()) want_beta = "27500";
+    if (!g_state.beta_opt_out && !g_state.stay_current_os) {
+        if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 7) {
+            want_beta = BETA_TARGET_BUILDS[sc->upd_beta_idx];
+        } else if (g_state.beta_enrolled || strcmp(g_state.update_channel, "SR") == 0) {
+            if (is_103_ui() || strcmp(g_state.build, "27500") == 0) want_beta = "27600";
+        }
     }
 
     const char *cur = (const char *)dat;
@@ -1135,7 +1275,7 @@ static void settings_check_updates(SettingsCtx *sc) {
         if (want_beta && want_beta[0]) {
             hit = (strcmp(btarget, want_beta) == 0);
         } else {
-            hit = (strcmp(target, g_state.build) == 0 ||
+            hit = ((strcmp(target, g_state.build) == 0 && !btarget[0]) ||
                    (!is_minimal_dot1() && is_103_ui() && strcmp(g_state.build, "1.03.5000.1") != 0 &&
                     strcmp(target, "1.03.5000.2") == 0 && !btarget[0]));
         }
@@ -1203,17 +1343,48 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             }
         }
     } else if (sc->tab == 2) {
-        int aero_y = is_103_ui() ? (py + 102) : (py + 152);
-        if (pt_in_rect(ev->mx, ev->my, px, py + 50, 220, 36)) {
+        if (pt_in_rect(ev->mx, ev->my, px, py + 36, 155, 30)) {
             snprintf(g_state.theme, 16, "%s", strcmp(g_state.theme, "dark") == 0 ? "light" : "dark");
             state_save(&g_state);
-        } else if (pt_in_rect(ev->mx, ev->my, px, aero_y, 280, 36)) {
-            g_state.aero = !g_state.aero;
+        } else if (pt_in_rect(ev->mx, ev->my, px + 165, py + 36, 225, 30)) {
+            g_state.aero_mode = (uint8_t)((g_state.aero_mode + 1) % 3);
+            g_state.aero = (g_state.aero_mode > 0);
             state_save(&g_state);
-        } else if (!is_103_ui() && pt_in_rect(ev->mx, ev->my, px, py + 102, 260, 36)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 400, py + 36, 125, 30)) {
+            ui_lock_screen();
+        } else if (pt_in_rect(ev->mx, ev->my, px + 396, py + 130, 128, 28)) {
+            g_state.lock_on_boot = !g_state.lock_on_boot;
+            state_save(&g_state);
+        } else if (!is_103_ui() && pt_in_rect(ev->mx, ev->my, px, py + 302, 250, 30)) {
             snprintf(g_state.boot_spinner, 32, "%s",
                      strstr(g_state.boot_spinner, "old") ? "newbootspin.fnt" : "oldbootspin.fnt");
             state_save(&g_state);
+        } else {
+            for (int i = 0; i < 7; i++) {
+                int col = i % 4, row = i / 4;
+                if (pt_in_rect(ev->mx, ev->my, px + col * 132, py + 96 + row * 34, 124, 28)) {
+                    g_state.theme_preset = (uint8_t)i;
+                    g_state.accent_color = state_preset_accent(i);
+                    snprintf(g_state.theme, 16, "%s", state_preset_is_dark(i) ? "dark" : "light");
+                    state_save(&g_state);
+                    return;
+                }
+            }
+            for (int k = 0; k < 7; k++) {
+                if (pt_in_rect(ev->mx, ev->my, px + 106 + k * 36, py + 164, 28, 26)) {
+                    g_state.accent_color = ACCENT_SWATCHES[k];
+                    state_save(&g_state);
+                    return;
+                }
+            }
+            for (int k = 0; k < 6; k++) {
+                int col = k % 3, row = k / 3;
+                if (pt_in_rect(ev->mx, ev->my, px + col * 176, py + 222 + row * 36, 168, 30)) {
+                    g_state.wallpaper_id = (uint8_t)k;
+                    state_save(&g_state);
+                    return;
+                }
+            }
         }
     } else if (sc->tab == 3) {
         if (pt_in_rect(ev->mx, ev->my, px, py + 140, 195, 34)) {
@@ -1268,24 +1439,46 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             }
         }
     } else if (sc->tab == 5) {
-        if (pt_in_rect(ev->mx, ev->my, px, py + 74, 190, 34)) {
+        if (pt_in_rect(ev->mx, ev->my, px, py + 62, 172, 32)) {
             snprintf(g_state.update_channel, 8, "%s", strcmp(g_state.update_channel, "MR") == 0 ? "SR" : "MR");
             state_save(&g_state);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 205, py + 74, 210, 34)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 180, py + 62, 175, 32)) {
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px, py + 174, 215, 34)) {
-            g_state.beta_enrolled = true;
-            snprintf(g_state.update_channel, 8, "SR");
-            if (sc->upd_beta_idx == 0) sc->upd_beta_idx = 1;
+        } else if (pt_in_rect(ev->mx, ev->my, px + 363, py + 62, 165, 32)) {
+            g_state.beta_opt_out = !g_state.beta_opt_out;
+            g_state.stay_current_os = g_state.beta_opt_out;
+            if (g_state.beta_opt_out) {
+                g_state.beta_enrolled = false;
+                sc->upd_beta_idx = 0;
+                snprintf(g_state.update_channel, 8, "LTS");
+            } else {
+                g_state.beta_enrolled = true;
+                snprintf(g_state.update_channel, 8, "SR");
+            }
             state_save(&g_state);
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 225, py + 174, 240, 34)) {
-            sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 6;
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 104, 252, 32)) {
+            g_state.stay_current_os = !g_state.stay_current_os;
+            if (g_state.stay_current_os) sc->upd_beta_idx = 0;
+            state_save(&g_state);
+            settings_check_updates(sc);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 260, py + 104, 268, 32)) {
+            sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 7;
             if (sc->upd_beta_idx > 0) {
                 g_state.beta_enrolled = true;
+                g_state.beta_opt_out = false;
+                g_state.stay_current_os = false;
                 snprintf(g_state.update_channel, 8, "SR");
                 state_save(&g_state);
             }
+            settings_check_updates(sc);
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 146, 215, 32)) {
+            g_state.beta_enrolled = true;
+            g_state.beta_opt_out = false;
+            g_state.stay_current_os = false;
+            snprintf(g_state.update_channel, 8, "SR");
+            if (sc->upd_beta_idx == 0) sc->upd_beta_idx = 1;
+            state_save(&g_state);
             settings_check_updates(sc);
         } else if (sc->upd_reboot_req && pt_in_rect(ev->mx, ev->my, px, py + 314, 260, 36)) {
             serial_printf("[UPDATE] Rebooting to apply update %s...\n", g_state.last_update_pkg);

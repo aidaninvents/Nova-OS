@@ -88,6 +88,41 @@ static int s_atoi(const char *s) {
     while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; }
     return neg ? -v : v;
 }
+#if defined(__i386__) && !defined(NOVA_SDK_NO_DIV64)
+__attribute__((visibility("hidden")))
+uint64_t __udivmoddi4(uint64_t num, uint64_t den, uint64_t *rem_out) {
+    uint64_t quot = 0, rem = 0;
+    if (den == 0) { if (rem_out) *rem_out = 0; return 0; }
+    for (int i = 63; i >= 0; i--) {
+        rem = (rem << 1) | ((num >> i) & 1ULL);
+        if (rem >= den) { rem -= den; quot |= (1ULL << i); }
+    }
+    if (rem_out) *rem_out = rem;
+    return quot;
+}
+__attribute__((visibility("hidden"))) uint64_t __udivdi3(uint64_t n, uint64_t d) { return __udivmoddi4(n, d, NULL); }
+__attribute__((visibility("hidden"))) uint64_t __umoddi3(uint64_t n, uint64_t d) { uint64_t r = 0; __udivmoddi4(n, d, &r); return r; }
+__attribute__((visibility("hidden"))) int64_t  __divdi3(int64_t n, int64_t d) {
+    int neg = ((n < 0) ^ (d < 0));
+    uint64_t un = (n < 0) ? (uint64_t)(-n) : (uint64_t)n;
+    uint64_t ud = (d < 0) ? (uint64_t)(-d) : (uint64_t)d;
+    uint64_t q = __udivmoddi4(un, ud, NULL);
+    return neg ? -(int64_t)q : (int64_t)q;
+}
+__attribute__((visibility("hidden"))) int64_t  __moddi3(int64_t n, int64_t d) {
+    int neg = (n < 0);
+    uint64_t un = (n < 0) ? (uint64_t)(-n) : (uint64_t)n;
+    uint64_t ud = (d < 0) ? (uint64_t)(-d) : (uint64_t)d;
+    uint64_t r = 0; __udivmoddi4(un, ud, &r);
+    return neg ? -(int64_t)r : (int64_t)r;
+}
+__attribute__((visibility("hidden"))) int64_t  __divmoddi4(int64_t n, int64_t d, int64_t *rem) {
+    int64_t q = __divdi3(n, d);
+    if (rem) *rem = n - q * d;
+    return q;
+}
+#endif
+
 static void i_toa(int64_t v, char *buf, size_t max) {
     char tmp[32]; int n = 0, neg = (v < 0);
     uint64_t uv = neg ? (uint64_t)(-v) : (uint64_t)v;
