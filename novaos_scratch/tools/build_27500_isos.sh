@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="/tmp/n275_v2"
-OUT103="/tmp/n1032_v1"
+OUT="/var/tmp/n275_v2"
+OUT103="/var/tmp/n1032_v1"
 REL_DIR="$ROOT/../release_27500"
 mkdir -p "$OUT" "$OUT103" "$REL_DIR"
 
@@ -14,7 +14,7 @@ bash "$ROOT/tools/build_kernel.sh" "$OUT103" 1 10350002 0 0 "1.03.5000.2"
 for pair in "27400:5" "27300:4" "27200:3" "27100:2"; do
     B_NUM="${pair%%:*}"
     B_IDX="${pair##*:}"
-    BOUT="/tmp/n${B_NUM}_v1"
+    BOUT="/var/tmp/n${B_NUM}_v1"
     mkdir -p "$BOUT"
     cp -u "$OUT/libbearssl.a" "$BOUT/libbearssl.a"
     bash "$ROOT/tools/build_kernel.sh" "$BOUT" 0 "$B_NUM" "$B_IDX"
@@ -23,7 +23,7 @@ done
 echo "=== 1b. Compiling 1.00 - 1.02.5000 Minimal .1 EOL & Prepared 1.00/1.01 .2 Security Kernels ==="
 for bver in 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.02.1000.1 1.02.2000.1 1.02.3000.1 1.02.4000.1 1.02.5000.1; do
     btag="${bver//./}"
-    DOUT="/tmp/ndot1_${btag}"
+    DOUT="/var/tmp/ndot1_${btag}"
     mkdir -p "$DOUT"
     cp -u "$OUT103/"*.o "$DOUT/" 2>/dev/null || true
     cp -u "$OUT103/libbearssl.a" "$DOUT/libbearssl.a"
@@ -32,9 +32,9 @@ for bver in 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.02.100
     echo "[EOL] $bver -> $DOUT/novaos.elf ($(stat -c%s "$DOUT/novaos.elf") B)"
 done
 
-echo "=== 1c. Building Chrome.NOSP (Duktape JS) + Terminal.NOSP + .NOSP Repo ==="
-python3 "$ROOT/tools/build_nosp27500_repo.py" /tmp/nosp_repo_27500_p2 >/dev/null
-echo "[NOSP] Built Chrome.NOSP ($(stat -c%s /tmp/nosp_repo_27500_p2/Chrome.NOSP) B) + Terminal.NOSP"
+echo "=== 1c. Building Chrome.NOSP (QuickJS ES2023 + TTF + SVG/PNG) + Terminal.NOSP + .NOSP Repo ==="
+python3 "$ROOT/tools/build_nosp27500_repo.py" /var/tmp/nosp_repo_27500_p2 >/dev/null
+echo "[NOSP] Built Chrome.NOSP ($(stat -c%s /var/tmp/nosp_repo_27500_p2/Chrome.NOSP) B) + Terminal.NOSP"
 
 echo "=== 2. Compiling BIOS MBR + Stage2 + UEFI BOOTX64.EFI ==="
 nasm -f bin "$ROOT/boot/disk_mbr.asm" -o "$OUT/mbr.bin"
@@ -86,8 +86,8 @@ make_iso() {
     if [ -d "$REL_DIR/sample_wifi_nosp" ]; then
         cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$stage/drivers/" 2>/dev/null || true
     fi
-    local patch_src="/tmp/nosp_repo_27500_p2"
-    [ ! -f "$patch_src/Chrome.NOSP" ] && patch_src="/tmp/nosp_repo_27500"
+    local patch_src="/var/tmp/nosp_repo_27500_p2"
+    [ ! -f "$patch_src/Chrome.NOSP" ] && patch_src="/var/tmp/nosp_repo_27500"
     if [ -f "$patch_src/Chrome.NOSP" ]; then
         cp "$patch_src/Chrome.NOSP" "$stage/patches/Chrome.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P3.NOSP"
@@ -181,8 +181,8 @@ make_iso_103() {
     if [ -d "$REL_DIR/sample_wifi_nosp" ]; then
         cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$stage/drivers/" 2>/dev/null || true
     fi
-    local patch_src="/tmp/nosp_repo_27500_p2"
-    [ ! -f "$patch_src/Chrome.NOSP" ] && patch_src="/tmp/nosp_repo_27500"
+    local patch_src="/var/tmp/nosp_repo_27500_p2"
+    [ ! -f "$patch_src/Chrome.NOSP" ] && patch_src="/var/tmp/nosp_repo_27500"
     if [ -f "$patch_src/Chrome.NOSP" ]; then
         cp "$patch_src/Chrome.NOSP" "$stage/patches/Chrome.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P3.NOSP"
@@ -237,7 +237,7 @@ make_iso_103 "NovaOS-1.03.5000.2-EN.iso" "EN"
 make_iso_eol2() {
     local bver="$1"
     local btag="${bver//./}"
-    local ksrc="/tmp/ndot1_${btag}/novaos.elf"
+    local ksrc="/var/tmp/ndot1_${btag}/novaos.elf"
     local stage="$OUT103/iso_eol_${btag}"
     local iso_name="NovaOS-${bver}-EN.iso"
     rm -rf "$stage"
@@ -254,7 +254,7 @@ e = (out / "bootx64.efi").read_bytes()
 hdr = struct.pack("<8sIIII", b"NVBP275\x00", len(m), len(s), len(e), len(k))
 Path("$stage/boot/bootpack.bin").write_bytes(hdr + m + s + e + k)
 PY
-    local patch_src="/tmp/nosp_repo_27500_p2"
+    local patch_src="/var/tmp/nosp_repo_27500_p2"
     [ -f "$patch_src/Terminal.NOSP" ] && cp "$patch_src/Terminal.NOSP" "$stage/apps/Terminal.NOSP"
     cat > "$stage/boot/grub/grub.cfg" <<EOF
 insmod all_video
@@ -291,8 +291,8 @@ if [ -d "$REL_DIR/sample_wifi_nosp" ]; then
     truncate -s 8388608 "$USB_TMP"
     mkfs.fat -F 16 -s 2 -n "NOVA_USB_U" "$USB_TMP" >/dev/null
     mcopy -o -i "$USB_TMP" "$REL_DIR/sample_wifi_nosp/"*.NOSP ::/
-    [ -f "/tmp/nosp_repo_27500_p2/Chrome.NOSP" ] && mcopy -o -i "$USB_TMP" "/tmp/nosp_repo_27500_p2/Chrome.NOSP" ::/Chrome.NOSP
-    [ -f "/tmp/nosp_repo_27500_p2/Terminal.NOSP" ] && mcopy -o -i "$USB_TMP" "/tmp/nosp_repo_27500_p2/Terminal.NOSP" ::/Terminal.NOSP
+    [ -f "/var/tmp/nosp_repo_27500_p2/Chrome.NOSP" ] && mcopy -o -i "$USB_TMP" "/var/tmp/nosp_repo_27500_p2/Chrome.NOSP" ::/Chrome.NOSP
+    [ -f "/var/tmp/nosp_repo_27500_p2/Terminal.NOSP" ] && mcopy -o -i "$USB_TMP" "/var/tmp/nosp_repo_27500_p2/Terminal.NOSP" ::/Terminal.NOSP
     cp "$USB_TMP" "$REL_DIR/NovaOS-WiFi-Drivers-USB.img"
     echo "USB U: contents:" && mdir -i "$REL_DIR/NovaOS-WiFi-Drivers-USB.img" ::/ | head -n 15
 

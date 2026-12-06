@@ -14,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS_SRC = ROOT / "nosp_apps"
-REPO_OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/nosp_repo_27500")
-TMP_ELF = Path("/tmp/nosp_elf_27500_v2")
+REPO_OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/var/tmp/nosp_repo_27500")
+TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2")
 
 CATALOG_META = [
     ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27500.202612p5", "BearSSL TLS 1.2 + TrueType + SVG/PNG + LiteHTML CSS3 + QuickJS ES2023 + HD video"),
@@ -601,22 +601,22 @@ def main():
     kern_dir.mkdir(parents=True, exist_ok=True)
     kern_urls = {}
     kern_sources = {
-        "27500": Path("/tmp/n275_v2/novaos.elf"),
-        "27400": Path("/tmp/n27400_v1/novaos.elf"),
-        "27300": Path("/tmp/n27300_v1/novaos.elf"),
-        "27200": Path("/tmp/n27200_v1/novaos.elf"),
-        "27100": Path("/tmp/n27100_v1/novaos.elf"),
-        "1.03.5000.2": Path("/tmp/n1032_v1/novaos.elf"),
-        "1.00.0000.1": Path("/tmp/ndot1_10000001/novaos.elf"),
-        "1.00.0000.2": Path("/tmp/ndot1_10000002/novaos.elf"),
-        "1.01.0000.1": Path("/tmp/ndot1_10100001/novaos.elf"),
-        "1.01.0000.2": Path("/tmp/ndot1_10100002/novaos.elf"),
-        "1.02.0000.1": Path("/tmp/ndot1_10200001/novaos.elf"),
-        "1.02.1000.1": Path("/tmp/ndot1_10210001/novaos.elf"),
-        "1.02.2000.1": Path("/tmp/ndot1_10220001/novaos.elf"),
-        "1.02.3000.1": Path("/tmp/ndot1_10230001/novaos.elf"),
-        "1.02.4000.1": Path("/tmp/ndot1_10240001/novaos.elf"),
-        "1.02.5000.1": Path("/tmp/ndot1_10250001/novaos.elf"),
+        "27500": Path("/var/tmp/n275_v2/novaos.elf"),
+        "27400": Path("/var/tmp/n27400_v1/novaos.elf"),
+        "27300": Path("/var/tmp/n27300_v1/novaos.elf"),
+        "27200": Path("/var/tmp/n27200_v1/novaos.elf"),
+        "27100": Path("/var/tmp/n27100_v1/novaos.elf"),
+        "1.03.5000.2": Path("/var/tmp/n1032_v1/novaos.elf"),
+        "1.00.0000.1": Path("/var/tmp/ndot1_10000001/novaos.elf"),
+        "1.00.0000.2": Path("/var/tmp/ndot1_10000002/novaos.elf"),
+        "1.01.0000.1": Path("/var/tmp/ndot1_10100001/novaos.elf"),
+        "1.01.0000.2": Path("/var/tmp/ndot1_10100002/novaos.elf"),
+        "1.02.0000.1": Path("/var/tmp/ndot1_10200001/novaos.elf"),
+        "1.02.1000.1": Path("/var/tmp/ndot1_10210001/novaos.elf"),
+        "1.02.2000.1": Path("/var/tmp/ndot1_10220001/novaos.elf"),
+        "1.02.3000.1": Path("/var/tmp/ndot1_10230001/novaos.elf"),
+        "1.02.4000.1": Path("/var/tmp/ndot1_10240001/novaos.elf"),
+        "1.02.5000.1": Path("/var/tmp/ndot1_10250001/novaos.elf"),
     }
     for btag, ksrc in kern_sources.items():
         fname = f"novaos-{btag.replace('.', '')}.elf"
