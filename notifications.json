@@ -1,0 +1,34 @@
+{
+  "server_time": "2026-12-06T19:00:00Z",
+  "notifications": [
+    {
+      "id": "eol-warn-202612-100",
+      "target": "1.00,1.00.0000,1.00.5000,1.00.0000.1,0.8.5648,0.9.5167",
+      "type": "eol_warning",
+      "eol_date": "2026-12-07",
+      "title": "Nova OS Support Notice",
+      "message": "Your version of Nova OS is about to go out of support (Dec 7). Final .1/.2 EOL updates are prepared and App Shop will close.",
+      "action": "update",
+      "action_label": "Update Now?"
+    },
+    {
+      "id": "eol-warn-202612-101",
+      "target": "1.01,1.01.0000,1.01.5000,1.01.0000.1,1.02,1.02.0000",
+      "type": "eol_warning",
+      "eol_date": "2026-12-10",
+      "title": "Nova OS Support Notice",
+      "message": "Your version of Nova OS is within 1 week of regular EOL (Dec 10). Final .1/.2 EOL updates are prepared and App Shop will close.",
+      "action": "update",
+      "action_label": "Update Now?"
+    },
+    {
+      "id": "patch-202612-p5-chrome-es2023",
+      "target": "all",
+      "type": "security",
+      "title": "1.03.5000.2 & Chrome ES2023 Available",
+      "message": "NovaOS 1.03.5000.2 Bugfix + Upgraded Bare-Metal Chrome (QuickJS ES2023, TrueType, SVG/PNG, CSS3 Gradients)!",
+      "action": "update",
+      "action_label": "Update Now?"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "package_id": "UT27000-BETA1",
+  "target_build": "27000",
+  "beta_target": "27000",
+  "title": "Upgrade Nova OS 2.00 Beta 1 (27000) -> Beta 6 (27500) + Chrome ES2023",
+  "security_month": "2026-12-P5",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2026-12-21",
+  "notes": "Upgrade Beta 1 (27000) to Beta 6 (27500) kernel + upgraded Chrome.NOSP",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos-27500.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27000-BETA1.json"
+}
