@@ -607,20 +607,33 @@ def main():
         "27200": Path("/var/tmp/n27200_v1/novaos.elf"),
         "27100": Path("/var/tmp/n27100_v1/novaos.elf"),
         "1.03.5000.2": Path("/var/tmp/n1032_v1/novaos.elf"),
-        "1.00.0000.1": Path("/var/tmp/ndot1_10000001/novaos.elf"),
-        "1.00.0000.2": Path("/var/tmp/ndot1_10000002/novaos.elf"),
-        "1.01.0000.1": Path("/var/tmp/ndot1_10100001/novaos.elf"),
-        "1.01.0000.2": Path("/var/tmp/ndot1_10100002/novaos.elf"),
-        "1.02.0000.1": Path("/var/tmp/ndot1_10200001/novaos.elf"),
-        "1.02.1000.1": Path("/var/tmp/ndot1_10210001/novaos.elf"),
-        "1.02.2000.1": Path("/var/tmp/ndot1_10220001/novaos.elf"),
-        "1.02.3000.1": Path("/var/tmp/ndot1_10230001/novaos.elf"),
-        "1.02.4000.1": Path("/var/tmp/ndot1_10240001/novaos.elf"),
-        "1.02.5000.1": Path("/var/tmp/ndot1_10250001/novaos.elf"),
+        "1.00.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10000001.bin"),
+        "1.00.0000.2": Path("/var/tmp/og_patched_kernels/novaos-10000002.bin"),
+        "1.01.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10100001.bin"),
+        "1.01.0000.2": Path("/var/tmp/og_patched_kernels/novaos-10100002.bin"),
+        "1.02.0000":   Path("/var/tmp/og_patched_kernels/novaos-1020000.bin"),
+        "1.02.1000":   Path("/var/tmp/og_patched_kernels/novaos-1021000.bin"),
+        "1.02.2000":   Path("/var/tmp/og_patched_kernels/novaos-1022000.bin"),
+        "1.02.3000":   Path("/var/tmp/og_patched_kernels/novaos-1023000.bin"),
+        "1.02.4000":   Path("/var/tmp/og_patched_kernels/novaos-1024000.bin"),
+        "1.02.5000":   Path("/var/tmp/og_patched_kernels/novaos-1025000.bin"),
+        "1.02.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10200001.bin"),
+        "1.02.1000.1": Path("/var/tmp/og_patched_kernels/novaos-10210001.bin"),
+        "1.02.2000.1": Path("/var/tmp/og_patched_kernels/novaos-10220001.bin"),
+        "1.02.3000.1": Path("/var/tmp/og_patched_kernels/novaos-10230001.bin"),
+        "1.02.4000.1": Path("/var/tmp/og_patched_kernels/novaos-10240001.bin"),
+        "1.02.5000.1": Path("/var/tmp/og_patched_kernels/novaos-10250001.bin"),
+        "1.03.0000":   Path("/var/tmp/og_patched_kernels/novaos-1030000.bin"),
+        "1.03.1000":   Path("/var/tmp/og_patched_kernels/novaos-1031000.bin"),
+        "1.03.2000":   Path("/var/tmp/og_patched_kernels/novaos-1032000.bin"),
+        "1.03.3000":   Path("/var/tmp/og_patched_kernels/novaos-1033000.bin"),
+        "1.03.4000":   Path("/var/tmp/og_patched_kernels/novaos-1034000.bin"),
+        "1.03.5000":   Path("/var/tmp/og_patched_kernels/novaos-1035000.bin"),
     }
     for btag, ksrc in kern_sources.items():
-        fname = f"novaos-{btag.replace('.', '')}.elf"
-        if ksrc.exists() and ksrc.stat().st_size > 100000:
+        ext = ksrc.suffix or ".elf"
+        fname = f"novaos-{btag.replace('.', '')}{ext}"
+        if ksrc.exists() and ksrc.stat().st_size > 40000:
             (kern_dir / fname).write_bytes(ksrc.read_bytes())
             kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fname}"
             print(f"[KERNEL] Packaged kernels/{fname} ({ksrc.stat().st_size} B)")
@@ -813,6 +826,32 @@ def main():
             "kernel_url": kern_urls.get(dst_b, kern_urls.get("1.00.0000.2" if dst_b.startswith("1.00") else "1.01.0000.2", k103_url)),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         })
+
+    # OG-ISO Notifications Kernel Updates for 1.02x & 1.03x (keeps authentic OG UI + adds Notifications!)
+    for og_v, eol_d in [
+        ("1.02.0000", "2026-12-10"), ("1.02.1000", "2026-12-14"),
+        ("1.02.2000", "2026-12-14"), ("1.02.3000", "2026-12-15"),
+        ("1.02.4000", "2026-12-15"), ("1.02.5000", "2027-11-20"),
+        ("1.03.0000", "2026-12-20"), ("1.03.1000", "2026-12-21"),
+        ("1.03.2000", "2026-12-21"), ("1.03.3000", "2026-12-21"),
+        ("1.03.4000", "2026-12-21"), ("1.03.5000", "2027-11-21"),
+    ]:
+        if og_v in kern_urls:
+            pkg_id = f"OG-NOTIF-{og_v.replace('.', '')}"
+            updates.append({
+                "package_id": pkg_id,
+                "target_build": og_v,
+                "title": f"OG NovaOS {og_v} Notifications Update (Alert Bell, Toast & EOL Monitor)",
+                "security_month": "2026-12-OG",
+                "channel": "LTS",
+                "eol_soon": is_eol_soon(eol_d),
+                "eol_date": eol_d,
+                "notes": f"Built directly from OG NovaOS {og_v} ISO adding Notifications & Update channel.",
+                "nosp_filename": "",
+                "nosp_url": "",
+                "kernel_url": kern_urls[og_v],
+                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            })
 
     # Upgrade path from 1.03 / 1.03.0000..1.03.5000 & .1 builds -> 1.03.5000.2 Bugfix LTS + Upgraded Chrome
     for src_103, eol_d in [
