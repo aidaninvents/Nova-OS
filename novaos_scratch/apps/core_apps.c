@@ -944,10 +944,19 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
     gfx_fill_rect_alpha(bx, by, 180, bh, sb);
     gfx_fill_rect(bx + 179, by, 1, bh, dark ? 0xFF334155U : 0xFFCBD5E1U);
     static const char *tkeys[6] = {"tab_about", "tab_screen", "tab_pers", "tab_time", "tab_act", "tab_upd"};
-    for (int i = 0; i < 6; i++) {
-        int ty = by + 14 + i * 40;
-        if (sc->tab == i) gfx_fill_round_rect(bx + 10, ty, 160, 34, 8, 0x330078D4U);
-        gfx_draw_text(FONT_14_REG, bx + 20, ty + 8, sc->tab == i ? 0xFF0078D4U : fg, state_tr(&g_state, tkeys[i]));
+    if (is_minimal_dot1()) {
+        static const int min_ids[2] = {0, 5};
+        for (int s = 0; s < 2; s++) {
+            int ty = by + 14 + s * 40, tid = min_ids[s];
+            if (sc->tab == tid) gfx_fill_round_rect(bx + 10, ty, 160, 34, 8, 0x330078D4U);
+            gfx_draw_text(FONT_14_REG, bx + 20, ty + 8, sc->tab == tid ? 0xFF0078D4U : fg, state_tr(&g_state, tkeys[tid]));
+        }
+    } else {
+        for (int i = 0; i < 6; i++) {
+            int ty = by + 14 + i * 40;
+            if (sc->tab == i) gfx_fill_round_rect(bx + 10, ty, 160, 34, 8, 0x330078D4U);
+            gfx_draw_text(FONT_14_REG, bx + 20, ty + 8, sc->tab == i ? 0xFF0078D4U : fg, state_tr(&g_state, tkeys[i]));
+        }
     }
 
     int px = bx + 200, py = by + 20, pw = bw - 220;
@@ -1127,7 +1136,7 @@ static void settings_check_updates(SettingsCtx *sc) {
             hit = (strcmp(btarget, want_beta) == 0);
         } else {
             hit = (strcmp(target, g_state.build) == 0 ||
-                   (is_103_ui() && strcmp(target, "1.03.5000.1") == 0 && !btarget[0]));
+                   (!is_minimal_dot1() && is_103_ui() && strcmp(target, "1.03.5000.1") == 0 && !btarget[0]));
         }
         if (hit) {
             snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", pkg);
@@ -1161,8 +1170,15 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
     if (ev->type == EV_KEY_DOWN && sc->tab == 4) { ui_input_handle_key(&sc->key_in, ev); return; }
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
-    for (int i = 0; i < 6; i++) {
-        if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 14 + i * 40, 160, 34)) { sc->tab = i; return; }
+    if (is_minimal_dot1()) {
+        static const int min_ids[2] = {0, 5};
+        for (int s = 0; s < 2; s++) {
+            if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 14 + s * 40, 160, 34)) { sc->tab = min_ids[s]; return; }
+        }
+    } else {
+        for (int i = 0; i < 6; i++) {
+            if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 14 + i * 40, 160, 34)) { sc->tab = i; return; }
+        }
     }
     int px = bx + 200, py = by + 20, pw = bw - 220;
     if (sc->tab == 1) {
@@ -1396,7 +1412,10 @@ void app_open_settings(const char *tab) {
     SettingsCtx *sc = calloc(1, sizeof(*sc));
     sc->mode_cnt = display_list_modes(sc->modes, 8, sc->gpu_name, sizeof(sc->gpu_name));
     snprintf(sc->key_in.placeholder, sizeof(sc->key_in.placeholder), "NOVA2-XXXXX-XXXXX-XXXXX-XXXXX");
-    if (tab && strcmp(tab, "screen") == 0) sc->tab = 1;
+    if (is_minimal_dot1()) {
+        sc->tab = (tab && strcmp(tab, "about") == 0) ? 0 : 5;
+        if (sc->tab == 5 && net_state()->dhcp_ok) settings_check_updates(sc);
+    } else if (tab && strcmp(tab, "screen") == 0) sc->tab = 1;
     else if (tab && strcmp(tab, "personalization") == 0) sc->tab = 2;
     else if (tab && strcmp(tab, "time") == 0) sc->tab = 3;
     else if (tab && strcmp(tab, "activation") == 0) sc->tab = 4;
@@ -1528,13 +1547,43 @@ static void store_fetch(StoreCtx *sc) {
     serial_printf("[STORE] %s\n", sc->status);
 }
 
+static bool store_is_closed(char *eol_out, size_t esz, int *dleft_out) {
+    char eol_dt[16] = {0};
+    int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
+    if (eol_out && esz > 0) snprintf(eol_out, esz, "%s", eol_dt);
+    if (dleft_out) *dleft_out = dleft;
+    return (dleft < 0 && !g_state.appshop_revived);
+}
+
 static void store_render(NovaWin *w, int bx, int by, int bw, int bh) {
     StoreCtx *sc = (StoreCtx *)w->user_data;
     bool dark = (strcmp(g_state.theme, "dark") == 0);
     uint32_t fg = dark ? 0xFFF1F5F9U : 0xFF0F172AU;
     int mx = 0, my = 0, mb = 0; input_get_mouse(&mx, &my, &mb);
 
+    char eol_dt[16] = {0}; int dleft = 0;
+    if (store_is_closed(eol_dt, sizeof(eol_dt), &dleft)) {
+        gfx_draw_text(FONT_22_BLD, bx + 24, by + 24, 0xFFDC2626U, "App Shop Closed (End of Support)");
+        gfx_fill_round_rect(bx + 24, by + 72, bw - 48, 220, 12, dark ? 0xFF1E293BU : 0xFFFEF2F2U);
+        gfx_stroke_round_rect(bx + 24, by + 72, bw - 48, 220, 12, 0xFFFCA5A5U);
+        char l1[128], l2[128];
+        snprintf(l1, sizeof(l1), "Support for Nova OS %s ended on %s (%d days past EOL).",
+                 g_state.build, eol_dt, -dleft);
+        snprintf(l2, sizeof(l2), "The final security update has been released and App Shop is closed for this build.");
+        gfx_draw_text(FONT_14_BLD, bx + 42, by + 94, fg, l1);
+        gfx_draw_text(FONT_14_REG, bx + 42, by + 124, fg, l2);
+        gfx_draw_text(FONT_14_REG, bx + 42, by + 162, 0xFF64748BU, "• Install the final security update under Settings -> Update.");
+        gfx_draw_text(FONT_14_REG, bx + 42, by + 190, 0xFF0078D4U, "• Or revive App Shop in Terminal:  open \"appshop.nosp\" - revive");
+        gfx_draw_text(FONT_12_REG, bx + 42, by + 224, 0xFF64748BU, "Console helpers:  open \"appshop.nosp\" - status  |  eol -status  |  eol -update");
+        ui_draw_button(bx + 24, by + 314, 240, 38, "Check Final Security Update", true, dark, mx, my);
+        ui_draw_button(bx + 278, by + 314, 220, 38, "Open Terminal Console", false, dark, mx, my);
+        return;
+    }
+
     gfx_draw_text(FONT_22_BLD, bx + 18, by + 12, fg, "Nova App Store (.NOSP)");
+    if (dleft < 0 && g_state.appshop_revived) {
+        gfx_draw_text(FONT_12_REG, bx + 266, by + 18, 0xFF16A34AU, "[Revived via Console]");
+    }
     ui_draw_button(bx + bw - 294, by + 12, 118, 28, "Apps (.NOSP)", sc->cat == 0, dark, mx, my);
     ui_draw_button(bx + bw - 168, by + 12, 150, 28, "WiFi Drivers (1000+)", sc->cat == 1, dark, mx, my);
 
@@ -1613,6 +1662,14 @@ static void store_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
         return;
     }
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
+    if (store_is_closed(NULL, 0, NULL)) {
+        if (pt_in_rect(ev->mx, ev->my, bx + 24, by + 314, 240, 38)) {
+            ui_launch_app("settings", "update");
+        } else if (pt_in_rect(ev->mx, ev->my, bx + 278, by + 314, 220, 38)) {
+            ui_launch_app("terminal", NULL);
+        }
+        return;
+    }
     if (pt_in_rect(ev->mx, ev->my, bx + bw - 294, by + 12, 118, 28)) {
         sc->cat = 0; sc->scroll = 0; store_fetch(sc); return;
     }
@@ -1726,9 +1783,14 @@ static void store_close(NovaWin *w) {
 
 void app_open_appstore(void) {
     NovaWin *ex = ui_find_window("appstore");
-    if (ex) { ui_focus_window(ex); return; }
+    if (ex) {
+        StoreCtx *exc = (StoreCtx *)ex->user_data;
+        if (exc && !exc->online && !store_is_closed(NULL, 0, NULL)) store_fetch(exc);
+        ui_focus_window(ex);
+        return;
+    }
     StoreCtx *sc = calloc(1, sizeof(*sc));
     snprintf(sc->search.placeholder, sizeof(sc->search.placeholder), "Search apps or WiFi drivers...");
-    store_fetch(sc);
+    if (!store_is_closed(NULL, 0, NULL)) store_fetch(sc);
     ui_create_window("appstore", "App Store", 780, 530, sc, store_render, store_event, store_close);
 }

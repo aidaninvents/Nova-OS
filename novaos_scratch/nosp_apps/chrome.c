@@ -13,7 +13,7 @@
  *          blocks, horizontal nav/table rows, interactive <form> inputs).
  * ============================================================================ */
 
-#define MAX_DOM         160
+#define MAX_DOM         256
 #define MAX_YT_VIDS      16
 #define MAX_FRAMES      100
 #define YT_BATCH_FRAMES  60
@@ -27,6 +27,8 @@ typedef struct {
     char      extra[96];     /* channel / meta / placeholder / form_name */
     char      action[160];   /* form action URL */
     char      val[128];      /* live input value */
+    char      elem_id[48];   /* DOM element id="..." for JS getElementById */
+    char      onclick_js[160]; /* inline onclick="..." JS handler */
     uint32_t *argb;
     int       img_w, img_h;
     int       x, y, w, h;    /* genuine computed layout box relative to doc top-left */
@@ -134,6 +136,12 @@ typedef struct {
     bool     loading;
     bool     is_youtube;
     bool     use_live_web;
+    bool     js_enabled;
+    void    *js_ctx;
+    int      js_exec_cnt;
+    char     js_log[384];
+    char     ext_scripts[4][240];
+    int      ext_script_cnt;
     DomNode  dom[MAX_DOM];
     int      dom_cnt;
     int      focus_dom_idx;
@@ -862,6 +870,9 @@ static void yt_load_watch(ChromeApp *app, const char *vid, const char *html) {
     }
 }
 
+static void parse_html_dom(ChromeApp *app, const char *base_url, const char *html, size_t len);
+#include "chrome_js.h"
+
 /* ---------- Generic Native HTML DOM + CSS X/Y Layout Engine ---------- */
 static void parse_attr(const char *tag, const char *attr, char *out, size_t max) {
     out[0] = '\0';
@@ -923,6 +934,9 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
     char form_action[160];
     s_copy(form_action, base_url, sizeof(form_action));
     char href_buf[256] = {0};
+    char pending_id[48] = {0};
+    char pending_onclick[160] = {0};
+    int pending_btn_idx = -1;
     char acc[192]; int al = 0;
     uint32_t cur_bg = 0, cur_fg = 0;
 
@@ -941,6 +955,8 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
                     app->dom[idx].inline_grp = cur_inline_grp; \
                     app->dom[idx].fg = cur_fg; \
                     app->dom[idx].bg = cur_bg; \
+                    if (pending_id[0]) { s_copy(app->dom[idx].elem_id, pending_id, 48); pending_id[0] = '\0'; } \
+                    if (pending_onclick[0]) { s_copy(app->dom[idx].onclick_js, pending_onclick, 160); pending_onclick[0] = '\0'; } \
                 } \
             } \
             al = 0; \
@@ -959,14 +975,32 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
             m_cpy(tag, p + 1, tlen);
             tag[tlen] = '\0';
 
-            if (s_starts_ci(tag, "script") || s_starts_ci(tag, "style") || s_starts_ci(tag, "svg") || s_starts_ci(tag, "noscript")) {
+            if (s_starts_ci(tag, "script")) {
+                FLUSH_ACC();
+                char sc_src[220]; parse_attr(tag, "src", sc_src, sizeof(sc_src));
+                const char *sc_end = s_find_ci(gt + 1, "</script>");
+                if (sc_src[0] && app->ext_script_cnt < 4) {
+                    resolve_url(base_url, sc_src, app->ext_scripts[app->ext_script_cnt++], 240);
+                } else if (app->js_enabled && sc_end && sc_end > gt + 1 && !s_starts_ci(tag, "script/") && tag[tlen - 1] != '/') {
+                    size_t jslen = (size_t)(sc_end - (gt + 1));
+                    if (jslen > 0 && jslen < 262144) chrome_js_eval(app, gt + 1, jslen);
+                }
+                if (sc_end) { p = sc_end + 9; continue; }
                 in_skip = true;
-            } else if (s_starts_ci(tag, "/script") || s_starts_ci(tag, "/style") || s_starts_ci(tag, "/svg") || s_starts_ci(tag, "/noscript")) {
+            } else if (s_starts_ci(tag, "/script")) {
+                in_skip = false;
+            } else if (s_starts_ci(tag, "style") || s_starts_ci(tag, "svg") || s_starts_ci(tag, "noscript")) {
+                in_skip = true;
+            } else if (s_starts_ci(tag, "/style") || s_starts_ci(tag, "/svg") || s_starts_ci(tag, "/noscript")) {
                 in_skip = false;
             } else if (!in_skip) {
-                char st[128], alattr[32];
+                char st[128], alattr[32], tid[48], tonc[160];
                 parse_attr(tag, "style", st, sizeof(st));
                 parse_attr(tag, "align", alattr, sizeof(alattr));
+                parse_attr(tag, "id", tid, sizeof(tid));
+                parse_attr(tag, "onclick", tonc, sizeof(tonc));
+                if (tid[0]) s_copy(pending_id, tid, sizeof(pending_id));
+                if (tonc[0]) s_copy(pending_onclick, tonc, sizeof(pending_onclick));
                 if (s_starts_ci(tag, "center") || s_starts_ci(alattr, "center") || s_find_ci(st, "text-align:center") || s_find_ci(st, "text-align: center") || s_find_ci(st, "margin:auto") || s_find_ci(st, "margin: 0 auto")) {
                     cur_align = 1;
                 } else if (s_starts_ci(alattr, "right") || s_find_ci(st, "text-align:right")) {
@@ -1028,8 +1062,9 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
                 } else if (s_starts_ci(tag, "a ") || s_starts_ci(tag, "a\t")) {
                     FLUSH_ACC();
                     char rh[220]; parse_attr(tag, "href", rh, sizeof(rh));
-                    if (rh[0] && rh[0] != '#' && !s_starts_ci(rh, "javascript:")) {
-                        resolve_url(base_url, rh, href_buf, sizeof(href_buf));
+                    if (rh[0] && rh[0] != '#') {
+                        if (s_starts_ci(rh, "javascript:")) s_copy(href_buf, rh, sizeof(href_buf));
+                        else resolve_url(base_url, rh, href_buf, sizeof(href_buf));
                         cur_mode = 3;
                     }
                 } else if (s_starts_ci(tag, "/a")) {
@@ -1063,12 +1098,23 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
                     }
                 } else if (s_starts_ci(tag, "button")) {
                     FLUSH_ACC();
-                    int idx = add_dom(app, DOM_BUTTON, "Search / Go", form_action, "", 0);
+                    int idx = add_dom(app, DOM_BUTTON, "Run / Submit", form_action, "", 0);
                     if (idx >= 0) {
                         s_copy(app->dom[idx].action, form_action, sizeof(app->dom[idx].action));
                         app->dom[idx].align = cur_align;
                         app->dom[idx].inline_grp = cur_inline_grp;
+                        if (pending_id[0]) { s_copy(app->dom[idx].elem_id, pending_id, 48); pending_id[0] = '\0'; }
+                        if (pending_onclick[0]) { s_copy(app->dom[idx].onclick_js, pending_onclick, 160); pending_onclick[0] = '\0'; }
                     }
+                    pending_btn_idx = idx;
+                } else if (s_starts_ci(tag, "/button")) {
+                    if (pending_btn_idx >= 0 && pending_btn_idx < app->dom_cnt && al > 0) {
+                        acc[al] = '\0';
+                        char clean[192]; unescape_entities(acc, clean, sizeof(clean));
+                        if (clean[0]) s_copy(app->dom[pending_btn_idx].text, clean, sizeof(app->dom[pending_btn_idx].text));
+                        al = 0;
+                    }
+                    pending_btn_idx = -1;
                 } else if (s_starts_ci(tag, "img")) {
                     FLUSH_ACC();
                     char src[220], alt[64];
@@ -1224,8 +1270,18 @@ static void layout_dom(ChromeApp *app, int bw) {
 
 static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) {
     if (!target || !*target) return;
+    if (s_starts_ci(target, "javascript:")) {
+        const char *code = target + 11;
+        if (app->js_enabled) {
+            chrome_js_eval(app, code, s_len(code));
+            layout_dom(app, 928);
+        }
+        return;
+    }
     char url[320];
-    if (s_starts_ci(target, "http://") || s_starts_ci(target, "https://")) {
+    if (s_starts_ci(target, "chrome://")) {
+        s_copy(url, target, sizeof(url));
+    } else if (s_starts_ci(target, "http://") || s_starts_ci(target, "https://")) {
         s_copy(url, target, sizeof(url));
     } else {
         s_copy(url, "https://", sizeof(url));
@@ -1239,7 +1295,32 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     app->url_len = (int)s_len(app->url);
     s_copy(app->status, "Loading...", sizeof(app->status));
     clear_dom(app);
+    chrome_js_reset(app);
     app->loading = true;
+
+    if (s_starts_ci(app->url, "chrome://js")) {
+        static const char *JS_DEMO =
+            "<html><head><title>Nova Chrome JavaScript (Duktape ES5/ES6)</title></head><body>"
+            "<h1>Nova Chrome Native JavaScript Engine (Duktape 2.7.0)</h1>"
+            "<p id='jsres'>Running script...</p>"
+            "<button id='btn1' onclick=\"document.getElementById('jsres').innerHTML='Clicked! Sqrt(144)=' + Math.sqrt(144) + ', Sum=' + (42*2);\">Click to Run JS Handler</button>"
+            "<a href=\"javascript:alert('Inline javascript: URI executed!')\">Test javascript:alert()</a>"
+            "<script>"
+            "var sum = 0; for (var i = 1; i <= 100; i++) sum += i;"
+            "var obj = JSON.parse('{\"engine\":\"Duktape\",\"es\":5.1,\"ok\":true}');"
+            "console.log('Sum1..100=' + sum, 'Engine=' + obj.engine);"
+            "document.getElementById('jsres').innerHTML = 'JS Executed! Sum(1..100)=' + sum + ', Math.sqrt(625)=' + Math.sqrt(625) + ', Engine=' + obj.engine;"
+            "</script>"
+            "<script>document.write('<p>Dynamic document.write() DOM node generated by JavaScript!</p>');</script>"
+            "</body></html>";
+        app->loading = false;
+        app->http_status = 200;
+        app->is_youtube = false;
+        parse_html_dom(app, app->url, JS_DEMO, s_len(JS_DEMO));
+        layout_dom(app, 928);
+        s_copy(app->status, app->js_enabled ? "JS: ON (Duktape executed inline scripts)" : "JS: OFF", sizeof(app->status));
+        return;
+    }
 
     app->is_youtube = (s_find_ci(app->url, "youtube.com") != NULL || s_find_ci(app->url, "youtu.be") != NULL);
 
@@ -1302,6 +1383,17 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         } else {
             s_copy(app->title, "Nova Chrome", sizeof(app->title));
             parse_html_dom(app, app->url, html, rlen);
+            if (app->js_enabled) {
+                for (int si = 0; si < app->ext_script_cnt; si++) {
+                    uint8_t *sd = NULL; size_t sl = 0; int sst = 0; char serr[64] = {0};
+                    if (g_api->http_get_fn(app->ext_scripts[si], &sd, &sl, &sst, serr, sizeof(serr)) && sd) {
+                        if (sst == 200 && sl > 0 && sl < 262144) {
+                            chrome_js_eval(app, (const char *)sd, sl);
+                        }
+                        g_api->free_fn(sd);
+                    }
+                }
+            }
             if (app->dom_cnt == 0) {
                 add_dom(app, DOM_H2, "Loaded Document", "", "", 0);
                 add_dom(app, DOM_P, html, "", "", 0);
@@ -1320,7 +1412,12 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     s_cat(app->status, " KB • ", sizeof(app->status));
     i_toa(app->dom_cnt, num, sizeof(num));
     s_cat(app->status, num, sizeof(app->status));
-    s_cat(app->status, " DOM nodes (Native X/Y)", sizeof(app->status));
+    s_cat(app->status, app->js_enabled ? " DOM • JS: " : " DOM", sizeof(app->status));
+    if (app->js_enabled) {
+        i_toa(app->js_exec_cnt, num, sizeof(num));
+        s_cat(app->status, num, sizeof(app->status));
+        s_cat(app->status, " scripts", sizeof(app->status));
+    }
     layout_dom(app, 928);
 }
 
@@ -1445,6 +1542,8 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     g_api->draw_button_fn(bx + 332, by + 74, 86,  26, "Google",     false, mx, my);
     g_api->draw_button_fn(bx + 424, by + 74, 86,  26, "Example",    false, mx, my);
     g_api->draw_button_fn(bx + 516, by + 74, 118, 26, app->use_live_web ? "Web: Live" : "Web: Native", app->use_live_web, mx, my);
+    g_api->draw_button_fn(bx + 640, by + 74, 96,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
+    g_api->draw_button_fn(bx + 742, by + 74, 72,  26, "JS Test", false, mx, my);
     g_api->draw_button_fn(bx + bw - 134, by + 74, 58, 26, "^ Pg",  false, mx, my);
     g_api->draw_button_fn(bx + bw - 70,  by + 74, 58, 26, "v Pg",  false, mx, my);
 
@@ -1783,6 +1882,15 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         chrome_navigate(app, app->url, false);
         return;
     }
+    if (pt_in(ev->mx, ev->my, bx + 640, by + 74, 96, 26)) {
+        app->js_enabled = !app->js_enabled;
+        chrome_navigate(app, app->url, false);
+        return;
+    }
+    if (pt_in(ev->mx, ev->my, bx + 742, by + 74, 72, 26)) {
+        chrome_navigate(app, "chrome://js", true);
+        return;
+    }
     if (pt_in(ev->mx, ev->my, bx + bw - 134, by + 74, 58, 26)) { app->scroll = (app->scroll > 220) ? app->scroll - 220 : 0; return; }
     if (pt_in(ev->mx, ev->my, bx + bw - 70,  by + 74, 58, 26)) { app->scroll += 220; return; }
 
@@ -1910,11 +2018,21 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
             }
         } else if (dn->kind == DOM_BUTTON) {
             if (pt_in(ev->mx, ev->my, vx + dn->x, dy, dn->w, dn->h)) {
+                if (dn->onclick_js[0] && app->js_enabled) {
+                    chrome_js_eval(app, dn->onclick_js, s_len(dn->onclick_js));
+                    layout_dom(app, 928);
+                    return;
+                }
                 submit_native_form(app, i);
                 return;
             }
         } else if ((dn->kind == DOM_LINK || dn->kind == DOM_IMG) && dn->href[0]) {
             if (pt_in(ev->mx, ev->my, vx + dn->x, dy, dn->w, dn->h)) {
+                if (dn->onclick_js[0] && app->js_enabled) {
+                    chrome_js_eval(app, dn->onclick_js, s_len(dn->onclick_js));
+                    layout_dom(app, 928);
+                    if (s_starts_ci(dn->href, "javascript:") || dn->href[0] == '#') return;
+                }
                 chrome_navigate(app, dn->href, true);
                 return;
             }
@@ -1925,6 +2043,7 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
 static void chrome_close(void *win) {
     (void)win;
     if (g_app) {
+        chrome_js_destroy(g_app);
         if (g_app->player.pcm_buf) { g_api->free_fn(g_app->player.pcm_buf); g_app->player.pcm_buf = NULL; }
         clear_dom(g_app);
         g_api->free_fn(g_app);
@@ -1934,9 +2053,11 @@ static void chrome_close(void *win) {
 
 void app_main(const NovaAppApi *api, const char *arg) {
     g_api = api;
+    nova_duk_set_api(api);
     g_app = (ChromeApp *)api->malloc_fn(sizeof(ChromeApp));
     m_set(g_app, 0, sizeof(ChromeApp));
     g_app->use_live_web = true;
+    g_app->js_enabled = true;
     g_app->focus_dom_idx = -1;
     s_copy(g_app->title, "Nova Chrome 131", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));

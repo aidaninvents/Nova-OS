@@ -1,0 +1,33 @@
+name: Daily EOL Support Status Badges
+
+on:
+  schedule:
+    - cron: '5 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-eol-badges:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update README Green/Red Support Status
+        run: |
+          python3 novaos_scratch/tools/update_readme_eol.py README.md
+          if [ -f novaos_scratch/README.md ]; then
+            cp README.md novaos_scratch/README.md
+          fi
+
+      - name: Commit updated EOL badges if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md novaos_scratch/README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: daily update of Nova OS support status badges"
+            git push
+          fi

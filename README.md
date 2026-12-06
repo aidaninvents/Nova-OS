@@ -12,9 +12,15 @@ Single Letter logo:
 - **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on both `1.03.5000.1` and `2.00` builds.
 - **Time & Date Settings**: Click the taskbar clock or open **Settings → Time & Date** to switch between `24-Hour` and `12-Hour AM/PM` formats, toggle seconds/taskbar date, cycle or fine-tune UTC time zones (`-30m` / `+30m`), adjust clock/calendar offsets (`±1 Day`, `±1 Hr`, `±1 Min`), and persist settings across reboots (`C:\SYSTEM\STATE.INI`).
 - **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
-- **Nova Chrome 131 (`.NOSP`)**:
+- **Nova Chrome 131 (`.NOSP`) + Built-in JavaScript**:
+  - **Embedded Duktape 2.7.0 ES5/ES6 JavaScript Engine** natively inside `Chrome.NOSP` (`document.getElementById`, `querySelector`, `document.write`, `alert`, `console.log`, `onclick`, `javascript:` URLs, external `<script src>`, and `chrome://js`), plus Chromium CDP live web mode (`Web: Live`).
   - Full-video **`720x405 HD`** (`20 FPS`) & **`640x360`** (`360p`) YouTube playback with synchronized `22050 Hz` AC'97 PCM audio chunks and seek support across the entire video via the host relay ([nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py)) + BearSSL HTTPS fallback.
-  - True computed `(x, y, w, h)` native HTML/CSS box & inline flow layout + interactive forms, alongside a live headless Chromium (`NWEB`) web engine (`Web: Live`) for modern websites.
+  - True computed `(x, y, w, h)` native HTML/CSS box & inline flow layout + interactive forms.
+- **EOL Security Policy & Console App Shop Revive**:
+  - Within **7 days** before a build's Regular End of Support (`27500` Dec 30, `2x` betas Dec 21–25, and `1.03.5000.1` Dec 5 2027 are NOT triggered early), Nova OS alerts the user.
+  - Once Regular EOL ends: a **Final Security Update** releases (`1.00–1.02.5000` receive `.1` minimal updates adding **ONLY** the **Update** option & **Notifications**; `1.03–1.03.5000.1` & Betas receive final security updates) and **App Shop closes** for that build.
+  - To re-enable App Shop on an EOL build, open **Terminal** and run:
+    - `open "appshop.nosp" - revive` *(also `open "appshop.nosp" - status`, `open "appshop.nosp" - lock`, `open "<app>.nosp"`, `eol -status`, `eol -update`)*
 - **Multi-Beta Upgrade Path from `1.03.5000.1`**: Enroll in SR Beta Testing inside **Settings → Update** to select, download, and reboot into **Beta 2 (`27100`)** through **Beta 6 (`27500`)** while preserving `1.03.5000.1` security LTS support until **Dec 5, 2027**.
 - **Native `.NOSP` & Hardware Drivers**: Double-click or drag-and-drop `.NOSP` apps (`flags=1`) and `2,112` Wi-Fi driver `.NOSP` packages (`flags=2`) across `C:\`, VirtualBox Shared Folders (`S:\`), DVD (`D:\`), USB (`U:\`), and Floppy (`A:\`).
 
@@ -64,44 +70,46 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 
 ## Support Lifecycle (End of Support)
 
-> Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date.
+> Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date. When EOL ends, a final security update is released (`1.00–1.02.5000` receive minimal `.1` Update+Notifications builds) and App Shop closes (revive via Console: `open "appshop.nosp" - revive`).
 
-| Version | Name | Codename | Release Date | End of Support | Extended EOS |
-| --- | --- | --- | --- | --- | --- |
-| 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 5, 2026 | Oct 31, 2026 |
-| 0.1.9739 | Nova OS Beta 2 | Orion | Oct 1, 2026 | Nov 1, 2026 | Nov 30, 2026 |
-| 0.2.1254 | Nova OS Beta 3 | Nebula | Oct 3, 2026 | Nov 3, 2026 | Nov 30, 2026 |
-| 0.2.9457 | Nova OS Beta 4 | Eclipse | Oct 5, 2026 | Nov 5, 2026 | Nov 30, 2026 |
-| 0.3.1342 | Nova OS Beta 5 | Andromeda | Oct 7, 2026 | Nov 7, 2026 | Nov 30, 2026 |
-| 0.3.9653 | Nova OS Beta 6 | Hyperion | Oct 9, 2026 | Nov 9, 2026 | Nov 30, 2026 |
-| 0.4.1842 | Nova OS Beta 7 | Zenith | Oct 11, 2026 | Nov 11, 2026 | Nov 30, 2026 |
-| 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | Nov 30, 2026 |
-| 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | Nov 30, 2026 |
-| 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | Dec 31, 2026 |
-| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | Dec 31, 2026 |
-| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | Dec 31, 2026 |
-| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | Dec 31, 2026 |
-| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | Dec 31, 2026 |
-| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
-| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
-| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
-| 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 |
-| 1.02.0000 | Nova OS 1.02.0000 | Supernova 3 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 |
-| 1.02.1000 | Nova OS 1.02.1000 | Supernova 4 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 |
-| 1.02.2000 | Nova OS 1.02.2000 | Supernova 5 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 |
-| 1.02.3000 | Nova OS 1.02.3000 | Supernova 6 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 |
-| 1.02.4000 | Nova OS 1.02.4000 | Supernova 7 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 |
-| 1.02.5000 | Nova OS 1.02.5000 LTS | Supernova 8 (LTS) | Nov 20, 2026 | Nov 20, 2027 | Dec 20, 2027 |
-| 1.03.0000 | Nova OS 1.03.0000 | Hypernova 1 | Nov 20, 2026 | Dec 20, 2026 | Jan 31, 2027 |
-| 1.03.1000 | Nova OS 1.03.1000 | Hypernova 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 1.03.2000 | Nova OS 1.03.2000 | Hypernova 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | Dec 21, 2027 |
-| **1.03.5000.1** | **Nova OS 1.03.5000.1 LTS** | **Hypernova 6.1 (LTS)** | **Dec 5, 2026** | **Dec 5, 2027** | **Jan 5, 2028** |
-| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
-| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | Jan 31, 2027 |
-| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | Jan 31, 2027 |
-| **2.00.27500** | **Nova OS 2.00 Beta 6** | **Polaris 6** | **Nov 30, 2026** | **Dec 30, 2026** | **Jan 31, 2027** |
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-05` UTC): ![Supported](https://img.shields.io/badge/Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) End of Support (Final Security Update released & App Shop closed)*
+
+| Version | Name | Codename | Release Date | End of Support | Extended EOS | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 5, 2026 | Oct 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.1.9739 | Nova OS Beta 2 | Orion | Oct 1, 2026 | Nov 1, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.2.1254 | Nova OS Beta 3 | Nebula | Oct 3, 2026 | Nov 3, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.2.9457 | Nova OS Beta 4 | Eclipse | Oct 5, 2026 | Nov 5, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.3.1342 | Nova OS Beta 5 | Andromeda | Oct 7, 2026 | Nov 7, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.3.9653 | Nova OS Beta 6 | Hyperion | Oct 9, 2026 | Nov 9, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.4.1842 | Nova OS Beta 7 | Zenith | Oct 11, 2026 | Nov 11, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | Dec 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | Dec 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | Dec 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | Dec 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | Dec 31, 2026 | ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) (Ended) |
+| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (2d left) |
+| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (2d left) |
+| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (2d left) |
+| 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (5d left) |
+| 1.02.0000 | Nova OS 1.02.0000 | Supernova 3 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (5d left) |
+| 1.02.1000 | Nova OS 1.02.1000 | Supernova 4 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (9d left) |
+| 1.02.2000 | Nova OS 1.02.2000 | Supernova 5 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (9d left) |
+| 1.02.3000 | Nova OS 1.02.3000 | Supernova 6 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (10d left) |
+| 1.02.4000 | Nova OS 1.02.4000 | Supernova 7 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (10d left) |
+| 1.02.5000 | Nova OS 1.02.5000 LTS | Supernova 8 (LTS) | Nov 20, 2026 | Nov 20, 2027 | Dec 20, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (350d left) |
+| 1.03.0000 | Nova OS 1.03.0000 | Hypernova 1 | Nov 20, 2026 | Dec 20, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (15d left) |
+| 1.03.1000 | Nova OS 1.03.1000 | Hypernova 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 1.03.2000 | Nova OS 1.03.2000 | Hypernova 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | Dec 21, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (351d left) |
+| **1.03.5000.1** | **Nova OS 1.03.5000.1 LTS** | **Hypernova 6.1 (LTS)** | **Dec 5, 2026** | **Dec 5, 2027** | **Jan 5, 2028** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (365d left) |
+| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (16d left) |
+| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (17d left) |
+| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/Supported-16a34a) (20d left) |
+| **2.00.27500** | **Nova OS 2.00 Beta 6** | **Polaris 6** | **Nov 30, 2026** | **Dec 30, 2026** | **Jan 31, 2027** | ![Supported](https://img.shields.io/badge/Supported-16a34a) (25d left) |

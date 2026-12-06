@@ -20,6 +20,22 @@ for pair in "27400:5" "27300:4" "27200:3" "27100:2"; do
     bash "$ROOT/tools/build_kernel.sh" "$BOUT" 0 "$B_NUM" "$B_IDX"
 done
 
+echo "=== 1b. Compiling 1.00 - 1.02.5000 Minimal .1 EOL Security Kernels (Update + Notifications only) ==="
+for bver in 1.00.0000.1 1.01.0000.1 1.02.0000.1 1.02.1000.1 1.02.2000.1 1.02.3000.1 1.02.4000.1 1.02.5000.1; do
+    btag="${bver//./}"
+    DOUT="/tmp/ndot1_${btag}"
+    mkdir -p "$DOUT"
+    cp -u "$OUT103/"*.o "$DOUT/" 2>/dev/null || true
+    cp -u "$OUT103/libbearssl.a" "$DOUT/libbearssl.a"
+    rm -f "$DOUT/state_i18n.o" "$DOUT/ui_core.o" "$DOUT/core_apps.o" "$DOUT/kernel_main.o"
+    bash "$ROOT/tools/build_kernel.sh" "$DOUT" 1 10350001 0 1 "$bver" >/dev/null
+    echo "[EOL.1] $bver -> $DOUT/novaos.elf ($(stat -c%s "$DOUT/novaos.elf") B)"
+done
+
+echo "=== 1c. Building Chrome.NOSP (Duktape JS) + Terminal.NOSP + .NOSP Repo ==="
+python3 "$ROOT/tools/build_nosp27500_repo.py" /tmp/nosp_repo_27500_p2 >/dev/null
+echo "[NOSP] Built Chrome.NOSP ($(stat -c%s /tmp/nosp_repo_27500_p2/Chrome.NOSP) B) + Terminal.NOSP"
+
 echo "=== 2. Compiling BIOS MBR + Stage2 + UEFI BOOTX64.EFI ==="
 nasm -f bin "$ROOT/boot/disk_mbr.asm" -o "$OUT/mbr.bin"
 MBR_SZ=$(stat -c%s "$OUT/mbr.bin")
@@ -232,7 +248,9 @@ if [ -d "$REL_DIR/sample_wifi_nosp" ]; then
 
     truncate -s 8388608 "$USB_TMP"
     mkfs.fat -F 16 -s 2 -n "NOVA_USB_U" "$USB_TMP" >/dev/null
-    mcopy -i "$USB_TMP" "$REL_DIR/sample_wifi_nosp/"*.NOSP ::/
+    mcopy -o -i "$USB_TMP" "$REL_DIR/sample_wifi_nosp/"*.NOSP ::/
+    [ -f "/tmp/nosp_repo_27500_p2/Chrome.NOSP" ] && mcopy -o -i "$USB_TMP" "/tmp/nosp_repo_27500_p2/Chrome.NOSP" ::/Chrome.NOSP
+    [ -f "/tmp/nosp_repo_27500_p2/Terminal.NOSP" ] && mcopy -o -i "$USB_TMP" "/tmp/nosp_repo_27500_p2/Terminal.NOSP" ::/Terminal.NOSP
     cp "$USB_TMP" "$REL_DIR/NovaOS-WiFi-Drivers-USB.img"
     echo "USB U: contents:" && mdir -i "$REL_DIR/NovaOS-WiFi-Drivers-USB.img" ::/ | head -n 15
 

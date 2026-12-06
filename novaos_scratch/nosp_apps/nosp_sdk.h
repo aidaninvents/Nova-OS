@@ -15,6 +15,7 @@
 static const NovaAppApi *g_api = NULL;
 
 /* Satisfy GCC freestanding struct copy/zero intrinsics locally inside PIE ELF64 */
+#ifndef NOVA_SDK_NO_MEM
 __attribute__((visibility("hidden")))
 void *memset(void *dst, int c, size_t n) {
     uint8_t *p = (uint8_t *)dst;
@@ -40,6 +41,12 @@ int memcmp(const void *a, const void *b, size_t n) {
     for (size_t i = 0; i < n; i++) if (pa[i] != pb[i]) return (int)pa[i] - (int)pb[i];
     return 0;
 }
+#else
+void *memset(void *dst, int c, size_t n);
+void *memcpy(void *dst, const void *src, size_t n);
+void *memmove(void *dst, const void *src, size_t n);
+int   memcmp(const void *a, const void *b, size_t n);
+#endif
 
 static inline bool pt_in(int px, int py, int x, int y, int w, int h) {
     return px >= x && px < x + w && py >= y && py < y + h;

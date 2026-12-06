@@ -6,11 +6,14 @@ OUT="${1:-/tmp/n275_chk}"
 TARGET_103="${2:-0}"
 BUILD_NUM="${3:-27500}"
 BETA_NUM="${4:-6}"
+MINIMAL_DOT1="${5:-0}"
+BUILD_STR="${6:-}"
 mkdir -p "$OUT"
 
 CFLAGS="-m64 -ffreestanding -nostdlib -fno-stack-protector -fno-pic -fno-pie \
   -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -DNOVA_TARGET_103=${TARGET_103} \
-  -DNOVA_BUILD_NUM=${BUILD_NUM} -DNOVA_BETA_NUM=${BETA_NUM} -mcmodel=kernel -mno-red-zone -O2 \
+  -DNOVA_BUILD_NUM=${BUILD_NUM} -DNOVA_BETA_NUM=${BETA_NUM} \
+  -DNOVA_MINIMAL_DOT1=${MINIMAL_DOT1} -DNOVA_BUILD_STR=\"${BUILD_STR}\" -mcmodel=kernel -mno-red-zone -O2 \
   -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
   -I$ROOT/include -I$ROOT/third_party/bearssl/inc -I$ROOT/third_party/bearssl/compat"
 

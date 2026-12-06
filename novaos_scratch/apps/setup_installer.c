@@ -111,7 +111,8 @@ static void copy_pack_to_fat32(const NovaBootInfo *bi, int target_disk, bool *do
                 char pdst[160], aid[32] = {0}, err[96] = {0};
                 snprintf(pdst, sizeof(pdst), "C:\\Packages\\%s", afs[i].name);
                 vfs_write_file(pdst, np, nl);
-                if (strcasecmp(afs[i].name, "Chrome.NOSP") == 0) {
+                if (strcasecmp(afs[i].name, "Chrome.NOSP") == 0 ||
+                    strcasecmp(afs[i].name, "Terminal.NOSP") == 0) {
                     if (nosp_unpack_to_apps(np, nl, aid, sizeof(aid), err, sizeof(err))) {
                         state_add_app(&g_state, aid);
                     }

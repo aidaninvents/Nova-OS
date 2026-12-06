@@ -6,6 +6,7 @@
 #include "nova_arch.h"
 #include "nova_gfx.h"
 #include "nova_audio.h"
+#include "nova_media.h"
 
 /* ---------------- ELF64 Relocation / Loader ---------------- */
 typedef struct __attribute__((packed)) {
@@ -78,14 +79,69 @@ static void api_draw_argb(int x, int y, int w, int h, const uint32_t *argb) {
     gfx_draw_img(&im, x, y);
 }
 
+static int api_app_ctl(const char *cmd, const char *arg, char *out, size_t osz) {
+    if (!cmd) return -1;
+    char eol_dt[16] = {0};
+    int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
+    if (strcmp(cmd, "appshop_revive") == 0) {
+        g_state.appshop_revived = true;
+        state_save(&g_state);
+        ui_launch_app("appstore", NULL);
+        if (out && osz) snprintf(out, osz, "App Shop revived for build %s (EOL %s). Opening App Shop...", g_state.build, eol_dt);
+        return 0;
+    }
+    if (strcmp(cmd, "appshop_lock") == 0) {
+        g_state.appshop_revived = false;
+        state_save(&g_state);
+        if (out && osz) snprintf(out, osz, "App Shop EOL lock restored (build %s, %d days to EOL %s).", g_state.build, dleft, eol_dt);
+        return 0;
+    }
+    if (strcmp(cmd, "appshop_status") == 0 || strcmp(cmd, "eol_status") == 0) {
+        const char *st = (dleft < 0) ? (g_state.appshop_revived ? "REVIVED (Override Active)" : "CLOSED (EOL Ended)")
+                                     : (dleft <= 7 ? "OPEN (EOL <= 7d Warning)" : "OPEN (Supported)");
+        if (out && osz) {
+            snprintf(out, osz,
+                     "Build: %s | Patch: %s\nRegular EOL: %s (%s%d days)\nApp Shop: %s | Final Update: %s",
+                     g_state.build, g_state.security_patch, eol_dt,
+                     dleft < 0 ? "" : "+", dleft, st,
+                     (strncmp(g_state.build, "1.00", 4) == 0 || strncmp(g_state.build, "1.01", 4) == 0 ||
+                      (strncmp(g_state.build, "1.02", 4) == 0 && !strstr(g_state.build, ".1")))
+                         ? ".1 Minimal Security Update (Update + Notifications)"
+                         : "Security Update / Rollup");
+        }
+        return dleft;
+    }
+    if (strcmp(cmd, "eol_update") == 0) {
+        ui_launch_app("settings", "update");
+        if (out && osz) snprintf(out, osz, "Opening Settings -> Update for %s (EOL %s)...", g_state.build, eol_dt);
+        return 0;
+    }
+    if (strcmp(cmd, "ver") == 0) {
+        if (out && osz) snprintf(out, osz, "%s (Build %s, Patch %s, EOL %s)", g_state.version_label, g_state.build, g_state.security_patch, eol_dt);
+        return 0;
+    }
+    if (strcmp(cmd, "open_app") == 0 && arg && *arg) {
+        char id[48]; snprintf(id, sizeof(id), "%s", arg);
+        for (int i = 0; id[i]; i++) if (id[i] >= 'A' && id[i] <= 'Z') id[i] += 32;
+        size_t l = strlen(id);
+        if (l > 5 && strcmp(id + l - 5, ".nosp") == 0) id[l - 5] = '\0';
+        if (strcmp(id, "appshop") == 0) snprintf(id, sizeof(id), "appstore");
+        ui_launch_app(id, NULL);
+        if (out && osz) snprintf(out, osz, "Launched %s.", id);
+        return 0;
+    }
+    return -1;
+}
+
 static const NovaAppApi g_api = {
-    0x27502U, malloc, free, serial_printf, timer_ms,
+    0x27503U, malloc, free, serial_printf, timer_ms,
     api_win_create, api_win_close, gfx_fill_rect_alpha, gfx_fill_round_rect,
     api_draw_text, api_meas_text, api_draw_btn, input_get_mouse, api_is_dark,
     vfs_read_file, vfs_write_file, api_vfs_list, vfs_mkdir_p, vfs_delete,
     api_http, api_ping, api_disk_info, api_rtc, api_arg,
     gfx_clip_push, gfx_clip_pop, gfx_blend_pixel,
-    jpeg_decode_argb, img_scale_bilinear, api_draw_argb, audio_play_pcm16, audio_play_chime
+    jpeg_decode_argb, img_scale_bilinear, api_draw_argb, audio_play_pcm16, audio_play_chime,
+    api_app_ctl
 };
 
 const NovaAppApi *nosp_get_api(void) { return &g_api; }
@@ -135,6 +191,27 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
 
     char path[128];
     snprintf(path, sizeof(path), "C:\\Apps\\%s.elf", app_id);
+    if (!vfs_exists(path)) {
+        NovaMediaFile afs[24];
+        NovaMediaKind mks[2] = { MEDIA_DVD, MEDIA_USB };
+        for (int mi = 0; mi < 2 && !vfs_exists(path); mi++) {
+            int ac = media_list_dir(mks[mi], "\\apps", afs, 24);
+            for (int i = 0; i < ac; i++) {
+                if (afs[i].is_dir) continue;
+                uint8_t *pkg = NULL; size_t plen = 0;
+                if (media_read_file(mks[mi], afs[i].path, &pkg, &plen) && pkg && plen > sizeof(Nosp275Hdr)) {
+                    const Nosp275Hdr *nh = (const Nosp275Hdr *)pkg;
+                    if (strcasecmp(nh->id, app_id) == 0) {
+                        char aid[32] = {0}, err[64] = {0};
+                        nosp_unpack_to_apps(pkg, plen, aid, sizeof(aid), err, sizeof(err));
+                        free(pkg);
+                        break;
+                    }
+                    free(pkg);
+                }
+            }
+        }
+    }
     uint8_t *raw = NULL; size_t len = 0;
     if (!vfs_read_file(path, &raw, &len)) return false;
     if (len < sizeof(Elf64_Ehdr)) { free(raw); return false; }

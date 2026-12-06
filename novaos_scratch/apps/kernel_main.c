@@ -11,6 +11,7 @@
 #include "nova_gfx.h"
 #include "nova_state.h"
 #include "nova_ui.h"
+#include "nova_nosp.h"
 
 NovaBootInfo g_kboot_info;
 
@@ -111,6 +112,39 @@ static void boot_kernel_common(void) {
     if (installed_disk) {
         state_defaults(&g_state, "en-US");
         state_load(&g_state);
+        if (!state_has_app(&g_state, "terminal")) {
+            state_add_app(&g_state, "terminal");
+            state_save(&g_state);
+        }
+        /* Keep Chrome.NOSP & Terminal.NOSP unpacked and synced with ISO \apps\ */
+        NovaMediaFile afs[24];
+        int ac = media_list_dir(MEDIA_DVD, "\\apps", afs, 24);
+        for (int i = 0; i < ac; i++) {
+            if (afs[i].is_dir) continue;
+            if (strcasecmp(afs[i].name, "Terminal.NOSP") == 0 || strcasecmp(afs[i].name, "Chrome.NOSP") == 0) {
+                const char *idn = (strcasecmp(afs[i].name, "Terminal.NOSP") == 0) ? "terminal" : "chrome";
+                char ep[64];
+                snprintf(ep, sizeof(ep), "C:\\Apps\\%s.elf", idn);
+                bool need = !vfs_exists(ep);
+                if (!need) {
+                    uint8_t *ex = NULL; size_t exl = 0;
+                    if (vfs_read_file(ep, &ex, &exl)) {
+                        if (exl + sizeof(Nosp275Hdr) != afs[i].size) need = true;
+                        free(ex);
+                    } else need = true;
+                }
+                if (need) {
+                    uint8_t *np = NULL; size_t nl = 0; char aid[32] = {0}, err[64] = {0};
+                    if (media_read_file(MEDIA_DVD, afs[i].path, &np, &nl) && np) {
+                        vfs_mkdir_p("C:\\Packages"); vfs_mkdir_p("C:\\Apps");
+                        char pdst[64]; snprintf(pdst, sizeof(pdst), "C:\\Packages\\%s", afs[i].name);
+                        vfs_write_file(pdst, np, nl);
+                        nosp_unpack_to_apps(np, nl, aid, sizeof(aid), err, sizeof(err));
+                        free(np);
+                    }
+                }
+            }
+        }
         wifi_init();
         if (!g_state.display_auto && g_state.disp_w >= 800 && g_state.disp_h >= 600) {
             if (display_set_mode(g_state.disp_w, g_state.disp_h, &g_kboot_info)) gfx_resize(&g_kboot_info);

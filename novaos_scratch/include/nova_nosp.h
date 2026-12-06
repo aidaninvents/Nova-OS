@@ -64,6 +64,7 @@ typedef struct {
     void  (*draw_argb_fn)(int x, int y, int w, int h, const uint32_t *argb);
     bool  (*audio_play_fn)(const int16_t *pcm, size_t frames, uint32_t rate, int ch);
     void  (*audio_tone_fn)(int freq_hz, int ms);
+    int   (*app_ctl_fn)(const char *cmd, const char *arg, char *out, size_t osz);
 } NovaAppApi;
 
 const NovaAppApi *nosp_get_api(void);

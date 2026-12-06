@@ -34,8 +34,8 @@ static const NovaAppDef g_apps[] = {
     {"settings",    "Settings",       "", true},
     {"appstore",    "App Store",      "", true},
     {"chrome",      "Chrome",         "Chrome.NOSP", false},
-    {"exetonosp",   "EXE to NOSP",    "EXEtoNOSP.NOSP", false},
     {"terminal",    "Terminal",       "Terminal.NOSP", false},
+    {"exetonosp",   "EXE to NOSP",    "EXEtoNOSP.NOSP", false},
     {"calculator",  "Calculator",     "Calculator.NOSP", false},
     {"notepad",     "Notepad",        "Notepad.NOSP", false},
     {"sysmonitor",  "Task Manager",   "SystemMonitor.NOSP", false},
@@ -60,16 +60,22 @@ const NovaAppDef *state_all_apps(int *count_out) {
 
 void state_defaults(NovaState *st, const char *iso_lang) {
     memset(st, 0, sizeof(*st));
-#if NOVA_TARGET_103
+#if NOVA_MINIMAL_DOT1
+    snprintf(st->build, sizeof(st->build), "%s", NOVA_BUILD_STR[0] ? NOVA_BUILD_STR : "1.00.0000.1");
+    snprintf(st->version_label, sizeof(st->version_label), "NovaOS %s (Final EOL Security Update)", st->build);
+    snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-EOL");
+#elif NOVA_TARGET_103
     snprintf(st->build, sizeof(st->build), "1.03.5000.1");
     snprintf(st->version_label, sizeof(st->version_label), "NovaOS 1.03.5000.1");
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P4");
 #else
     snprintf(st->build, sizeof(st->build), "%d", NOVA_BUILD_NUM);
     snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "newbootspin.fnt");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P4");
 #endif
-    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P3");
     st->last_update_pkg[0] = '\0';
     snprintf(st->edition, sizeof(st->edition), "Home");
     const char *lang = (iso_lang && *iso_lang) ? iso_lang : "en-US";
@@ -87,15 +93,22 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     st->time_24h = true;
     st->time_show_sec = true;
     st->time_show_date = true;
+    st->appshop_revived = false;
     st->display_auto = true;
     snprintf(st->username, sizeof(st->username), "User");
-    /* Core 4 + Chrome.NOSP natively pre-ready on Desktop & Start Menu */
+    /* Core + preinstalled native apps */
     snprintf(st->installed_apps[0], 32, "files");
     snprintf(st->installed_apps[1], 32, "wifi");
     snprintf(st->installed_apps[2], 32, "settings");
+#if NOVA_MINIMAL_DOT1
+    snprintf(st->installed_apps[3], 32, "terminal");
+    st->installed_count = 4;
+#else
     snprintf(st->installed_apps[3], 32, "appstore");
     snprintf(st->installed_apps[4], 32, "chrome");
-    st->installed_count = 5;
+    snprintf(st->installed_apps[5], 32, "terminal");
+    st->installed_count = 6;
+#endif
 }
 
 bool state_has_app(const NovaState *st, const char *app_id) {
@@ -130,12 +143,13 @@ bool state_save(const NovaState *st) {
     int pos = snprintf(buf, 4096,
         "build=%s\nsec_patch=%s\nedition=%s\nactivated=%d\nkey=%s\noobe=%d\n"
         "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
-        "spin=%s\ntheme=%s\naero=%d\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
+        "spin=%s\ntheme=%s\naero=%d\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\nshop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
         "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
         st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
         st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
         st->boot_spinner, st->theme, st->aero ? 1 : 0,
         st->tz_offset_min, st->time_manual_min, st->time_24h ? 1 : 0, st->time_show_sec ? 1 : 0, st->time_show_date ? 1 : 0,
+        st->appshop_revived ? 1 : 0,
         st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
         st->username, st->has_pin ? st->pin : "", st->last_update_pkg,
         st->wifi_ssid, st->wifi_connected ? 1 : 0, st->active_wifi_drv, st->seen_notifs);
@@ -184,6 +198,7 @@ bool state_load(NovaState *st) {
             else if (strcmp(k, "t24") == 0) st->time_24h = (atoi(v) != 0);
             else if (strcmp(k, "tsec") == 0) st->time_show_sec = (atoi(v) != 0);
             else if (strcmp(k, "tdate") == 0) st->time_show_date = (atoi(v) != 0);
+            else if (strcmp(k, "shop_rev") == 0) st->appshop_revived = (atoi(v) != 0);
             else if (strcmp(k, "auto") == 0) st->display_auto = (atoi(v) != 0);
             else if (strcmp(k, "dw") == 0) st->disp_w = atoi(v);
             else if (strcmp(k, "dh") == 0) st->disp_h = atoi(v);
@@ -382,8 +397,10 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         ed = atoi(override_eol_date + 8);
     } else if (build && *build) {
         if (strcmp(build, "1.03.5000.1") == 0)                                     { ey = 2027; em = 12; ed = 5;  }
+        else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
+        else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
         else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }
         else if (strcmp(build, "27300") == 0)                                      { ey = 2026; em = 12; ed = 22; }
@@ -392,7 +409,8 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.3000") == 0 || strcmp(build, "1.02.4000") == 0){ ey = 2026; em = 12; ed = 15; }
         else if (strcmp(build, "1.02.1000") == 0 || strcmp(build, "1.02.2000") == 0){ ey = 2026; em = 12; ed = 14; }
         else if (strncmp(build, "1.01", 4) == 0 || strcmp(build, "1.02.0000") == 0){ ey = 2026; em = 12; ed = 10; }
-        else if (strncmp(build, "1.00", 4) == 0)                                   { ey = 2026; em = 12; ed = 7;  }
+        else if (strncmp(build, "1.00", 4) == 0 || strcmp(build, "0.8.5648") == 0 || strcmp(build, "0.9.5167") == 0) { ey = 2026; em = 12; ed = 7; }
+        else if (strncmp(build, "0.", 2) == 0)                                     { ey = 2026; em = 11; ed = 15; }
     }
     if (eol_date_out && dsz > 0) snprintf(eol_date_out, dsz, "%04d-%02d-%02d", ey, em, ed);
 
