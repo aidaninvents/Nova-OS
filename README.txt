@@ -17,6 +17,7 @@ NovaOS Pure Bare-Metal x86_64 Builds (1.03.5000.1 LTS & 2.00 Beta 6 Build 27500)
 
 3. New Features (Dec 2026 P4):
    - Nova Aero (Glossy Transparent Glass) toggle in Settings -> Personalization
+   - Time & Date Settings (12h/24h, seconds/date toggles, time zones, +/- clock & calendar adjust)
    - 1-Week Regular EOL notification alert with RTC calendar check + "Update Now?" button
    - Nova Chrome 131 (.NOSP) full-video HD streaming + Chromium Live Web + native X/Y DOM layout
    - Multi-Beta update selector (Beta 2 27100 .. Beta 6 27500) directly from 1.03.5000.1

@@ -10,6 +10,7 @@ Single Letter logo:
 
 ## What's New (December 2026 Security Update • P4)
 - **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on both `1.03.5000.1` and `2.00` builds.
+- **Time & Date Settings**: Click the taskbar clock or open **Settings → Time & Date** to switch between `24-Hour` and `12-Hour AM/PM` formats, toggle seconds/taskbar date, cycle or fine-tune UTC time zones (`-30m` / `+30m`), adjust clock/calendar offsets (`±1 Day`, `±1 Hr`, `±1 Min`), and persist settings across reboots (`C:\SYSTEM\STATE.INI`).
 - **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
 - **Nova Chrome 131 (`.NOSP`)**:
   - Full-video **`720x405 HD`** (`20 FPS`) & **`640x360`** (`360p`) YouTube playback with synchronized `22050 Hz` AC'97 PCM audio chunks and seek support across the entire video via the host relay ([nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py)) + BearSSL HTTPS fallback.

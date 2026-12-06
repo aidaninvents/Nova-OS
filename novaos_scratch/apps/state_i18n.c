@@ -82,6 +82,11 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     snprintf(st->update_channel, sizeof(st->update_channel), "MR");
     snprintf(st->theme, sizeof(st->theme), "light");
     st->aero = false;
+    st->tz_offset_min = 0;
+    st->time_manual_min = 0;
+    st->time_24h = true;
+    st->time_show_sec = true;
+    st->time_show_date = true;
     st->display_auto = true;
     snprintf(st->username, sizeof(st->username), "User");
     /* Core 4 + Chrome.NOSP natively pre-ready on Desktop & Start Menu */
@@ -125,11 +130,13 @@ bool state_save(const NovaState *st) {
     int pos = snprintf(buf, 4096,
         "build=%s\nsec_patch=%s\nedition=%s\nactivated=%d\nkey=%s\noobe=%d\n"
         "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
-        "spin=%s\ntheme=%s\naero=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
+        "spin=%s\ntheme=%s\naero=%d\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
         "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
         st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
         st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
-        st->boot_spinner, st->theme, st->aero ? 1 : 0, st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
+        st->boot_spinner, st->theme, st->aero ? 1 : 0,
+        st->tz_offset_min, st->time_manual_min, st->time_24h ? 1 : 0, st->time_show_sec ? 1 : 0, st->time_show_date ? 1 : 0,
+        st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
         st->username, st->has_pin ? st->pin : "", st->last_update_pkg,
         st->wifi_ssid, st->wifi_connected ? 1 : 0, st->active_wifi_drv, st->seen_notifs);
     for (int i = 0; i < st->installed_count; i++) {
@@ -172,6 +179,11 @@ bool state_load(NovaState *st) {
             }
             else if (strcmp(k, "theme") == 0) snprintf(st->theme, 16, "%s", v);
             else if (strcmp(k, "aero") == 0) st->aero = (atoi(v) != 0);
+            else if (strcmp(k, "tz_min") == 0) st->tz_offset_min = atoi(v);
+            else if (strcmp(k, "time_adj") == 0) st->time_manual_min = atoi(v);
+            else if (strcmp(k, "t24") == 0) st->time_24h = (atoi(v) != 0);
+            else if (strcmp(k, "tsec") == 0) st->time_show_sec = (atoi(v) != 0);
+            else if (strcmp(k, "tdate") == 0) st->time_show_date = (atoi(v) != 0);
             else if (strcmp(k, "auto") == 0) st->display_auto = (atoi(v) != 0);
             else if (strcmp(k, "dw") == 0) st->disp_w = atoi(v);
             else if (strcmp(k, "dh") == 0) st->disp_h = atoi(v);
@@ -228,6 +240,7 @@ static const TrEntry g_tr[] = {
     {"tab_about", "About", "Informazioni", "Acerca de", "À propos", "Über"},
     {"tab_screen", "Screen", "Schermo", "Pantalla", "Écran", "Anzeige"},
     {"tab_pers", "Personalization", "Personalizzazione", "Personalización", "Personnalisation", "Personalisierung"},
+    {"tab_time", "Time & Date", "Data e ora", "Fecha y hora", "Date et heure", "Datum & Zeit"},
     {"tab_act", "Activation", "Attivazione", "Activación", "Activation", "Aktivierung"},
     {"tab_upd", "Update", "Aggiornamento", "Actualización", "Mise à jour", "Update"},
     {"beta_btn", "Apply for Beta Testing", "Richiedi Beta Testing", "Solicitar Beta Testing", "Rejoindre Bêta", "Für Beta anmelden"},
@@ -282,6 +295,84 @@ static int civil_days(int y, int m, int d) {
     return era * 146097 + doe - 719468;
 }
 
+static void civil_from_days(int z, int *y_out, int *m_out, int *d_out) {
+    z += 719468;
+    int era = (z >= 0 ? z : z - 146096) / 146097;
+    int doe = z - era * 146097;
+    int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int y = yoe + era * 400;
+    int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int mp = (5 * doy + 2) / 153;
+    int d = doy - (153 * mp + 2) / 5 + 1;
+    int m = mp + (mp < 10 ? 3 : -9);
+    y += (m <= 2);
+    if (y_out) *y_out = y;
+    if (m_out) *m_out = m;
+    if (d_out) *d_out = d;
+}
+
+void state_local_time(const NovaState *st, NovaRtcTime *out) {
+    if (!out) return;
+    NovaRtcTime rtc;
+    rtc_read(&rtc);
+    int cy = (rtc.year >= 2000 && rtc.year < 2099) ? rtc.year : 2026;
+    int cm = (rtc.month >= 1 && rtc.month <= 12) ? rtc.month : 12;
+    int cd = (rtc.day >= 1 && rtc.day <= 31) ? rtc.day : 5;
+    int days = civil_days(cy, cm, cd);
+    int mins = rtc.hour * 60 + rtc.minute + (st ? (st->tz_offset_min + st->time_manual_min) : 0);
+    while (mins < 0) { mins += 1440; days--; }
+    while (mins >= 1440) { mins -= 1440; days++; }
+    int ly = cy, lm = cm, ld = cd;
+    civil_from_days(days, &ly, &lm, &ld);
+    out->year = (uint16_t)ly;
+    out->month = (uint8_t)lm;
+    out->day = (uint8_t)ld;
+    out->hour = (uint8_t)(mins / 60);
+    out->minute = (uint8_t)(mins % 60);
+    out->second = rtc.second;
+}
+
+void state_format_time(const NovaState *st, const NovaRtcTime *t, bool include_date, char *out, size_t sz) {
+    if (!t || !out || sz == 0) return;
+    bool use_24 = st ? st->time_24h : true;
+    bool show_sec = st ? st->time_show_sec : true;
+    char tpart[24];
+    if (use_24) {
+        if (show_sec) snprintf(tpart, sizeof(tpart), "%02d:%02d:%02d", t->hour, t->minute, t->second);
+        else          snprintf(tpart, sizeof(tpart), "%02d:%02d", t->hour, t->minute);
+    } else {
+        int h12 = t->hour % 12;
+        if (h12 == 0) h12 = 12;
+        const char *ampm = (t->hour >= 12) ? "PM" : "AM";
+        if (show_sec) snprintf(tpart, sizeof(tpart), "%02d:%02d:%02d %s", h12, t->minute, t->second, ampm);
+        else          snprintf(tpart, sizeof(tpart), "%02d:%02d %s", h12, t->minute, ampm);
+    }
+    if (include_date && (!st || st->time_show_date)) {
+        snprintf(out, sz, "%02d/%02d %s", t->month, t->day, tpart);
+    } else {
+        snprintf(out, sz, "%s", tpart);
+    }
+}
+
+void state_tz_label(int tz_min, char *out, size_t sz) {
+    if (!out || sz == 0) return;
+    int abs_m = tz_min < 0 ? -tz_min : tz_min;
+    int hh = abs_m / 60, mm = abs_m % 60;
+    const char *sign = tz_min < 0 ? "-" : "+";
+    const char *name = "";
+    if (tz_min == -480) name = " (PST)";
+    else if (tz_min == -420) name = " (MST)";
+    else if (tz_min == -360) name = " (CST)";
+    else if (tz_min == -300) name = " (EST)";
+    else if (tz_min == 0) name = " (Host/UTC)";
+    else if (tz_min == 60) name = " (CET)";
+    else if (tz_min == 120) name = " (EET)";
+    else if (tz_min == 330) name = " (IST)";
+    else if (tz_min == 480) name = " (CST-Asia)";
+    else if (tz_min == 540) name = " (JST)";
+    snprintf(out, sz, "UTC%s%02d:%02d%s", sign, hh, mm, name);
+}
+
 int state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz) {
     int ey = 2027, em = 12, ed = 5;
     if (override_eol_date && strlen(override_eol_date) >= 10 &&
@@ -306,7 +397,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
     if (eol_date_out && dsz > 0) snprintf(eol_date_out, dsz, "%04d-%02d-%02d", ey, em, ed);
 
     NovaRtcTime rtc;
-    rtc_read(&rtc);
+    state_local_time(&g_state, &rtc);
     int cy = (rtc.year >= 2026 && rtc.year < 2099) ? rtc.year : 2026;
     int cm = (rtc.month >= 1 && rtc.month <= 12) ? rtc.month : 12;
     int cd = (rtc.day >= 1 && rtc.day <= 31) ? rtc.day : 5;

@@ -894,10 +894,10 @@ void app_open_wifi(void) {
 }
 
 /* ============================================================================
- * 3. SETTINGS (About, Screen Modes, Personalization, Activation, Update/Beta MR-SR)
+ * 3. SETTINGS (About, Screen, Personalization, Time & Date, Activation, Update)
  * ============================================================================ */
 typedef struct {
-    int  tab; /* 0=About, 1=Screen, 2=Pers, 3=Act, 4=Update */
+    int  tab; /* 0=About, 1=Screen, 2=Pers, 3=Time, 4=Act, 5=Update */
     NovaDispMode modes[8];
     int  mode_cnt;
     char gpu_name[64];
@@ -915,6 +915,12 @@ typedef struct {
     bool upd_reboot_req;
     int  upd_beta_idx; /* 0=Current/Auto, 1=Beta 6 (27500), 2=Beta 5 (27400), 3=Beta 4 (27300), 4=Beta 3 (27200), 5=Beta 2 (27100) */
 } SettingsCtx;
+
+static const int TIME_TZ_PRESETS[10] = {-480, -420, -360, -300, 0, 60, 120, 330, 480, 540};
+static const struct { const char *lbl; int delta_min; } TIME_ADJ_BTNS[6] = {
+    {"-1 Day", -1440}, {"-1 Hr", -60}, {"-1 Min", -1},
+    {"+1 Min", 1}, {"+1 Hr", 60}, {"+1 Day", 1440}
+};
 
 static const char *BETA_TARGET_BUILDS[6] = { "", "27500", "27400", "27300", "27200", "27100" };
 static const char *BETA_TARGET_LABELS[6] = {
@@ -937,8 +943,8 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
 
     gfx_fill_rect_alpha(bx, by, 180, bh, sb);
     gfx_fill_rect(bx + 179, by, 1, bh, dark ? 0xFF334155U : 0xFFCBD5E1U);
-    static const char *tkeys[5] = {"tab_about", "tab_screen", "tab_pers", "tab_act", "tab_upd"};
-    for (int i = 0; i < 5; i++) {
+    static const char *tkeys[6] = {"tab_about", "tab_screen", "tab_pers", "tab_time", "tab_act", "tab_upd"};
+    for (int i = 0; i < 6; i++) {
         int ty = by + 14 + i * 40;
         if (sc->tab == i) gfx_fill_round_rect(bx + 10, ty, 160, 34, 8, 0x330078D4U);
         gfx_draw_text(FONT_14_REG, bx + 20, ty + 8, sc->tab == i ? 0xFF0078D4U : fg, state_tr(&g_state, tkeys[i]));
@@ -995,12 +1001,47 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             gfx_draw_text(FONT_12_REG, px, py + 202, 0xFF64748BU, "Nova Aero adds glossy glass shine & transparency across windows and taskbar.");
         }
     } else if (sc->tab == 3) {
+        gfx_draw_text(FONT_22_BLD, px, py, fg, "Time & Date Settings");
+        NovaRtcTime lt, hw;
+        state_local_time(&g_state, &lt);
+        rtc_read(&hw);
+        char t_big[32], tz_s[32], sub[128], hw_s[96];
+        state_format_time(&g_state, &lt, false, t_big, sizeof(t_big));
+        state_tz_label(g_state.tz_offset_min, tz_s, sizeof(tz_s));
+        snprintf(sub, sizeof(sub), "%04d-%02d-%02d  •  %s", lt.year, lt.month, lt.day, tz_s);
+        snprintf(hw_s, sizeof(hw_s), "CMOS Hardware RTC: %04d-%02d-%02d %02d:%02d:%02d  •  Manual Adj: %s%d min",
+                 hw.year, hw.month, hw.day, hw.hour, hw.minute, hw.second,
+                 g_state.time_manual_min >= 0 ? "+" : "", g_state.time_manual_min);
+
+        uint32_t card_bg = g_state.aero ? (dark ? 0xA81E293BU : 0xB8EFF6FFU) : (dark ? 0xFF1E293BU : 0xFFEFF4FAU);
+        gfx_fill_round_rect(px, py + 38, pw, 88, 10, card_bg);
+        gfx_stroke_round_rect(px, py + 38, pw, 88, 10, dark ? 0xFF334155U : 0xFFCBD5E1U);
+        gfx_draw_text(FONT_22_BLD, px + 16, py + 48, 0xFF0078D4U, t_big);
+        gfx_draw_text(FONT_14_REG, px + 16, py + 80, fg, sub);
+        gfx_draw_text(FONT_12_REG, px + 16, py + 102, 0xFF64748BU, hw_s);
+
+        ui_draw_button(px, py + 140, 195, 34, g_state.time_24h ? "Clock: 24-Hour" : "Clock: 12-Hour AM/PM", g_state.time_24h, dark, mx, my);
+        ui_draw_button(px + 205, py + 140, 155, 34, g_state.time_show_sec ? "Seconds: ON" : "Seconds: OFF", g_state.time_show_sec, dark, mx, my);
+        ui_draw_button(px + 370, py + 140, 160, 34, g_state.time_show_date ? "Taskbar Date: ON" : "Taskbar Date: OFF", g_state.time_show_date, dark, mx, my);
+
+        gfx_draw_text(FONT_14_REG, px, py + 188, fg, "Time Zone:");
+        ui_draw_button(px, py + 210, 260, 34, tz_s, false, dark, mx, my);
+        ui_draw_button(px + 270, py + 210, 125, 34, "-30m TZ", false, dark, mx, my);
+        ui_draw_button(px + 405, py + 210, 125, 34, "+30m TZ", false, dark, mx, my);
+
+        gfx_draw_text(FONT_14_REG, px, py + 258, fg, "Adjust Time & Date:");
+        for (int k = 0; k < 6; k++) {
+            ui_draw_button(px + k * 88, py + 280, 82, 34, TIME_ADJ_BTNS[k].lbl, false, dark, mx, my);
+        }
+        ui_draw_button(px, py + 330, 230, 34, "Reset to Hardware RTC", true, dark, mx, my);
+        ui_draw_button(px + 242, py + 330, 210, 34, "Open Clock (.NOSP)", false, dark, mx, my);
+    } else if (sc->tab == 4) {
         gfx_draw_text(FONT_22_BLD, px, py, fg, "Activation");
         gfx_draw_text(FONT_14_REG, px, py + 40, fg, g_state.activated ? "Status: Activated" : "Status: Not Activated (Quick Install)");
         ui_draw_input(&sc->key_in, px, py + 78, pw - 130, 36, dark);
         ui_draw_button(px + pw - 120, py + 78, 110, 36, "Activate", true, dark, mx, my);
         if (sc->msg[0]) gfx_draw_text(FONT_14_REG, px, py + 130, 0xFF0078D4U, sc->msg);
-    } else if (sc->tab == 4) {
+    } else if (sc->tab == 5) {
         gfx_draw_text(FONT_22_BLD, px, py, fg, "Nova OS Update & Monthly Security");
         char ch_lbl[96];
         snprintf(ch_lbl, sizeof(ch_lbl), "Build: %s | Patch: %s | Channel: %s (%s)",
@@ -1117,10 +1158,10 @@ static void settings_check_updates(SettingsCtx *sc) {
 static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, int bh) {
     (void)bh;
     SettingsCtx *sc = (SettingsCtx *)w->user_data;
-    if (ev->type == EV_KEY_DOWN && sc->tab == 3) { ui_input_handle_key(&sc->key_in, ev); return; }
+    if (ev->type == EV_KEY_DOWN && sc->tab == 4) { ui_input_handle_key(&sc->key_in, ev); return; }
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 14 + i * 40, 160, 34)) { sc->tab = i; return; }
     }
     int px = bx + 200, py = by + 20, pw = bw - 220;
@@ -1158,6 +1199,44 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             state_save(&g_state);
         }
     } else if (sc->tab == 3) {
+        if (pt_in_rect(ev->mx, ev->my, px, py + 140, 195, 34)) {
+            g_state.time_24h = !g_state.time_24h;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 205, py + 140, 155, 34)) {
+            g_state.time_show_sec = !g_state.time_show_sec;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 370, py + 140, 160, 34)) {
+            g_state.time_show_date = !g_state.time_show_date;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 210, 260, 34)) {
+            int next_idx = 0;
+            for (int i = 0; i < 10; i++) {
+                if (TIME_TZ_PRESETS[i] == g_state.tz_offset_min) { next_idx = (i + 1) % 10; break; }
+            }
+            g_state.tz_offset_min = TIME_TZ_PRESETS[next_idx];
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 270, py + 210, 125, 34)) {
+            if (g_state.tz_offset_min > -720) g_state.tz_offset_min -= 30;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 405, py + 210, 125, 34)) {
+            if (g_state.tz_offset_min < 840) g_state.tz_offset_min += 30;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 330, 230, 34)) {
+            g_state.tz_offset_min = 0;
+            g_state.time_manual_min = 0;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 242, py + 330, 210, 34)) {
+            ui_launch_app("clock", NULL);
+        } else {
+            for (int k = 0; k < 6; k++) {
+                if (pt_in_rect(ev->mx, ev->my, px + k * 88, py + 280, 82, 34)) {
+                    g_state.time_manual_min += TIME_ADJ_BTNS[k].delta_min;
+                    state_save(&g_state);
+                    break;
+                }
+            }
+        }
+    } else if (sc->tab == 4) {
         sc->key_in.focused = pt_in_rect(ev->mx, ev->my, px, py + 78, pw - 130, 36);
         if (pt_in_rect(ev->mx, ev->my, px + pw - 120, py + 78, 110, 36)) {
             int kv = state_validate_key(sc->key_in.buf);
@@ -1171,7 +1250,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                 snprintf(sc->msg, sizeof(sc->msg), "Invalid key!");
             }
         }
-    } else if (sc->tab == 4) {
+    } else if (sc->tab == 5) {
         if (pt_in_rect(ev->mx, ev->my, px, py + 74, 190, 34)) {
             snprintf(g_state.update_channel, 8, "%s", strcmp(g_state.update_channel, "MR") == 0 ? "SR" : "MR");
             state_save(&g_state);
@@ -1319,16 +1398,17 @@ void app_open_settings(const char *tab) {
     snprintf(sc->key_in.placeholder, sizeof(sc->key_in.placeholder), "NOVA2-XXXXX-XXXXX-XXXXX-XXXXX");
     if (tab && strcmp(tab, "screen") == 0) sc->tab = 1;
     else if (tab && strcmp(tab, "personalization") == 0) sc->tab = 2;
-    else if (tab && strcmp(tab, "activation") == 0) sc->tab = 3;
+    else if (tab && strcmp(tab, "time") == 0) sc->tab = 3;
+    else if (tab && strcmp(tab, "activation") == 0) sc->tab = 4;
     else if (tab && strcmp(tab, "update") == 0) {
-        sc->tab = 4;
+        sc->tab = 5;
         if (net_state()->dhcp_ok) settings_check_updates(sc);
     }
     NovaWin *ex = ui_find_window("settings");
     if (ex) {
         SettingsCtx *exc = (SettingsCtx *)ex->user_data;
         exc->tab = sc->tab;
-        if (sc->tab == 4 && net_state()->dhcp_ok) settings_check_updates(exc);
+        if (sc->tab == 5 && net_state()->dhcp_ok) settings_check_updates(exc);
         free(sc);
         ui_focus_window(ex);
         return;
