@@ -1,0 +1,106 @@
+Full logo: 
+<img width="2048" height="768" alt="Nova OS Futuristic Blue Logo" src="https://github.com/user-attachments/assets/0bd70e3a-745b-4bca-ad0b-4a071ff3e35d" />
+
+Single Letter logo: 
+<img width="1254" height="1254" alt="Cosmic N Emblem with Orbital Star" src="https://github.com/user-attachments/assets/f890685e-840d-4da1-a78a-f8a4f663de25" />
+
+# Nova OS
+
+**Nova OS** (as of **December 5, 2026**) is a 100% bare-metal x86_64 operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernel, BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64 applications.
+
+## What's New (December 2026 Security Update • P4)
+- **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on both `1.03.5000.1` and `2.00` builds.
+- **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
+- **Nova Chrome 131 (`.NOSP`)**:
+  - Full-video **`720x405 HD`** (`20 FPS`) & **`640x360`** (`360p`) YouTube playback with synchronized `22050 Hz` AC'97 PCM audio chunks and seek support across the entire video via the host relay ([nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py)) + BearSSL HTTPS fallback.
+  - True computed `(x, y, w, h)` native HTML/CSS box & inline flow layout + interactive forms, alongside a live headless Chromium (`NWEB`) web engine (`Web: Live`) for modern websites.
+- **Multi-Beta Upgrade Path from `1.03.5000.1`**: Enroll in SR Beta Testing inside **Settings → Update** to select, download, and reboot into **Beta 2 (`27100`)** through **Beta 6 (`27500`)** while preserving `1.03.5000.1` security LTS support until **Dec 5, 2027**.
+- **Native `.NOSP` & Hardware Drivers**: Double-click or drag-and-drop `.NOSP` apps (`flags=1`) and `2,112` Wi-Fi driver `.NOSP` packages (`flags=2`) across `C:\`, VirtualBox Shared Folders (`S:\`), DVD (`D:\`), USB (`U:\`), and Floppy (`A:\`).
+
+---
+
+## Build From Source (`novaos_scratch`)
+
+Requires Ubuntu / WSL with `gcc`, `nasm`, `ld`, `xorriso`, `grub-mkrescue`, `mtools`, `dosfstools`, and `python3`:
+
+```bash
+cd novaos_scratch
+# Build all 6 bare-metal kernels (27100..27500 + 1.03.5000.1) & hybrid BIOS+UEFI ISOs:
+bash tools/build_27500_isos.sh
+
+# Build full .NOSP catalog, 2,112 Wi-Fi driver packages, updates.json & notifications.json:
+python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
+
+# Optional host relay on port 8095 (enables full-length 720x405 HD YouTube + Chromium CDP live web layout):
+python3 tools/nova_media_relay.py
+```
+
+Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, and USB/Floppy/DVD driver media images).
+
+---
+
+## Version History
+
+**BETA PRE 1X:**
+- Nova OS 1 Beta 1 Build 1267 through Beta 16 Build 5167
+
+**1X:**
+- Nova OS 1.00.0000 Build 0000
+- Nova OS 1.01.0000 Build 0000
+- Nova OS 1.02.0000 Build 0000 .. Nova OS 1.02.5000 LTS Build 5000
+- Nova OS 1.03.0000 Build 0000 .. Nova OS 1.03.5000 LTS Build 5000
+- **Nova OS 1.03.5000.1 LTS** *(Dec 2026 Security LTS — classic 1.03 UI + old spinner + Nova Aero + Chrome 131 + multi-Beta upgrade support)*
+
+**2X:**
+- Nova OS 2.00 Beta 1 Build 27000
+- Nova OS 2.00 Beta 2 Build 27100
+- Nova OS 2.00 Beta 3 Build 27200
+- Nova OS 2.00 Beta 4 Build 27300
+- Nova OS 2.00 Beta 5 Build 27400
+- **Nova OS 2.00 Beta 6 Build 27500** *(Polaris 6 — MultiLang/EN/ES/IT)*
+
+---
+
+## Support Lifecycle (End of Support)
+
+> Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date.
+
+| Version | Name | Codename | Release Date | End of Support | Extended EOS |
+| --- | --- | --- | --- | --- | --- |
+| 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 5, 2026 | Oct 31, 2026 |
+| 0.1.9739 | Nova OS Beta 2 | Orion | Oct 1, 2026 | Nov 1, 2026 | Nov 30, 2026 |
+| 0.2.1254 | Nova OS Beta 3 | Nebula | Oct 3, 2026 | Nov 3, 2026 | Nov 30, 2026 |
+| 0.2.9457 | Nova OS Beta 4 | Eclipse | Oct 5, 2026 | Nov 5, 2026 | Nov 30, 2026 |
+| 0.3.1342 | Nova OS Beta 5 | Andromeda | Oct 7, 2026 | Nov 7, 2026 | Nov 30, 2026 |
+| 0.3.9653 | Nova OS Beta 6 | Hyperion | Oct 9, 2026 | Nov 9, 2026 | Nov 30, 2026 |
+| 0.4.1842 | Nova OS Beta 7 | Zenith | Oct 11, 2026 | Nov 11, 2026 | Nov 30, 2026 |
+| 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | Nov 30, 2026 |
+| 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | Nov 30, 2026 |
+| 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | Dec 31, 2026 |
+| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | Dec 31, 2026 |
+| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | Dec 31, 2026 |
+| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | Dec 31, 2026 |
+| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | Dec 31, 2026 |
+| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
+| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
+| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | Jan 31, 2027 |
+| 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 |
+| 1.02.0000 | Nova OS 1.02.0000 | Supernova 3 | Nov 10, 2026 | Dec 10, 2026 | Jan 31, 2027 |
+| 1.02.1000 | Nova OS 1.02.1000 | Supernova 4 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 |
+| 1.02.2000 | Nova OS 1.02.2000 | Supernova 5 | Nov 14, 2026 | Dec 14, 2026 | Jan 31, 2027 |
+| 1.02.3000 | Nova OS 1.02.3000 | Supernova 6 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 |
+| 1.02.4000 | Nova OS 1.02.4000 | Supernova 7 | Nov 15, 2026 | Dec 15, 2026 | Jan 31, 2027 |
+| 1.02.5000 | Nova OS 1.02.5000 LTS | Supernova 8 (LTS) | Nov 20, 2026 | Nov 20, 2027 | Dec 20, 2027 |
+| 1.03.0000 | Nova OS 1.03.0000 | Hypernova 1 | Nov 20, 2026 | Dec 20, 2026 | Jan 31, 2027 |
+| 1.03.1000 | Nova OS 1.03.1000 | Hypernova 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 1.03.2000 | Nova OS 1.03.2000 | Hypernova 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | Dec 21, 2027 |
+| **1.03.5000.1** | **Nova OS 1.03.5000.1 LTS** | **Hypernova 6.1 (LTS)** | **Dec 5, 2026** | **Dec 5, 2027** | **Jan 5, 2028** |
+| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | Jan 31, 2027 |
+| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | Jan 31, 2027 |
+| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | Jan 31, 2027 |
+| **2.00.27500** | **Nova OS 2.00 Beta 6** | **Polaris 6** | **Nov 30, 2026** | **Dec 30, 2026** | **Jan 31, 2027** |

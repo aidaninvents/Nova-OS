@@ -1,0 +1,72 @@
+#ifndef NOVA_STATE_H
+#define NOVA_STATE_H
+
+#include "nova_types.h"
+
+#ifndef NOVA_TARGET_103
+#define NOVA_TARGET_103 0
+#endif
+
+#ifndef NOVA_BUILD_NUM
+#define NOVA_BUILD_NUM 27500
+#endif
+
+#ifndef NOVA_BETA_NUM
+#define NOVA_BETA_NUM 6
+#endif
+
+static inline bool is_103_ui(void) { return NOVA_TARGET_103 != 0; }
+
+typedef struct {
+    char id[32];
+    char label[48];
+    char nosp[48];
+    bool core;
+} NovaAppDef;
+
+typedef struct {
+    char     build[16];            /* "27500" or "1.03.5000.1" */
+    char     version_label[64];
+    char     security_patch[16];   /* "2026-12" */
+    char     edition[16];          /* "Home" / "Pro" */
+    bool     activated;
+    char     activation_key[48];
+    bool     oobe_done;
+    char     language[16];         /* "en-US", "it-IT", "es-ES", "fr-FR", "de-DE" */
+    char     keyboard_layout[16];  /* "us", "it", "es", "fr", "de" */
+    char     keyboard_layout_2[16];
+    bool     beta_enrolled;
+    char     update_channel[8];    /* "MR" / "SR" */
+    char     boot_spinner[32];     /* "newbootspin.fnt" / "oldbootspin.fnt" */
+    char     theme[16];            /* "light" / "dark" */
+    bool     aero;                 /* Nova Aero glossy translucent glass effects */
+    bool     display_auto;
+    int      disp_w, disp_h;
+    char     username[32];
+    bool     has_pin;
+    char     pin[16];
+    char     last_update_pkg[48];
+    char     wifi_ssid[48];
+    bool     wifi_connected;
+    char     active_wifi_drv[64];
+    char     seen_notifs[256];
+    char     installed_apps[48][32];
+    int      installed_count;
+} NovaState;
+
+extern NovaState g_state;
+
+void state_defaults(NovaState *st, const char *iso_lang);
+bool state_load(NovaState *st);
+bool state_save(const NovaState *st);
+bool state_has_app(const NovaState *st, const char *app_id);
+void state_add_app(NovaState *st, const char *app_id);
+void state_remove_app(NovaState *st, const char *app_id);
+
+const NovaAppDef *state_all_apps(int *count_out);
+const char *state_tr(const NovaState *st, const char *key);
+const char *state_app_name(const NovaState *st, const char *id, const char *fallback);
+int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
+int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
+
+#endif
