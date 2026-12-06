@@ -1,0 +1,314 @@
+#include "nova_state.h"
+#include "nova_fat32.h"
+#include "nova_arch.h"
+
+NovaState g_state;
+
+static const char *HOME_KEYS[] = {
+    "NOVA2-HQ95M-B2H16-PL0A5-X3D7T", "NOVA2-K4M8N-Q7W2Z-V9C3B-T5R1Y",
+    "NOVA2-P8J3L-W5N6X-D2M4F-G7H9Q", "NOVA2-A3S6D-F9G2H-J4K7L-M1P8Z",
+    "NOVA2-R7T2Y-U5I8O-P3A6S-D9F4G", "NOVA2-C6V1B-N8M3X-Z4L7K-J2H5P",
+    "NOVA2-W9E4R-T1Y6U-I3O8P-A2S7D", "NOVA2-M5N8B-V2C7X-Z9Q4W-E6R3T",
+    "NOVA2-H7J4K-L9P2Q-W5E8R-T3Y6U", "NOVA2-F2G5H-J8K1L-M4N7B-V9C6X",
+    "NOVA2-X4C9V-B3N7M-Q6W2E-R8T5Y", NULL
+};
+static const char *PRO_KEYS[] = {
+    "NOVA2-ET98E-R4K89-SDR56-856KE", "NOVA2-PR47Q-W8X2M-K5N9B-V3C6Z",
+    "NOVA2-ZX71C-V4B8N-M2K6J-H9G3F", "NOVA2-PL29M-K5N8B-V4C7X-Z1Q6W",
+    "NOVA2-ER63T-Y8U2I-O5P9A-S4D7F", "NOVA2-GH84J-K2L6P-Q9W3E-R7T5Y",
+    "NOVA2-VB52N-M7C9X-Z4L1K-J6H8P", "NOVA2-UI39O-P6A2S-D8F4G-H7J1K",
+    "NOVA2-TY86R-E3W9Q-A5S2D-F7G4H", "NOVA2-MN45B-V8C2X-Z7L9K-J3H6P",
+    "NOVA2-QW91E-R5T3Y-U7I2O-P8A4S", NULL
+};
+
+int state_validate_key(const char *key) {
+    if (!key) return 0;
+    for (int i = 0; HOME_KEYS[i]; i++) if (strcasecmp(key, HOME_KEYS[i]) == 0) return 1;
+    for (int i = 0; PRO_KEYS[i]; i++)  if (strcasecmp(key, PRO_KEYS[i]) == 0)  return 2;
+    return 0;
+}
+
+static const NovaAppDef g_apps[] = {
+    {"files",       "File Explorer",  "", true},
+    {"wifi",        "WiFi/Ethernet",  "", true},
+    {"settings",    "Settings",       "", true},
+    {"appstore",    "App Store",      "", true},
+    {"chrome",      "Chrome",         "Chrome.NOSP", false},
+    {"exetonosp",   "EXE to NOSP",    "EXEtoNOSP.NOSP", false},
+    {"terminal",    "Terminal",       "Terminal.NOSP", false},
+    {"calculator",  "Calculator",     "Calculator.NOSP", false},
+    {"notepad",     "Notepad",        "Notepad.NOSP", false},
+    {"sysmonitor",  "Task Manager",   "SystemMonitor.NOSP", false},
+    {"diskutil",    "Disk Manager",   "DiskManager.NOSP", false},
+    {"nettools",    "NetTools",       "NetTools.NOSP", false},
+    {"clock",       "Clock",          "Clock.NOSP", false},
+    {"paintstudio", "Paint Studio",   "PaintStudio.NOSP", false},
+    {"imageviewer", "Photos",         "ImageViewer.NOSP", false},
+    {"snake",       "Snake",          "Snake.NOSP", false},
+    {"mines",       "Minesweeper",    "Minesweeper.NOSP", false},
+    {"game2048",    "2048",           "Game2048.NOSP", false},
+    {"tictactoe",   "Tic-Tac-Toe",    "TicTacToe.NOSP", false},
+    {"sticky",      "Sticky Notes",   "StickyNotes.NOSP", false},
+    {"converter",   "Converter",      "Converter.NOSP", false},
+    {"colorstudio", "Color Studio",   "ColorStudio.NOSP", false},
+};
+
+const NovaAppDef *state_all_apps(int *count_out) {
+    if (count_out) *count_out = (int)(sizeof(g_apps) / sizeof(g_apps[0]));
+    return g_apps;
+}
+
+void state_defaults(NovaState *st, const char *iso_lang) {
+    memset(st, 0, sizeof(*st));
+#if NOVA_TARGET_103
+    snprintf(st->build, sizeof(st->build), "1.03.5000.1");
+    snprintf(st->version_label, sizeof(st->version_label), "NovaOS 1.03.5000.1");
+    snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
+#else
+    snprintf(st->build, sizeof(st->build), "%d", NOVA_BUILD_NUM);
+    snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
+    snprintf(st->boot_spinner, sizeof(st->boot_spinner), "newbootspin.fnt");
+#endif
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P3");
+    st->last_update_pkg[0] = '\0';
+    snprintf(st->edition, sizeof(st->edition), "Home");
+    const char *lang = (iso_lang && *iso_lang) ? iso_lang : "en-US";
+    snprintf(st->language, sizeof(st->language), "%s", lang);
+    if (strncmp(lang, "it", 2) == 0) snprintf(st->keyboard_layout, 16, "it");
+    else if (strncmp(lang, "es", 2) == 0) snprintf(st->keyboard_layout, 16, "es");
+    else if (strncmp(lang, "fr", 2) == 0) snprintf(st->keyboard_layout, 16, "fr");
+    else if (strncmp(lang, "de", 2) == 0) snprintf(st->keyboard_layout, 16, "de");
+    else snprintf(st->keyboard_layout, 16, "us");
+    snprintf(st->update_channel, sizeof(st->update_channel), "MR");
+    snprintf(st->theme, sizeof(st->theme), "light");
+    st->aero = false;
+    st->display_auto = true;
+    snprintf(st->username, sizeof(st->username), "User");
+    /* Core 4 + Chrome.NOSP natively pre-ready on Desktop & Start Menu */
+    snprintf(st->installed_apps[0], 32, "files");
+    snprintf(st->installed_apps[1], 32, "wifi");
+    snprintf(st->installed_apps[2], 32, "settings");
+    snprintf(st->installed_apps[3], 32, "appstore");
+    snprintf(st->installed_apps[4], 32, "chrome");
+    st->installed_count = 5;
+}
+
+bool state_has_app(const NovaState *st, const char *app_id) {
+    for (int i = 0; i < st->installed_count; i++) {
+        if (strcmp(st->installed_apps[i], app_id) == 0) return true;
+    }
+    return false;
+}
+
+void state_add_app(NovaState *st, const char *app_id) {
+    if (!app_id || state_has_app(st, app_id) || st->installed_count >= 48) return;
+    snprintf(st->installed_apps[st->installed_count++], 32, "%s", app_id);
+}
+
+void state_remove_app(NovaState *st, const char *app_id) {
+    for (int i = 0; i < st->installed_count; i++) {
+        if (strcmp(st->installed_apps[i], app_id) == 0) {
+            for (int j = i; j < st->installed_count - 1; j++) {
+                snprintf(st->installed_apps[j], 32, "%s", st->installed_apps[j + 1]);
+            }
+            st->installed_count--;
+            return;
+        }
+    }
+}
+
+bool state_save(const NovaState *st) {
+    if (!fat32_is_mounted()) return false;
+    vfs_mkdir_p("C:\\SYSTEM");
+    char *buf = malloc(4096);
+    if (!buf) return false;
+    int pos = snprintf(buf, 4096,
+        "build=%s\nsec_patch=%s\nedition=%s\nactivated=%d\nkey=%s\noobe=%d\n"
+        "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
+        "spin=%s\ntheme=%s\naero=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
+        "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
+        st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
+        st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
+        st->boot_spinner, st->theme, st->aero ? 1 : 0, st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
+        st->username, st->has_pin ? st->pin : "", st->last_update_pkg,
+        st->wifi_ssid, st->wifi_connected ? 1 : 0, st->active_wifi_drv, st->seen_notifs);
+    for (int i = 0; i < st->installed_count; i++) {
+        pos += snprintf(buf + pos, (size_t)(4096 - pos), "%s%s", i ? "," : "", st->installed_apps[i]);
+    }
+    pos += snprintf(buf + pos, (size_t)(4096 - pos), "\n");
+    bool ok = vfs_write_file("C:\\SYSTEM\\STATE.INI", buf, (size_t)pos);
+    free(buf);
+    return ok;
+}
+
+bool state_load(NovaState *st) {
+    uint8_t *raw = NULL; size_t sz = 0;
+    if (!vfs_read_file("C:\\SYSTEM\\STATE.INI", &raw, &sz)) return false;
+    state_defaults(st, "en-US");
+    char *s = (char *)raw;
+    while (*s) {
+        char *eol = strchr(s, '\n');
+        if (eol) *eol = '\0';
+        char *eq = strchr(s, '=');
+        if (eq) {
+            *eq = '\0';
+            const char *k = s, *v = eq + 1;
+            if (strcmp(k, "sec_patch") == 0) snprintf(st->security_patch, 16, "%s", v);
+            else if (strcmp(k, "edition") == 0) snprintf(st->edition, 16, "%s", v);
+            else if (strcmp(k, "activated") == 0) st->activated = (atoi(v) != 0);
+            else if (strcmp(k, "key") == 0) snprintf(st->activation_key, 48, "%s", v);
+            else if (strcmp(k, "oobe") == 0) st->oobe_done = (atoi(v) != 0);
+            else if (strcmp(k, "lang") == 0) snprintf(st->language, 16, "%s", v);
+            else if (strcmp(k, "kb1") == 0) snprintf(st->keyboard_layout, 16, "%s", v);
+            else if (strcmp(k, "kb2") == 0) snprintf(st->keyboard_layout_2, 16, "%s", v);
+            else if (strcmp(k, "beta") == 0) st->beta_enrolled = (atoi(v) != 0);
+            else if (strcmp(k, "chan") == 0) snprintf(st->update_channel, 8, "%s", v);
+            else if (strcmp(k, "spin") == 0) {
+#if NOVA_TARGET_103
+                snprintf(st->boot_spinner, 32, "oldbootspin.fnt");
+#else
+                snprintf(st->boot_spinner, 32, "%s", v);
+#endif
+            }
+            else if (strcmp(k, "theme") == 0) snprintf(st->theme, 16, "%s", v);
+            else if (strcmp(k, "aero") == 0) st->aero = (atoi(v) != 0);
+            else if (strcmp(k, "auto") == 0) st->display_auto = (atoi(v) != 0);
+            else if (strcmp(k, "dw") == 0) st->disp_w = atoi(v);
+            else if (strcmp(k, "dh") == 0) st->disp_h = atoi(v);
+            else if (strcmp(k, "user") == 0) snprintf(st->username, 32, "%s", v);
+            else if (strcmp(k, "pin") == 0 && *v) { st->has_pin = true; snprintf(st->pin, 16, "%s", v); }
+            else if (strcmp(k, "last_upd") == 0) snprintf(st->last_update_pkg, 48, "%s", v);
+            else if (strcmp(k, "wifi_ssid") == 0) snprintf(st->wifi_ssid, 48, "%s", v);
+            else if (strcmp(k, "wifi_conn") == 0) st->wifi_connected = (atoi(v) != 0);
+            else if (strcmp(k, "wifi_drv") == 0) snprintf(st->active_wifi_drv, 64, "%s", v);
+            else if (strcmp(k, "seen_notifs") == 0) snprintf(st->seen_notifs, 256, "%s", v);
+            else if (strcmp(k, "apps") == 0) {
+                st->installed_count = 0;
+                char tmp[1024]; snprintf(tmp, sizeof(tmp), "%s", v);
+                char *p = tmp;
+                while (*p && st->installed_count < 48) {
+                    char *cm = strchr(p, ',');
+                    if (cm) *cm = '\0';
+                    if (*p) snprintf(st->installed_apps[st->installed_count++], 32, "%s", p);
+                    if (!cm) break;
+                    p = cm + 1;
+                }
+            }
+        }
+        if (!eol) break;
+        s = eol + 1;
+    }
+    free(raw);
+    input_set_layouts(st->keyboard_layout, st->keyboard_layout_2);
+    return true;
+}
+
+typedef struct { const char *k, *en, *it, *es, *fr, *de; } TrEntry;
+static const TrEntry g_tr[] = {
+    {"setup_title", "Nova OS 2.00 Setup", "Installazione di Nova OS 2.00", "Configuración de Nova OS 2.00", "Installation Nova OS 2.00", "Nova OS 2.00 Setup"},
+    {"lang_hdr", "Language to install:", "Lingua da installare:", "Idioma que va a instalar:", "Langue à installer :", "Zu installierende Sprache:"},
+    {"lang_sub", "Time & currency format: Match selected language", "Formato ora e valuta: corrisponde alla lingua selezionata", "Formato de hora y moneda: coincidir con el idioma", "Format d'heure et de devise", "Zeit- und Währungsformat"},
+    {"try_live", "Try Live Desktop", "Prova desktop Live", "Probar escritorio en vivo", "Essayer en Live", "Live-Desktop testen"},
+    {"install_now", "Install Now", "Installa ora", "Instalar ahora", "Installer maintenant", "Jetzt installieren"},
+    {"back", "Back", "Indietro", "Atrás", "Retour", "Zurück"},
+    {"next", "Next", "Avanti", "Siguiente", "Suivant", "Weiter"},
+    {"kb_title", "Select your keyboard layout", "Scegli il layout della tastiera", "Selecciona distribución de teclado", "Disposition du clavier", "Tastaturlayout wählen"},
+    {"kb_primary", "Primary keyboard layout:", "Layout tastiera principale:", "Distribución principal:", "Disposition principale :", "Primäres Layout:"},
+    {"kb_second", "Second layout (Alt+Shift toggle):", "Secondo layout (Alt+Maiusc):", "Segunda distribución (Alt+Mayús):", "Seconde disposition :", "Zweites Layout:"},
+    {"key_title", "Activate Nova OS", "Attiva Nova OS", "Activar Nova OS", "Activer Nova OS", "Nova OS aktivieren"},
+    {"no_key", "I don't have a product key", "Non ho un codice Product Key", "No tengo clave de producto", "Je n'ai pas de clé", "Kein Produktschlüssel"},
+    {"ed_title", "Choose your Nova OS edition", "Scegli l'edizione di Nova OS", "Elige tu edición de Nova OS", "Choisissez l'édition", "Edition wählen"},
+    {"acct_title", "Set up your account", "Configura il tuo account", "Configura tu cuenta", "Configurer le compte", "Konto einrichten"},
+    {"no_thanks", "No thanks", "No grazie", "No gracias", "Non merci", "Nein danke"},
+    {"disk_title", "Select target hard drive (FAT32 install)", "Seleziona il disco di destinazione (FAT32)", "Selecciona el disco de destino (FAT32)", "Disque cible (FAT32)", "Ziellaufwerk wählen (FAT32)"},
+    {"inst_done", "Installation complete! Ready for No-CD boot.", "Installazione completata! Pronto per l'avvio.", "¡Instalación completa! Listo sin CD.", "Installation terminée !", "Installation abgeschlossen!"},
+    {"restart", "Restart Now", "Riavvia ora", "Reiniciar ahora", "Redémarrer", "Jetzt neu starten"},
+    {"cont_desk", "Continue to Desktop", "Continua al desktop", "Continuar al escritorio", "Aller au bureau", "Zum Desktop"},
+    {"start_hdr", "Nova OS Start Menu", "Menu Start di Nova OS", "Menú Inicio de Nova OS", "Menu Démarrer Nova OS", "Nova OS Startmenü"},
+    {"tab_about", "About", "Informazioni", "Acerca de", "À propos", "Über"},
+    {"tab_screen", "Screen", "Schermo", "Pantalla", "Écran", "Anzeige"},
+    {"tab_pers", "Personalization", "Personalizzazione", "Personalización", "Personnalisation", "Personalisierung"},
+    {"tab_act", "Activation", "Attivazione", "Activación", "Activation", "Aktivierung"},
+    {"tab_upd", "Update", "Aggiornamento", "Actualización", "Mise à jour", "Update"},
+    {"beta_btn", "Apply for Beta Testing", "Richiedi Beta Testing", "Solicitar Beta Testing", "Rejoindre Bêta", "Für Beta anmelden"},
+    {"beta_ok", "You've applied for Beta Testing! New MR/SR updates will arrive automatically.", "Hai richiesto Beta Testing! Riceverai i nuovi aggiornamenti MR/SR.", "¡Solicitaste Beta Testing! Recibirás las actualizaciones MR/SR.", "Inscrit au programme Bêta !", "Für Beta-Programm angemeldet!"},
+    {"check_upd", "Check for Updates", "Controlla aggiornamenti", "Buscar actualizaciones", "Rechercher des mises à jour", "Nach Updates suchen"},
+    {"store_install", "Install", "Installa", "Instalar", "Installer", "Installieren"},
+    {"store_uninst", "Uninstall", "Disinstalla", "Desinstalar", "Désinstaller", "Deinstallieren"},
+    {"store_open", "Open", "Apri", "Abrir", "Ouvrir", "Öffnen"},
+};
+
+const char *state_tr(const NovaState *st, const char *key) {
+    const char *l = (st && st->language[0]) ? st->language : "en";
+    for (size_t i = 0; i < sizeof(g_tr)/sizeof(g_tr[0]); i++) {
+        if (strcmp(g_tr[i].k, key) == 0) {
+            if (strncmp(l, "it", 2) == 0) return g_tr[i].it;
+            if (strncmp(l, "es", 2) == 0) return g_tr[i].es;
+            if (strncmp(l, "fr", 2) == 0) return g_tr[i].fr;
+            if (strncmp(l, "de", 2) == 0) return g_tr[i].de;
+            return g_tr[i].en;
+        }
+    }
+    return key;
+}
+
+const char *state_app_name(const NovaState *st, const char *id, const char *fallback) {
+    const char *l = (st && st->language[0]) ? st->language : "en";
+    if (strncmp(l, "it", 2) == 0) {
+        if (strcmp(id, "files") == 0) return "Esplora file";
+        if (strcmp(id, "settings") == 0) return "Impostazioni";
+        if (strcmp(id, "calculator") == 0) return "Calcolatrice";
+        if (strcmp(id, "notepad") == 0) return "Blocco note";
+        if (strcmp(id, "terminal") == 0) return "Terminale";
+        if (strcmp(id, "clock") == 0) return "Orologio";
+        if (strcmp(id, "sysmonitor") == 0) return "Gestore attività";
+        if (strcmp(id, "diskutil") == 0) return "Gestore dischi";
+    } else if (strncmp(l, "es", 2) == 0) {
+        if (strcmp(id, "files") == 0) return "Archivos";
+        if (strcmp(id, "settings") == 0) return "Configuración";
+        if (strcmp(id, "calculator") == 0) return "Calculadora";
+        if (strcmp(id, "notepad") == 0) return "Bloc de notas";
+        if (strcmp(id, "clock") == 0) return "Reloj";
+    }
+    return fallback ? fallback : id;
+}
+
+static int civil_days(int y, int m, int d) {
+    y -= (m <= 2);
+    int era = (y >= 0 ? y : y - 399) / 400;
+    int yoe = y - era * 400;
+    int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+int state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz) {
+    int ey = 2027, em = 12, ed = 5;
+    if (override_eol_date && strlen(override_eol_date) >= 10 &&
+        override_eol_date[4] == '-' && override_eol_date[7] == '-') {
+        ey = atoi(override_eol_date);
+        em = atoi(override_eol_date + 5);
+        ed = atoi(override_eol_date + 8);
+    } else if (build && *build) {
+        if (strcmp(build, "1.03.5000.1") == 0)                                     { ey = 2027; em = 12; ed = 5;  }
+        else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
+        else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
+        else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
+        else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }
+        else if (strcmp(build, "27300") == 0)                                      { ey = 2026; em = 12; ed = 22; }
+        else if (strcmp(build, "27200") == 0 || strcmp(build, "27100") == 0 ||
+                 strcmp(build, "27000") == 0 || strncmp(build, "1.03.", 5) == 0)   { ey = 2026; em = 12; ed = strcmp(build, "1.03.0000") == 0 ? 20 : 21; }
+        else if (strcmp(build, "1.02.3000") == 0 || strcmp(build, "1.02.4000") == 0){ ey = 2026; em = 12; ed = 15; }
+        else if (strcmp(build, "1.02.1000") == 0 || strcmp(build, "1.02.2000") == 0){ ey = 2026; em = 12; ed = 14; }
+        else if (strncmp(build, "1.01", 4) == 0 || strcmp(build, "1.02.0000") == 0){ ey = 2026; em = 12; ed = 10; }
+        else if (strncmp(build, "1.00", 4) == 0)                                   { ey = 2026; em = 12; ed = 7;  }
+    }
+    if (eol_date_out && dsz > 0) snprintf(eol_date_out, dsz, "%04d-%02d-%02d", ey, em, ed);
+
+    NovaRtcTime rtc;
+    rtc_read(&rtc);
+    int cy = (rtc.year >= 2026 && rtc.year < 2099) ? rtc.year : 2026;
+    int cm = (rtc.month >= 1 && rtc.month <= 12) ? rtc.month : 12;
+    int cd = (rtc.day >= 1 && rtc.day <= 31) ? rtc.day : 5;
+    return civil_days(ey, em, ed) - civil_days(cy, cm, cd);
+}
