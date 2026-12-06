@@ -20,8 +20,8 @@ for pair in "27400:5" "27300:4" "27200:3" "27100:2"; do
     bash "$ROOT/tools/build_kernel.sh" "$BOUT" 0 "$B_NUM" "$B_IDX"
 done
 
-echo "=== 1b. Compiling 1.00 - 1.02.5000 Minimal .1 EOL Security Kernels (Update + Notifications only) ==="
-for bver in 1.00.0000.1 1.01.0000.1 1.02.0000.1 1.02.1000.1 1.02.2000.1 1.02.3000.1 1.02.4000.1 1.02.5000.1; do
+echo "=== 1b. Compiling 1.00 - 1.02.5000 Minimal .1 EOL & Prepared 1.00/1.01 .2 Security Kernels ==="
+for bver in 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.02.1000.1 1.02.2000.1 1.02.3000.1 1.02.4000.1 1.02.5000.1; do
     btag="${bver//./}"
     DOUT="/tmp/ndot1_${btag}"
     mkdir -p "$DOUT"
@@ -29,7 +29,7 @@ for bver in 1.00.0000.1 1.01.0000.1 1.02.0000.1 1.02.1000.1 1.02.2000.1 1.02.300
     cp -u "$OUT103/libbearssl.a" "$DOUT/libbearssl.a"
     rm -f "$DOUT/state_i18n.o" "$DOUT/ui_core.o" "$DOUT/core_apps.o" "$DOUT/kernel_main.o"
     bash "$ROOT/tools/build_kernel.sh" "$DOUT" 1 10350001 0 1 "$bver" >/dev/null
-    echo "[EOL.1] $bver -> $DOUT/novaos.elf ($(stat -c%s "$DOUT/novaos.elf") B)"
+    echo "[EOL] $bver -> $DOUT/novaos.elf ($(stat -c%s "$DOUT/novaos.elf") B)"
 done
 
 echo "=== 1c. Building Chrome.NOSP (Duktape JS) + Terminal.NOSP + .NOSP Repo ==="
@@ -233,6 +233,48 @@ EOF
 
 make_iso_103 "NovaOS-1.03.5000.2-MultiLang.iso" "MultiLang"
 make_iso_103 "NovaOS-1.03.5000.2-EN.iso" "EN"
+
+make_iso_eol2() {
+    local bver="$1"
+    local btag="${bver//./}"
+    local ksrc="/tmp/ndot1_${btag}/novaos.elf"
+    local stage="$OUT103/iso_eol_${btag}"
+    local iso_name="NovaOS-${bver}-EN.iso"
+    rm -rf "$stage"
+    mkdir -p "$stage/boot/grub" "$stage/apps"
+    cp "$ksrc" "$stage/boot/novaos.elf"
+    python3 - <<PY
+import struct
+from pathlib import Path
+out = Path("$OUT")
+k = Path("$ksrc").read_bytes()
+m = (out / "mbr.bin").read_bytes()
+s = (out / "stage2.bin").read_bytes()
+e = (out / "bootx64.efi").read_bytes()
+hdr = struct.pack("<8sIIII", b"NVBP275\x00", len(m), len(s), len(e), len(k))
+Path("$stage/boot/bootpack.bin").write_bytes(hdr + m + s + e + k)
+PY
+    local patch_src="/tmp/nosp_repo_27500_p2"
+    [ -f "$patch_src/Terminal.NOSP" ] && cp "$patch_src/Terminal.NOSP" "$stage/apps/Terminal.NOSP"
+    cat > "$stage/boot/grub/grub.cfg" <<EOF
+insmod all_video
+set gfxmode=1280x800x32,1024x768x32,auto
+set gfxpayload=keep
+set timeout=0
+set default=0
+
+menuentry "NovaOS ${bver} (Prepared EOL .2 Update)" {
+    multiboot2 /boot/novaos.elf lang=en-US
+    module2 /boot/bootpack.bin bootpack
+}
+EOF
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_${btag}" >/dev/null 2>&1
+    ls -lh "$REL_DIR/$iso_name"
+}
+
+echo "=== 5b. Building Prepared 1.00.0000.2 & 1.01.0000.2 Pre-EOL ISOs ==="
+make_iso_eol2 "1.00.0000.2"
+make_iso_eol2 "1.01.0000.2"
 
 echo "=== 6. Building Removable Media Driver Packs (Floppy FAT12, USB FAT32, DVD ISO) ==="
 if [ -d "$REL_DIR/sample_wifi_nosp" ]; then

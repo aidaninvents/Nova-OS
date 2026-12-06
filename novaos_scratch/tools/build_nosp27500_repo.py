@@ -608,7 +608,9 @@ def main():
         "27100": Path("/tmp/n27100_v1/novaos.elf"),
         "1.03.5000.2": Path("/tmp/n1032_v1/novaos.elf"),
         "1.00.0000.1": Path("/tmp/ndot1_10000001/novaos.elf"),
+        "1.00.0000.2": Path("/tmp/ndot1_10000002/novaos.elf"),
         "1.01.0000.1": Path("/tmp/ndot1_10100001/novaos.elf"),
+        "1.01.0000.2": Path("/tmp/ndot1_10100002/novaos.elf"),
         "1.02.0000.1": Path("/tmp/ndot1_10200001/novaos.elf"),
         "1.02.1000.1": Path("/tmp/ndot1_10210001/novaos.elf"),
         "1.02.2000.1": Path("/tmp/ndot1_10220001/novaos.elf"),
@@ -789,13 +791,36 @@ def main():
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         })
 
+    # Prepared Pre-EOL .2 Bugfix / Security Updates for 1.00 and 1.01 (almost at EOL Dec 7 & Dec 10)
+    dot2_prep_specs = [
+        ("1.00.0000.1", "1.00.0000.2", "2026-12-07", "2027-01-31", "UT10000001-DOT2", "Final Pre-EOL .2 Bugfix 1.00.0000.1 -> 1.00.0000.2"),
+        ("1.01.0000.1", "1.01.0000.2", "2026-12-10", "2027-01-31", "UT10100001-DOT2", "Final Pre-EOL .2 Bugfix 1.01.0000.1 -> 1.01.0000.2"),
+        ("1.00.0000.2", "1.00.0000.2", "2026-12-07", "2027-01-31", "UT10000002-EOL-PREP", "NovaOS 1.00.0000.2 Pre-EOL Security & Bugfix Rollup"),
+        ("1.01.0000.2", "1.01.0000.2", "2026-12-10", "2027-01-31", "UT10100002-EOL-PREP", "NovaOS 1.01.0000.2 Pre-EOL Security & Bugfix Rollup"),
+    ]
+    for src_b, dst_b, reg_eol, ext_eol, pkg_id, title in dot2_prep_specs:
+        updates.append({
+            "package_id": pkg_id,
+            "target_build": src_b,
+            "title": title,
+            "security_month": "2026-12-EOL-P5",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon(reg_eol),
+            "eol_date": ext_eol,
+            "notes": f"Prepared .2 security & bugfix kernel ({dst_b}) ahead of {reg_eol} regular EOL; Extended EOS {ext_eol}.",
+            "nosp_filename": "",
+            "nosp_url": "",
+            "kernel_url": kern_urls.get(dst_b, kern_urls.get("1.00.0000.2" if dst_b.startswith("1.00") else "1.01.0000.2", k103_url)),
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+        })
+
     # Upgrade path from 1.03 / 1.03.0000..1.03.5000 & .1 builds -> 1.03.5000.2 Bugfix LTS + Upgraded Chrome
     for src_103, eol_d in [
         ("1.03", "2027-11-21"),
         ("1.03.0000", "2026-12-20"), ("1.03.1000", "2026-12-21"),
         ("1.03.2000", "2026-12-21"), ("1.03.3000", "2026-12-21"),
         ("1.03.4000", "2026-12-21"), ("1.03.5000", "2027-11-21"),
-    ] + [(d, "2027-01-31") for d in sorted(set(x[1] for x in dot1_specs))]:
+    ] + [(d, "2027-01-31") for d in sorted(set(x[1] for x in dot1_specs)) if d not in ("1.00.0000.1", "1.01.0000.1")] + [("1.00.0000.2", "2027-01-31"), ("1.01.0000.2", "2027-01-31")]:
         pkg_id = f"UT10350002F{src_103.replace('.', '')}"
         updates.append({
             "package_id": pkg_id,
@@ -819,7 +844,8 @@ def main():
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
         "1.01.5000", "1.01.0000", "1.01", "1.00.5000", "1.00.0000", "1.00",
-        "1.00.0000.1", "1.01.0000.1", "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
+        "1.00.0000.1", "1.00.0000.2", "1.01.0000.1", "1.01.0000.2",
+        "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({"security_month": "2026-12-P5", "min_supported": "1.00", "supported_versions": supported_list, "updates": updates}, indent=2))
@@ -850,21 +876,21 @@ def main():
         "notifications": [
             {
                 "id": "eol-warn-202612-100",
-                "target": "1.00,1.00.0000,1.00.5000,0.8.5648,0.9.5167",
+                "target": "1.00,1.00.0000,1.00.5000,1.00.0000.1,0.8.5648,0.9.5167",
                 "type": "eol_warning",
                 "eol_date": "2026-12-07",
                 "title": "Nova OS Support Notice",
-                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL). A final .1 security update is releasing and App Shop will close.",
+                "message": "Your version of Nova OS is about to go out of support (Dec 7). Final .1/.2 EOL updates are prepared and App Shop will close.",
                 "action": "update",
                 "action_label": "Update Now?",
             },
             {
                 "id": "eol-warn-202612-101",
-                "target": "1.01,1.01.0000,1.01.5000,1.02,1.02.0000",
+                "target": "1.01,1.01.0000,1.01.5000,1.01.0000.1,1.02,1.02.0000",
                 "type": "eol_warning",
                 "eol_date": "2026-12-10",
                 "title": "Nova OS Support Notice",
-                "message": "Your version of Nova OS is about to go out of support (within 1 week of regular EOL). A final .1 security update is releasing and App Shop will close.",
+                "message": "Your version of Nova OS is within 1 week of regular EOL (Dec 10). Final .1/.2 EOL updates are prepared and App Shop will close.",
                 "action": "update",
                 "action_label": "Update Now?",
             },

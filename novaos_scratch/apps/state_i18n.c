@@ -62,9 +62,14 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     memset(st, 0, sizeof(*st));
 #if NOVA_MINIMAL_DOT1
     snprintf(st->build, sizeof(st->build), "%s", NOVA_BUILD_STR[0] ? NOVA_BUILD_STR : "1.00.0000.1");
-    snprintf(st->version_label, sizeof(st->version_label), "NovaOS %s (Final EOL Security Update)", st->build);
+    if (strstr(st->build, ".2") != NULL) {
+        snprintf(st->version_label, sizeof(st->version_label), "NovaOS %s (Pre-EOL .2 Bugfix / Security)", st->build);
+        snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-EOL-P5");
+    } else {
+        snprintf(st->version_label, sizeof(st->version_label), "NovaOS %s (Final EOL Security Update)", st->build);
+        snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-EOL");
+    }
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
-    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-EOL");
 #elif NOVA_TARGET_103
     const char *b103 = NOVA_BUILD_STR[0] ? NOVA_BUILD_STR : "1.03.5000.2";
     snprintf(st->build, sizeof(st->build), "%s", b103);
@@ -401,7 +406,8 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
-        else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strstr(build, ".0000.1") || strstr(build, "00.1") ||
+                 strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
         else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }
         else if (strcmp(build, "27300") == 0)                                      { ey = 2026; em = 12; ed = 22; }
