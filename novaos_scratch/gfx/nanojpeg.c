@@ -313,13 +313,15 @@ uint32_t *img_scale_bilinear(const uint32_t *src, int sw, int sh, int dw, int dh
             uint32_t p00 = r0[sx], p10 = r0[sx1], p01 = r1[sx], p11 = r1[sx1];
             uint32_t iwx = (uint32_t)(256 - wx), iwy = (uint32_t)(256 - wy);
             uint32_t w00 = iwx * iwy, w10 = (uint32_t)wx * iwy, w01 = iwx * (uint32_t)wy, w11 = (uint32_t)wx * (uint32_t)wy;
+            uint32_t A = (((p00 >> 24) & 0xFF) * w00 + ((p10 >> 24) & 0xFF) * w10 +
+                          ((p01 >> 24) & 0xFF) * w01 + ((p11 >> 24) & 0xFF) * w11) >> 16;
             uint32_t R = (((p00 >> 16) & 0xFF) * w00 + ((p10 >> 16) & 0xFF) * w10 +
                           ((p01 >> 16) & 0xFF) * w01 + ((p11 >> 16) & 0xFF) * w11) >> 16;
             uint32_t G = (((p00 >> 8) & 0xFF) * w00 + ((p10 >> 8) & 0xFF) * w10 +
                           ((p01 >> 8) & 0xFF) * w01 + ((p11 >> 8) & 0xFF) * w11) >> 16;
             uint32_t B = ((p00 & 0xFF) * w00 + (p10 & 0xFF) * w10 +
                           (p01 & 0xFF) * w01 + (p11 & 0xFF) * w11) >> 16;
-            dr[x] = 0xFF000000U | (R << 16) | (G << 8) | B;
+            dr[x] = (A << 24) | (R << 16) | (G << 8) | B;
         }
     }
     return dst;

@@ -1136,7 +1136,8 @@ static void settings_check_updates(SettingsCtx *sc) {
             hit = (strcmp(btarget, want_beta) == 0);
         } else {
             hit = (strcmp(target, g_state.build) == 0 ||
-                   (!is_minimal_dot1() && is_103_ui() && strcmp(target, "1.03.5000.1") == 0 && !btarget[0]));
+                   (!is_minimal_dot1() && is_103_ui() && strcmp(g_state.build, "1.03.5000.1") != 0 &&
+                    strcmp(target, "1.03.5000.2") == 0 && !btarget[0]));
         }
         if (hit) {
             snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", pkg);

@@ -1,10 +1,17 @@
 #ifndef NOVA_CHROME_JS_H
 #define NOVA_CHROME_JS_H
 
-#include "../third_party/duktape/duktape.h"
+#include "../third_party/quickjs/quickjs.h"
 
 extern void nova_duk_set_api(const NovaAppApi *api);
 extern int  snprintf(char *buf, size_t sz, const char *fmt, ...);
+extern void *malloc(size_t size);
+extern void  free(void *ptr);
+
+typedef struct {
+    JSRuntime *rt;
+    JSContext *ctx;
+} NovaQjsState;
 
 static ChromeApp *g_js_app = NULL;
 
@@ -14,14 +21,27 @@ static void js_log_append(ChromeApp *app, const char *msg) {
     s_cat(app->js_log, msg, sizeof(app->js_log));
 }
 
-static void duk_fatal_handler(void *udata, const char *msg) {
-    (void)udata;
-    if (g_api && g_api->log_fn) {
-        g_api->log_fn("[CHROME-JS] Fatal: ");
-        g_api->log_fn(msg ? msg : "unknown");
+static void qjs_drain_jobs(JSRuntime *rt) {
+    if (!rt) return;
+    JSContext *ctx1 = NULL;
+    int guard = 0;
+    while (guard++ < 64) {
+        int r = JS_ExecutePendingJob(rt, &ctx1);
+        if (r <= 0) break;
+    }
+}
+
+static void qjs_log_exception(JSContext *ctx) {
+    JSValue ex = JS_GetException(ctx);
+    const char *s = JS_ToCString(ctx, ex);
+    if (g_api && g_api->log_fn && s) {
+        g_api->log_fn("[CHROME-JS err] ");
+        g_api->log_fn(s);
         g_api->log_fn("\n");
     }
-    if (g_js_app && msg) js_log_append(g_js_app, msg);
+    if (g_js_app && s) js_log_append(g_js_app, s);
+    if (s) JS_FreeCString(ctx, s);
+    JS_FreeValue(ctx, ex);
 }
 
 static int js_find_dom_by_id(ChromeApp *app, const char *id) {
@@ -32,13 +52,14 @@ static int js_find_dom_by_id(ChromeApp *app, const char *id) {
     return -1;
 }
 
-static duk_ret_t js_console_log(duk_context *ctx) {
-    int n = duk_get_top(ctx);
-    char line[192]; line[0] = '\0';
-    for (int i = 0; i < n; i++) {
-        const char *s = duk_safe_to_string(ctx, i);
+static JSValue qjs_console_log(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    char line[224]; line[0] = '\0';
+    for (int i = 0; i < argc; i++) {
+        const char *s = JS_ToCString(ctx, argv[i]);
         if (i > 0) s_cat(line, " ", sizeof(line));
         s_cat(line, s ? s : "", sizeof(line));
+        if (s) JS_FreeCString(ctx, s);
     }
     if (g_api && g_api->log_fn) {
         g_api->log_fn("[JS console] ");
@@ -46,157 +67,194 @@ static duk_ret_t js_console_log(duk_context *ctx) {
         g_api->log_fn("\n");
     }
     if (g_js_app) js_log_append(g_js_app, line);
-    return 0;
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_alert(duk_context *ctx) {
-    const char *s = duk_safe_to_string(ctx, 0);
-    if (g_js_app && s) {
-        s_copy(g_js_app->status, "JS alert: ", sizeof(g_js_app->status));
-        s_cat(g_js_app->status, s, sizeof(g_js_app->status));
-        js_log_append(g_js_app, g_js_app->status);
+static JSValue qjs_alert(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc > 0 && g_js_app) {
+        const char *s = JS_ToCString(ctx, argv[0]);
+        if (s) {
+            s_copy(g_js_app->status, "JS alert: ", sizeof(g_js_app->status));
+            s_cat(g_js_app->status, s, sizeof(g_js_app->status));
+            js_log_append(g_js_app, g_js_app->status);
+            JS_FreeCString(ctx, s);
+        }
     }
-    return 0;
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_doc_write(duk_context *ctx) {
-    const char *html = duk_safe_to_string(ctx, 0);
-    if (g_js_app && html && *html) {
-        parse_html_dom(g_js_app, g_js_app->url, html, s_len(html));
+static JSValue qjs_doc_write(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc > 0 && g_js_app) {
+        const char *html = JS_ToCString(ctx, argv[0]);
+        if (html && *html) {
+            parse_html_dom(g_js_app, g_js_app->url, html, s_len(html));
+        }
+        if (html) JS_FreeCString(ctx, html);
     }
-    return 0;
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_elem_get_prop(duk_context *ctx) {
-    int magic = duk_get_current_magic(ctx);
-    duk_push_this(ctx);
-    duk_get_prop_string(ctx, -1, "\xffidx");
-    int idx = duk_get_int_default(ctx, -1, -1);
-    duk_pop_2(ctx);
-    if (!g_js_app || idx < 0 || idx >= g_js_app->dom_cnt) return 0;
-    DomNode *dn = &g_js_app->dom[idx];
-    if (magic >= 0 && magic <= 2) { duk_push_string(ctx, dn->text); return 1; }
-    if (magic == 3) { duk_push_string(ctx, dn->val); return 1; }
-    if (magic == 4) { duk_push_string(ctx, dn->elem_id); return 1; }
-    if (magic == 5) { duk_push_string(ctx, dn->href); return 1; }
-    if (magic == 6) { duk_push_string(ctx, dn->onclick_js); return 1; }
-    return 0;
+static JSValue qjs_elem_get_prop(JSContext *ctx, JSValue this_val, int magic) {
+    JSValue iv = JS_GetPropertyStr(ctx, this_val, "__nova_idx");
+    int32_t idx = -1;
+    JS_ToInt32(ctx, &idx, iv);
+    JS_FreeValue(ctx, iv);
+    if (!g_js_app || idx < 0 || idx >= g_js_app->dom_cnt) return JS_UNDEFINED;
+    const DomNode *dn = &g_js_app->dom[idx];
+    if (magic >= 0 && magic <= 2) return JS_NewString(ctx, dn->text);
+    if (magic == 3) return JS_NewString(ctx, dn->val);
+    if (magic == 4) return JS_NewString(ctx, dn->elem_id);
+    if (magic == 5) return JS_NewString(ctx, dn->href);
+    if (magic == 6) return JS_NewString(ctx, dn->onclick_js);
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_elem_set_prop(duk_context *ctx) {
-    int magic = duk_get_current_magic(ctx);
-    const char *val = duk_safe_to_string(ctx, 0);
-    duk_push_this(ctx);
-    duk_get_prop_string(ctx, -1, "\xffidx");
-    int idx = duk_get_int_default(ctx, -1, -1);
-    duk_pop_2(ctx);
-    if (!g_js_app || idx < 0 || idx >= g_js_app->dom_cnt) return 0;
-    DomNode *dn = &g_js_app->dom[idx];
-    if (magic >= 0 && magic <= 2) s_copy(dn->text, val ? val : "", sizeof(dn->text));
-    else if (magic == 3) s_copy(dn->val, val ? val : "", sizeof(dn->val));
-    else if (magic == 4) s_copy(dn->elem_id, val ? val : "", sizeof(dn->elem_id));
-    else if (magic == 5) s_copy(dn->href, val ? val : "", sizeof(dn->href));
-    else if (magic == 6) s_copy(dn->onclick_js, val ? val : "", sizeof(dn->onclick_js));
-    return 0;
-}
-
-static duk_ret_t js_elem_nop(duk_context *ctx) { (void)ctx; return 0; }
-
-static void js_push_dom_element(duk_context *ctx, int idx) {
-    if (idx < 0 || !g_js_app || idx >= g_js_app->dom_cnt) {
-        duk_push_null(ctx);
-        return;
+static JSValue qjs_elem_set_prop(JSContext *ctx, JSValue this_val, JSValue val, int magic) {
+    JSValue iv = JS_GetPropertyStr(ctx, this_val, "__nova_idx");
+    int32_t idx = -1;
+    JS_ToInt32(ctx, &idx, iv);
+    JS_FreeValue(ctx, iv);
+    const char *s = JS_ToCString(ctx, val);
+    if (g_js_app && idx >= 0 && idx < g_js_app->dom_cnt && s) {
+        DomNode *dn = &g_js_app->dom[idx];
+        if (magic >= 0 && magic <= 2) s_copy(dn->text, s, sizeof(dn->text));
+        else if (magic == 3) s_copy(dn->val, s, sizeof(dn->val));
+        else if (magic == 4) s_copy(dn->elem_id, s, sizeof(dn->elem_id));
+        else if (magic == 5) s_copy(dn->href, s, sizeof(dn->href));
+        else if (magic == 6) s_copy(dn->onclick_js, s, sizeof(dn->onclick_js));
     }
-    duk_push_object(ctx);
-    duk_push_int(ctx, idx);
-    duk_put_prop_string(ctx, -2, "\xffidx");
-
-    static const char *props[] = { "innerHTML", "innerText", "textContent", "value", "id", "href", "onclick" };
-    for (int i = 0; i < 7; i++) {
-        duk_push_string(ctx, props[i]);
-        duk_push_c_function(ctx, js_elem_get_prop, 0);
-        duk_set_magic(ctx, -1, i);
-        duk_push_c_function(ctx, js_elem_set_prop, 1);
-        duk_set_magic(ctx, -1, i);
-        duk_def_prop(ctx, -4, DUK_DEFPROP_HAVE_GETTER | DUK_DEFPROP_HAVE_SETTER);
-    }
-    duk_push_object(ctx); /* style */
-    duk_put_prop_string(ctx, -2, "style");
-    duk_push_c_function(ctx, js_elem_nop, 2);
-    duk_put_prop_string(ctx, -2, "addEventListener");
-    duk_push_c_function(ctx, js_elem_nop, 2);
-    duk_put_prop_string(ctx, -2, "setAttribute");
+    if (s) JS_FreeCString(ctx, s);
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_doc_get_by_id(duk_context *ctx) {
-    const char *id = duk_safe_to_string(ctx, 0);
-    int idx = js_find_dom_by_id(g_js_app, id);
-    js_push_dom_element(ctx, idx);
-    return 1;
+static JSValue qjs_elem_nop(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)ctx; (void)this_val; (void)argc; (void)argv;
+    return JS_UNDEFINED;
 }
 
-static duk_ret_t js_doc_query_selector(duk_context *ctx) {
-    const char *sel = duk_safe_to_string(ctx, 0);
-    if (!g_js_app || !sel) { duk_push_null(ctx); return 1; }
+static const JSCFunctionListEntry qjs_elem_props[] = {
+    JS_CGETSET_MAGIC_DEF("innerHTML",   qjs_elem_get_prop, qjs_elem_set_prop, 0),
+    JS_CGETSET_MAGIC_DEF("innerText",   qjs_elem_get_prop, qjs_elem_set_prop, 1),
+    JS_CGETSET_MAGIC_DEF("textContent", qjs_elem_get_prop, qjs_elem_set_prop, 2),
+    JS_CGETSET_MAGIC_DEF("value",       qjs_elem_get_prop, qjs_elem_set_prop, 3),
+    JS_CGETSET_MAGIC_DEF("id",          qjs_elem_get_prop, qjs_elem_set_prop, 4),
+    JS_CGETSET_MAGIC_DEF("href",        qjs_elem_get_prop, qjs_elem_set_prop, 5),
+    JS_CGETSET_MAGIC_DEF("onclick",     qjs_elem_get_prop, qjs_elem_set_prop, 6),
+    JS_CFUNC_DEF("addEventListener", 2, qjs_elem_nop),
+    JS_CFUNC_DEF("setAttribute",     2, qjs_elem_nop),
+    JS_CFUNC_DEF("appendChild",      1, qjs_elem_nop),
+};
+
+static JSValue qjs_make_dom_element(JSContext *ctx, int idx) {
+    if (idx < 0 || !g_js_app || idx >= g_js_app->dom_cnt) return JS_NULL;
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "__nova_idx", JS_NewInt32(ctx, idx));
+    JS_SetPropertyStr(ctx, obj, "style", JS_NewObject(ctx));
+    JS_SetPropertyStr(ctx, obj, "classList", JS_NewObject(ctx));
+    JS_SetPropertyFunctionList(ctx, obj, qjs_elem_props, (int)(sizeof(qjs_elem_props) / sizeof(qjs_elem_props[0])));
+    return obj;
+}
+
+static JSValue qjs_doc_get_by_id(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc < 1) return JS_NULL;
+    const char *id = JS_ToCString(ctx, argv[0]);
+    int idx = id ? js_find_dom_by_id(g_js_app, id) : -1;
+    if (id) JS_FreeCString(ctx, id);
+    return qjs_make_dom_element(ctx, idx);
+}
+
+static JSValue qjs_doc_query_selector(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc < 1 || !g_js_app) return JS_NULL;
+    const char *sel = JS_ToCString(ctx, argv[0]);
+    if (!sel) return JS_NULL;
+    int idx = -1;
     if (sel[0] == '#') {
-        js_push_dom_element(ctx, js_find_dom_by_id(g_js_app, sel + 1));
-        return 1;
+        idx = js_find_dom_by_id(g_js_app, sel + 1);
+    } else {
+        int want = DOM_P;
+        if (s_starts_ci(sel, "h1")) want = DOM_H1;
+        else if (s_starts_ci(sel, "h2") || s_starts_ci(sel, "h3")) want = DOM_H2;
+        else if (s_starts_ci(sel, "a")) want = DOM_LINK;
+        else if (s_starts_ci(sel, "button")) want = DOM_BUTTON;
+        else if (s_starts_ci(sel, "input")) want = DOM_INPUT;
+        for (int i = 0; i < g_js_app->dom_cnt; i++) {
+            if (g_js_app->dom[i].kind == want) { idx = i; break; }
+        }
     }
-    int want = DOM_P;
-    if (s_starts_ci(sel, "h1")) want = DOM_H1;
-    else if (s_starts_ci(sel, "h2") || s_starts_ci(sel, "h3")) want = DOM_H2;
-    else if (s_starts_ci(sel, "a")) want = DOM_LINK;
-    else if (s_starts_ci(sel, "button")) want = DOM_BUTTON;
-    else if (s_starts_ci(sel, "input")) want = DOM_INPUT;
-    for (int i = 0; i < g_js_app->dom_cnt; i++) {
-        if (g_js_app->dom[i].kind == want) { js_push_dom_element(ctx, i); return 1; }
-    }
-    duk_push_null(ctx);
-    return 1;
+    JS_FreeCString(ctx, sel);
+    return qjs_make_dom_element(ctx, idx);
 }
 
-static duk_ret_t js_doc_create_el(duk_context *ctx) {
-    const char *tag = duk_safe_to_string(ctx, 0);
-    if (!g_js_app) { duk_push_null(ctx); return 1; }
+static JSValue qjs_doc_create_el(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc < 1 || !g_js_app) return JS_NULL;
+    const char *tag = JS_ToCString(ctx, argv[0]);
     int kind = DOM_P;
-    if (s_starts_ci(tag, "h1")) kind = DOM_H1;
-    else if (s_starts_ci(tag, "h2") || s_starts_ci(tag, "h3")) kind = DOM_H2;
-    else if (s_starts_ci(tag, "a")) kind = DOM_LINK;
-    else if (s_starts_ci(tag, "button")) kind = DOM_BUTTON;
-    else if (s_starts_ci(tag, "input")) kind = DOM_INPUT;
-    int idx = add_dom(g_js_app, kind, "", "", "", 0);
-    js_push_dom_element(ctx, idx);
-    return 1;
-}
-
-static duk_ret_t js_doc_get_title(duk_context *ctx) {
-    duk_push_string(ctx, g_js_app ? g_js_app->title : "");
-    return 1;
-}
-static duk_ret_t js_doc_set_title(duk_context *ctx) {
-    const char *t = duk_safe_to_string(ctx, 0);
-    if (g_js_app && t) s_copy(g_js_app->title, t, sizeof(g_js_app->title));
-    return 0;
-}
-
-static duk_ret_t js_set_timeout(duk_context *ctx) {
-    /* Execute timer callback safely immediately for micro-DOM hydration */
-    if (duk_is_function(ctx, 0)) {
-        duk_dup(ctx, 0);
-        if (duk_pcall(ctx, 0) != 0) duk_pop(ctx);
-        else duk_pop(ctx);
-    } else if (duk_is_string(ctx, 0)) {
-        const char *code = duk_get_string(ctx, 0);
-        if (code && duk_peval_string(ctx, code) != 0) duk_pop(ctx);
-        else duk_pop(ctx);
+    if (tag) {
+        if (s_starts_ci(tag, "h1")) kind = DOM_H1;
+        else if (s_starts_ci(tag, "h2") || s_starts_ci(tag, "h3")) kind = DOM_H2;
+        else if (s_starts_ci(tag, "a")) kind = DOM_LINK;
+        else if (s_starts_ci(tag, "button")) kind = DOM_BUTTON;
+        else if (s_starts_ci(tag, "input")) kind = DOM_INPUT;
+        JS_FreeCString(ctx, tag);
     }
-    duk_push_int(ctx, 1);
-    return 1;
+    int idx = add_dom(g_js_app, kind, "", "", "", 0);
+    return qjs_make_dom_element(ctx, idx);
 }
+
+static JSValue qjs_doc_get_title(JSContext *ctx, JSValue this_val) {
+    (void)this_val;
+    return JS_NewString(ctx, g_js_app ? g_js_app->title : "");
+}
+
+static JSValue qjs_doc_set_title(JSContext *ctx, JSValue this_val, JSValue val) {
+    (void)this_val;
+    const char *t = JS_ToCString(ctx, val);
+    if (g_js_app && t) s_copy(g_js_app->title, t, sizeof(g_js_app->title));
+    if (t) JS_FreeCString(ctx, t);
+    return JS_UNDEFINED;
+}
+
+static JSValue qjs_set_timeout(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc > 0) {
+        if (JS_IsFunction(ctx, argv[0])) {
+            JSValue r = JS_Call(ctx, argv[0], JS_UNDEFINED, 0, NULL);
+            if (JS_IsException(r)) qjs_log_exception(ctx);
+            JS_FreeValue(ctx, r);
+        } else if (JS_IsString(argv[0])) {
+            const char *code = JS_ToCString(ctx, argv[0]);
+            if (code) {
+                JSValue r = JS_Eval(ctx, code, s_len(code), "<timer>", JS_EVAL_TYPE_GLOBAL);
+                if (JS_IsException(r)) qjs_log_exception(ctx);
+                JS_FreeValue(ctx, r);
+                JS_FreeCString(ctx, code);
+            }
+        }
+    }
+    return JS_NewInt32(ctx, 1);
+}
+
+static const JSCFunctionListEntry qjs_doc_props[] = {
+    JS_CGETSET_DEF("title", qjs_doc_get_title, qjs_doc_set_title),
+    JS_CFUNC_DEF("write",            1, qjs_doc_write),
+    JS_CFUNC_DEF("writeln",          1, qjs_doc_write),
+    JS_CFUNC_DEF("getElementById",   1, qjs_doc_get_by_id),
+    JS_CFUNC_DEF("querySelector",    1, qjs_doc_query_selector),
+    JS_CFUNC_DEF("createElement",    1, qjs_doc_create_el),
+    JS_CFUNC_DEF("addEventListener", 2, qjs_elem_nop),
+};
 
 static void chrome_js_destroy(ChromeApp *app) {
     if (app && app->js_ctx) {
-        duk_destroy_heap((duk_context *)app->js_ctx);
+        NovaQjsState *qs = (NovaQjsState *)app->js_ctx;
+        if (qs->ctx) JS_FreeContext(qs->ctx);
+        if (qs->rt)  JS_FreeRuntime(qs->rt);
+        free(qs);
         app->js_ctx = NULL;
     }
 }
@@ -210,96 +268,80 @@ static void chrome_js_reset(ChromeApp *app) {
     app->ext_script_cnt = 0;
     if (!app->js_enabled) return;
 
-    duk_context *ctx = duk_create_heap(NULL, NULL, NULL, NULL, duk_fatal_handler);
-    if (!ctx) return;
-    app->js_ctx = ctx;
+    NovaQjsState *qs = (NovaQjsState *)malloc(sizeof(NovaQjsState));
+    if (!qs) return;
+    qs->rt = JS_NewRuntime();
+    if (!qs->rt) { free(qs); return; }
+    JS_SetMemoryLimit(qs->rt, 16u * 1024u * 1024u);
+    JS_SetMaxStackSize(qs->rt, 512u * 1024u);
+    qs->ctx = JS_NewContext(qs->rt);
+    if (!qs->ctx) { JS_FreeRuntime(qs->rt); free(qs); return; }
+    app->js_ctx = qs;
 
-    duk_push_global_object(ctx);
-    duk_dup(ctx, -1); duk_put_prop_string(ctx, -2, "window");
-    duk_dup(ctx, -1); duk_put_prop_string(ctx, -2, "self");
-    duk_dup(ctx, -1); duk_put_prop_string(ctx, -2, "globalThis");
+    JSContext *ctx = qs->ctx;
+    JSValue global = JS_GetGlobalObject(ctx);
+    JS_SetPropertyStr(ctx, global, "window", JS_DupValue(ctx, global));
+    JS_SetPropertyStr(ctx, global, "self", JS_DupValue(ctx, global));
 
-    duk_push_c_function(ctx, js_alert, 1);
-    duk_put_prop_string(ctx, -2, "alert");
-    duk_push_c_function(ctx, js_set_timeout, 2);
-    duk_put_prop_string(ctx, -2, "setTimeout");
-    duk_push_c_function(ctx, js_elem_nop, 1);
-    duk_put_prop_string(ctx, -2, "clearTimeout");
+    JS_SetPropertyStr(ctx, global, "alert", JS_NewCFunction(ctx, qjs_alert, "alert", 1));
+    JS_SetPropertyStr(ctx, global, "setTimeout", JS_NewCFunction(ctx, qjs_set_timeout, "setTimeout", 2));
+    JS_SetPropertyStr(ctx, global, "queueMicrotask", JS_NewCFunction(ctx, qjs_set_timeout, "queueMicrotask", 1));
+    JS_SetPropertyStr(ctx, global, "requestAnimationFrame", JS_NewCFunction(ctx, qjs_set_timeout, "requestAnimationFrame", 1));
+    JS_SetPropertyStr(ctx, global, "clearTimeout", JS_NewCFunction(ctx, qjs_elem_nop, "clearTimeout", 1));
 
     /* console */
-    duk_push_object(ctx);
-    duk_push_c_function(ctx, js_console_log, DUK_VARARGS);
-    duk_put_prop_string(ctx, -2, "log");
-    duk_push_c_function(ctx, js_console_log, DUK_VARARGS);
-    duk_put_prop_string(ctx, -2, "info");
-    duk_push_c_function(ctx, js_console_log, DUK_VARARGS);
-    duk_put_prop_string(ctx, -2, "warn");
-    duk_push_c_function(ctx, js_console_log, DUK_VARARGS);
-    duk_put_prop_string(ctx, -2, "error");
-    duk_put_prop_string(ctx, -2, "console");
+    JSValue con = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, con, "log",   JS_NewCFunction(ctx, qjs_console_log, "log", 1));
+    JS_SetPropertyStr(ctx, con, "info",  JS_NewCFunction(ctx, qjs_console_log, "info", 1));
+    JS_SetPropertyStr(ctx, con, "warn",  JS_NewCFunction(ctx, qjs_console_log, "warn", 1));
+    JS_SetPropertyStr(ctx, con, "error", JS_NewCFunction(ctx, qjs_console_log, "error", 1));
+    JS_SetPropertyStr(ctx, global, "console", con);
 
     /* navigator */
-    duk_push_object(ctx);
-    duk_push_string(ctx, "Mozilla/5.0 (NovaOS x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
-    duk_put_prop_string(ctx, -2, "userAgent");
-    duk_push_string(ctx, "NovaOS x86_64");
-    duk_put_prop_string(ctx, -2, "platform");
-    duk_push_string(ctx, "en-US");
-    duk_put_prop_string(ctx, -2, "language");
-    duk_put_prop_string(ctx, -2, "navigator");
+    JSValue nav = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, nav, "userAgent",
+        JS_NewString(ctx, "Mozilla/5.0 (NovaOS x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"));
+    JS_SetPropertyStr(ctx, nav, "platform", JS_NewString(ctx, "NovaOS x86_64"));
+    JS_SetPropertyStr(ctx, nav, "language", JS_NewString(ctx, "en-US"));
+    JS_SetPropertyStr(ctx, global, "navigator", nav);
 
     /* location */
-    duk_push_object(ctx);
-    duk_push_string(ctx, app->url);
-    duk_put_prop_string(ctx, -2, "href");
-    duk_put_prop_string(ctx, -2, "location");
+    JSValue loc = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, loc, "href", JS_NewString(ctx, app->url));
+    JS_SetPropertyStr(ctx, global, "location", loc);
 
     /* document */
-    duk_push_object(ctx);
-    duk_push_string(ctx, "title");
-    duk_push_c_function(ctx, js_doc_get_title, 0);
-    duk_push_c_function(ctx, js_doc_set_title, 1);
-    duk_def_prop(ctx, -4, DUK_DEFPROP_HAVE_GETTER | DUK_DEFPROP_HAVE_SETTER);
-    duk_push_string(ctx, app->url);
-    duk_put_prop_string(ctx, -2, "URL");
-    duk_push_c_function(ctx, js_doc_write, 1);
-    duk_put_prop_string(ctx, -2, "write");
-    duk_push_c_function(ctx, js_doc_write, 1);
-    duk_put_prop_string(ctx, -2, "writeln");
-    duk_push_c_function(ctx, js_doc_get_by_id, 1);
-    duk_put_prop_string(ctx, -2, "getElementById");
-    duk_push_c_function(ctx, js_doc_query_selector, 1);
-    duk_put_prop_string(ctx, -2, "querySelector");
-    duk_push_c_function(ctx, js_doc_create_el, 1);
-    duk_put_prop_string(ctx, -2, "createElement");
-    duk_push_c_function(ctx, js_elem_nop, 2);
-    duk_put_prop_string(ctx, -2, "addEventListener");
+    JSValue doc = JS_NewObject(ctx);
+    JS_SetPropertyFunctionList(ctx, doc, qjs_doc_props, (int)(sizeof(qjs_doc_props) / sizeof(qjs_doc_props[0])));
+    JS_SetPropertyStr(ctx, doc, "URL", JS_NewString(ctx, app->url));
+    JSValue body = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, body, "appendChild", JS_NewCFunction(ctx, qjs_elem_nop, "appendChild", 1));
+    JS_SetPropertyStr(ctx, doc, "body", JS_DupValue(ctx, body));
+    JS_SetPropertyStr(ctx, doc, "documentElement", body);
+    JS_SetPropertyStr(ctx, global, "document", doc);
 
-    duk_push_object(ctx); /* document.body / documentElement stubs */
-    duk_push_c_function(ctx, js_elem_nop, 1);
-    duk_put_prop_string(ctx, -2, "appendChild");
-    duk_put_prop_string(ctx, -2, "body");
-    duk_put_prop_string(ctx, -2, "document");
-
-    duk_pop(ctx); /* global */
+    JS_FreeValue(ctx, global);
 }
 
 static void chrome_js_eval(ChromeApp *app, const char *code, size_t len) {
     if (!app || !app->js_enabled || !code || len == 0) return;
     if (!app->js_ctx) chrome_js_reset(app);
-    duk_context *ctx = (duk_context *)app->js_ctx;
-    if (!ctx) return;
+    NovaQjsState *qs = (NovaQjsState *)app->js_ctx;
+    if (!qs || !qs->ctx) return;
     g_js_app = app;
     app->js_exec_cnt++;
-    if (duk_peval_lstring(ctx, code, (duk_size_t)len) != 0) {
-        const char *err = duk_safe_to_string(ctx, -1);
-        if (g_api && g_api->log_fn && err) {
-            g_api->log_fn("[JS eval err] ");
-            g_api->log_fn(err);
-            g_api->log_fn("\n");
-        }
-    }
-    duk_pop(ctx);
+
+    /* QuickJS requires input[len] == '\0' */
+    char *zbuf = (char *)malloc(len + 1u);
+    if (!zbuf) return;
+    m_cpy(zbuf, code, len);
+    zbuf[len] = '\0';
+
+    JSValue res = JS_Eval(qs->ctx, zbuf, len, "<script>", JS_EVAL_TYPE_GLOBAL);
+    free(zbuf);
+    if (JS_IsException(res)) qjs_log_exception(qs->ctx);
+    JS_FreeValue(qs->ctx, res);
+    qjs_drain_jobs(qs->rt);
 }
 
 #endif

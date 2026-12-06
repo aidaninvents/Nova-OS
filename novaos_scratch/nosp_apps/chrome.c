@@ -873,6 +873,7 @@ static void yt_load_watch(ChromeApp *app, const char *vid, const char *html) {
 }
 
 static void parse_html_dom(ChromeApp *app, const char *base_url, const char *html, size_t len);
+#include "chrome_gfx.h"
 #include "chrome_js.h"
 #include "browser_bridge.h"
 
@@ -915,50 +916,69 @@ char *https_fetch(const char *url, size_t *out_len) {
 uint32_t *image_fetch_decode(const char *url, int32_t *out_w, int32_t *out_h) {
     if (out_w) *out_w = 0;
     if (out_h) *out_h = 0;
-    if (!g_api || !g_api->http_get_fn || !g_api->decode_jpg_fn || !url || !*url) return NULL;
+    if (!url || !*url) return NULL;
+    if (s_starts_ci(url, "data:")) {
+        return cg_decode_data_uri(url, out_w, out_h);
+    }
+    if (!g_api || !g_api->http_get_fn) return NULL;
     if (g_lh_fetch_cnt >= 20) return NULL;
     g_lh_fetch_cnt++;
     uint8_t *raw = NULL; size_t sz = 0; int st = 0; char err[64] = {0};
     if (!g_api->http_get_fn(url, &raw, &sz, &st, err, sizeof(err)) || !raw) return NULL;
-    if (st != 200 || sz < 16 || sz > 1024 * 1024) {
+    if (st != 200 || sz < 8 || sz > 1536 * 1024) {
         g_api->free_fn(raw);
         return NULL;
     }
-    int iw = 0, ih = 0;
-    uint32_t *kpx = g_api->decode_jpg_fn(raw, sz, &iw, &ih);
+    uint32_t *upx = cg_decode_image_bytes(raw, sz, url, out_w, out_h);
     g_api->free_fn(raw);
-    if (!kpx || iw <= 0 || ih <= 0 || iw > 1600 || ih > 1200) {
-        if (kpx) g_api->free_fn(kpx);
-        return NULL;
-    }
-    size_t pbytes = (size_t)iw * (size_t)ih * 4;
-    uint32_t *upx = (uint32_t *)malloc(pbytes);
-    if (!upx) { g_api->free_fn(kpx); return NULL; }
-    m_cpy(upx, kpx, pbytes);
-    g_api->free_fn(kpx);
-    if (out_w) *out_w = iw;
-    if (out_h) *out_h = ih;
     return upx;
 }
 
-void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t argb) {
-    if (!g_api || !g_api->fill_rect_fn || (argb >> 24) == 0 || w <= 0 || h <= 0) return;
-    int32_t sx = g_lh_vx + x, sy = g_lh_vy + y;
-    if (sx + w <= g_lh_vx || sx >= g_lh_vx + g_lh_vw) return;
-    if (sy + h <= g_lh_vy || sy >= g_lh_vy + g_lh_vh) return;
-    g_api->fill_rect_fn(sx, sy, w, h, argb);
+void draw_rect_r(int32_t x, int32_t y, int32_t w, int32_t h,
+                 int32_t rtl, int32_t rtr, int32_t rbr, int32_t rbl, uint32_t argb) {
+    cg_draw_rect_r(g_lh_vx, g_lh_vy, g_lh_vw, g_lh_vh,
+                   g_lh_vx + x, g_lh_vy + y, w, h, rtl, rtr, rbr, rbl, argb);
 }
 
-void draw_text(int32_t x, int32_t y, const char *text, uint32_t argb, uint32_t font_size_px) {
-    if (!g_api || !g_api->draw_text_fn || !text || !*text || (argb >> 24) == 0) return;
+void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t argb) {
+    draw_rect_r(x, y, w, h, 0, 0, 0, 0, argb);
+}
+
+void draw_border_r(int32_t x, int32_t y, int32_t w, int32_t h,
+                   int32_t bt, int32_t bb, int32_t bl, int32_t br,
+                   int32_t rtl, int32_t rtr, int32_t rbr, int32_t rbl,
+                   uint32_t c_top, uint32_t c_bot, uint32_t c_left, uint32_t c_right) {
+    cg_draw_border_r(g_lh_vx, g_lh_vy, g_lh_vw, g_lh_vh,
+                     g_lh_vx + x, g_lh_vy + y, w, h,
+                     bt, bb, bl, br, rtl, rtr, rbr, rbl, c_top, c_bot, c_left, c_right);
+}
+
+void draw_text_w(int32_t x, int32_t y, const char *text, uint32_t argb,
+                 uint32_t font_size_px, int32_t weight, int32_t italic) {
+    if (!g_api || !text || !*text || (argb >> 24) == 0) return;
     int32_t sx = g_lh_vx + x, sy = g_lh_vy + y;
+    if (cg_draw_text_ttf(g_lh_vx, g_lh_vy, g_lh_vw, g_lh_vh, sx, sy, text, argb, font_size_px, weight, italic)) {
+        return;
+    }
+    if (!g_api->draw_text_fn) return;
     if (sy + (int32_t)font_size_px + 8 < g_lh_vy || sy > g_lh_vy + g_lh_vh + 8) return;
     g_api->draw_text_fn(lh_pick_font(font_size_px), sx, sy, argb, text);
 }
 
-int32_t measure_text(const char *text, uint32_t font_size_px) {
-    if (!g_api || !g_api->measure_text_fn || !text || !*text) return 0;
+void draw_text(int32_t x, int32_t y, const char *text, uint32_t argb, uint32_t font_size_px) {
+    draw_text_w(x, y, text, argb, font_size_px, 400, 0);
+}
+
+int32_t measure_text_w(const char *text, uint32_t font_size_px, int32_t weight, int32_t italic) {
+    if (!text || !*text) return 0;
+    int32_t w = cg_measure_text_ttf(text, font_size_px, weight, italic);
+    if (w >= 0) return w;
+    if (!g_api || !g_api->measure_text_fn) return 0;
     return (int32_t)g_api->measure_text_fn(lh_pick_font(font_size_px), text);
+}
+
+int32_t measure_text(const char *text, uint32_t font_size_px) {
+    return measure_text_w(text, font_size_px, 400, 0);
 }
 
 void draw_image(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *bgra_pixels) {
@@ -966,6 +986,24 @@ void draw_image(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *bgra
     int32_t sx = g_lh_vx + x, sy = g_lh_vy + y;
     if (sy + h < g_lh_vy || sy > g_lh_vy + g_lh_vh) return;
     g_api->draw_argb_fn(sx, sy, w, h, bgra_pixels);
+}
+
+void draw_image_scaled(int32_t x, int32_t y, int32_t dst_w, int32_t dst_h,
+                       int32_t src_w, int32_t src_h, const uint32_t *bgra_pixels) {
+    if (!bgra_pixels || dst_w <= 0 || dst_h <= 0 || src_w <= 0 || src_h <= 0) return;
+    if (dst_w == src_w && dst_h == src_h) {
+        draw_image(x, y, src_w, src_h, bgra_pixels);
+        return;
+    }
+    if (g_api && g_api->scale_argb_fn) {
+        uint32_t *scaled = g_api->scale_argb_fn(bgra_pixels, src_w, src_h, dst_w, dst_h);
+        if (scaled) {
+            draw_image(x, y, dst_w, dst_h, scaled);
+            g_api->free_fn(scaled);
+            return;
+        }
+    }
+    draw_image(x, y, src_w, src_h, bgra_pixels);
 }
 
 void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h) {
@@ -1130,7 +1168,13 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
     while (p < end && *p && app->dom_cnt < MAX_DOM - 4) {
         if (*p == '<') {
             const char *gt = p + 1;
-            while (gt < end && *gt && *gt != '>') gt++;
+            char qch = 0;
+            while (gt < end && *gt) {
+                if (qch) { if (*gt == qch) qch = 0; }
+                else if (*gt == '"' || *gt == '\'') qch = *gt;
+                else if (*gt == '>') break;
+                gt++;
+            }
             if (gt >= end || *gt != '>') break;
 
             size_t tlen = (size_t)(gt - (p + 1));
@@ -1464,40 +1508,45 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
 
     if (s_starts_ci(app->url, "chrome://css")) {
         static const char *CSS_DEMO =
-            "<!DOCTYPE html><html><head><title>Nova Chrome - Full HTML5 + CSS3 + JS Engine</title>"
+            "<!DOCTYPE html><html><head><title>Nova Chrome - Bare-Metal HTML5 + CSS3 + ES2023</title>"
             "<style>"
-            "body{margin:0;padding:18px;font-family:sans-serif;background:#f4f7fb;color:#0f172a;}"
-            ".nav{display:flex;justify-content:space-between;align-items:center;background:#0f172a;color:#fff;padding:14px 20px;border-radius:10px;margin-bottom:18px;}"
-            ".brand{font-size:20px;font-weight:bold;color:#38bdf8;}"
-            ".pills{display:flex;gap:10px;}"
-            ".pill{background:#1e293b;color:#e2e8f0;padding:6px 12px;border:1px solid #334155;font-size:13px;}"
-            ".hero{background:#ffffff;border:2px solid #cbd5e1;padding:18px;margin-bottom:18px;}"
+            "body{margin:0;padding:18px;font-family:NovaSans,sans-serif;background:#eef2f7;color:#0f172a;}"
+            ".nav{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:14px 18px;border-radius:14px;margin-bottom:16px;}"
+            ".brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:bold;color:#f8fafc;}"
+            ".pills{display:flex;gap:8px;}"
+            ".pill{background:#1e293b;color:#7dd3fc;padding:5px 12px;border:1px solid #38bdf8;border-radius:16px;font-size:12px;}"
+            ".hero{background:linear-gradient(135deg,#ffffff,#e0f2fe);border:1px solid #bae6fd;border-radius:14px;padding:18px;margin-bottom:16px;}"
             ".hero h1{margin:0 0 8px 0;font-size:22px;color:#0369a1;}"
-            ".grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:18px;}"
-            ".card{background:#ffffff;border:1px solid #cbd5e1;padding:14px;}"
-            ".card h3{margin:0 0 6px 0;font-size:16px;color:#1d4ed8;border-bottom:2px solid #e2e8f0;padding-bottom:6px;}"
-            ".badge{display:inline-block;background:#dcfce7;color:#166534;padding:3px 8px;border:1px solid #86efac;font-size:12px;margin-top:6px;}"
-            "table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid #cbd5e1;}"
-            "th{background:#e2e8f0;color:#0f172a;text-align:left;padding:8px;border:1px solid #cbd5e1;}"
-            "td{padding:8px;border:1px solid #cbd5e1;}"
-            "a{color:#2563eb;}"
+            ".hero p{margin:0 0 10px 0;font-size:14px;color:#334155;}"
+            ".grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px;}"
+            ".card{background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:14px;}"
+            ".card h3{margin:0 0 8px 0;font-size:15px;color:#1d4ed8;border-bottom:2px solid #e2e8f0;padding-bottom:6px;}"
+            ".card p{margin:0 0 8px 0;font-size:13px;color:#475569;}"
+            ".badge{display:inline-block;background:#dcfce7;color:#166534;padding:3px 10px;border:1px solid #86efac;border-radius:12px;font-size:12px;font-weight:bold;}"
+            ".tblwrap{background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;}"
+            "table{width:100%;border-collapse:collapse;background:#ffffff;}"
+            "th{background:#f1f5f9;color:#0f172a;text-align:left;padding:9px 12px;border-bottom:1px solid #cbd5e1;font-size:13px;}"
+            "td{padding:8px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#334155;}"
+            "a{color:#2563eb;font-weight:bold;}"
             "</style></head><body>"
-            "<div class='nav'><div class='brand'>Nova Chrome HTML5 + CSS3 Engine</div>"
-            "<div class='pills'><span class='pill'>Gumbo HTML5</span><span class='pill'>LiteHTML CSS3</span><span class='pill'>Duktape ES5/ES6</span><span class='pill'>BearSSL TLS 1.2</span></div></div>"
-            "<div class='hero'><h1>Native Bare-Metal Flexbox, CSS Grid &amp; JavaScript</h1>"
-            "<p>Zero Linux kernel required: native Gumbo HTML5 parser, full CSS3 cascade/Flexbox/Grid box layout, and Duktape JavaScript running inside Nova Chrome.NOSP.</p>"
-            "<a href='chrome://js'>Open Interactive JavaScript Test (chrome://js)</a> &nbsp;|&nbsp; <a href='https://example.com/'>Load Live https://example.com/</a></div>"
+            "<div class='nav'><div class='brand'>"
+            "<img width='28' height='28' src=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%2338bdf8'/><circle cx='32' cy='32' r='16' fill='%230f172a'/><circle cx='32' cy='32' r='11' fill='%2338bdf8'/></svg>\"/>"
+            "<span>Nova Chrome Bare-Metal Engine</span></div>"
+            "<div class='pills'><span class='pill'>DejaVu TrueType</span><span class='pill'>CSS3 + SVG</span><span class='pill'>QuickJS ES2023</span><span class='pill'>BearSSL TLS</span></div></div>"
+            "<div class='hero'><h1>Native Bare-Metal HTML5, Anti-Aliased Fonts &amp; ES2023</h1>"
+            "<p>Zero Linux kernel required: Gumbo HTML5 parser, LiteHTML Flexbox/Grid/Gradients, stb_truetype anti-aliased fonts, stb_image PNG/JPEG/GIF, NanoSVG vectors, and QuickJS ES2023 running directly on NovaOS.</p>"
+            "<a href='chrome://js'>Open QuickJS ES2023 Benchmark (chrome://js)</a> &nbsp;&bull;&nbsp; <a href='https://example.com/'>Load Live https://example.com/</a></div>"
             "<div class='grid'>"
-            "<div class='card'><h3>CSS3 Flexbox</h3><p>Horizontal flex alignment, justify-content: space-between, wrap, gaps, and adaptive sizing.</p><span class='badge'>Active</span></div>"
-            "<div class='card'><h3>CSS Grid Layout</h3><p>Multi-column track sizing (1fr 1fr 1fr), row/column gaps, borders, padding and nested boxes.</p><span class='badge'>Active</span></div>"
-            "<div class='card'><h3>Duktape JS + TLS</h3><p>ES5/ES6 script engine, JSON, Math, DOM handlers, plus BearSSL TLS 1.2 &amp; Chromium CDP Live mode.</p><span class='badge'>Active</span></div>"
+            "<div class='card'><h3>Anti-Aliased TrueType</h3><p>Subpixel stb_truetype rasterizer with 1024-glyph atlas, DejaVu Sans Regular &amp; Bold, italic shear and UTF-8 bullets.</p><span class='badge'>Active</span></div>"
+            "<div class='card'><h3>CSS3 Borders &amp; SVG</h3><p>Smooth SDF rounded corners, multi-stop linear &amp; radial gradients, inline SVG vector rendering, and PNG/JPEG/GIF decode.</p><span class='badge'>Active</span></div>"
+            "<div class='card'><h3>QuickJS ES2023 Engine</h3><p>Full let/const, arrow functions, classes, Promises, BigInt, RegExp &amp; BearSSL TLS 1.2 native networking.</p><span class='badge'>Active</span></div>"
             "</div>"
-            "<table><tr><th>Engine Component</th><th>Standard Supported</th><th>Execution Mode</th></tr>"
-            "<tr><td>Gumbo Parser</td><td>WHATWG HTML5 Tree Builder</td><td>Bare-Metal .NOSP ELF64</td></tr>"
-            "<tr><td>LiteHTML Layout</td><td>CSS3 Selectors, Flexbox, Grid, Tables</td><td>Bare-Metal .NOSP ELF64</td></tr>"
-            "<tr><td>Duktape 2.7.0</td><td>ECMAScript E5/E5.1 + ES6 Typed Arrays</td><td>Bare-Metal .NOSP ELF64</td></tr>"
-            "<tr><td>Live Chromium CDP</td><td>Full Blink / V8 Viewport Tiles (10.0.2.2:8095)</td><td>Host Bridge</td></tr></table>"
-            "<script>console.log('chrome://css loaded via LiteHTML + Duktape');</script>"
+            "<div class='tblwrap'><table><tr><th>Subsystem</th><th>Standard / Codec</th><th>Execution Layer</th></tr>"
+            "<tr><td>Typography &amp; Vector</td><td>TrueType (.ttf) + NanoSVG + PNG/JPEG/GIF</td><td>Bare-Metal .NOSP ELF64</td></tr>"
+            "<tr><td>Layout &amp; Paint</td><td>WHATWG HTML5 + LiteHTML CSS3 Grid/Flex/Gradients</td><td>Bare-Metal .NOSP ELF64</td></tr>"
+            "<tr><td>JavaScript Engine</td><td>QuickJS 0.8.0 (ECMAScript 2023 + Promise + LibBF)</td><td>Bare-Metal .NOSP ELF64</td></tr>"
+            "<tr><td>Optional CDP Live</td><td>Host Chromium Viewport Tiles (10.0.2.2:8095)</td><td>Hybrid Bridge</td></tr></table></div>"
+            "<script>const ver='ES2023'; Promise.resolve(42).then(v=>console.log(`chrome://css ready (${ver}, probe=${v})`));</script>"
             "</body></html>";
         app->loading = false;
         app->http_status = 200;
@@ -1508,31 +1557,34 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
             app->lh_active = true;
             app->doc_height = browser_get_height();
         }
-        s_copy(app->status, "HTTP 200 • HTML5+CSS3 (LiteHTML Grid/Flex) + JS", sizeof(app->status));
+        s_copy(app->status, "HTTP 200 • HTML5 + CSS3 + TTF + SVG + QuickJS ES2023", sizeof(app->status));
         return;
     }
 
     if (s_starts_ci(app->url, "chrome://js")) {
         static const char *JS_DEMO =
-            "<html><head><title>Nova Chrome JavaScript (Duktape ES5/ES6)</title></head><body>"
-            "<h1>Nova Chrome Native JavaScript Engine (Duktape 2.7.0)</h1>"
-            "<p id='jsres'>Running script...</p>"
-            "<button id='btn1' onclick=\"document.getElementById('jsres').innerHTML='Clicked! Sqrt(144)=' + Math.sqrt(144) + ', Sum=' + (42*2);\">Click to Run JS Handler</button>"
-            "<a href=\"javascript:alert('Inline javascript: URI executed!')\">Test javascript:alert()</a>"
+            "<html><head><title>Nova Chrome QuickJS 0.8.0 (ES2023)</title></head><body>"
+            "<h1>Nova Chrome JavaScript Engine (QuickJS 0.8.0 ES2023)</h1>"
+            "<p id='jsres'>Running ES2023 benchmark...</p>"
+            "<button id='btn1' onclick=\"const sq=(n)=>Math.sqrt(n); document.getElementById('jsres').innerHTML=`Clicked! sqrt(144)=${sq(144)}, BigInt=${(1n<<20n)}n`;\">Run ES2023 Click Handler</button>"
+            "<a href=\"javascript:alert('ES2023 javascript:alert() OK!')\">Test javascript:alert()</a>"
             "<script>"
-            "var sum = 0; for (var i = 1; i <= 100; i++) sum += i;"
-            "var obj = JSON.parse('{\"engine\":\"Duktape\",\"es\":5.1,\"ok\":true}');"
-            "console.log('Sum1..100=' + sum, 'Engine=' + obj.engine);"
-            "document.getElementById('jsres').innerHTML = 'JS Executed! Sum(1..100)=' + sum + ', Math.sqrt(625)=' + Math.sqrt(625) + ', Engine=' + obj.engine;"
+            "const arr = Array.from({length: 100}, (_, i) => i + 1);"
+            "const sum = arr.reduce((a, b) => a + b, 0);"
+            "class EngineInfo { constructor(name, spec) { this.name = name; this.spec = spec; } }"
+            "const eng = new EngineInfo('QuickJS 0.8.0', 'ES2023');"
+            "const msg = `ES2023 OK! Sum=${sum}, sqrt(625)=${Math.sqrt(625)}, 2^64=${(1n<<64n)}n (${eng.name})`;"
+            "console.log(msg);"
+            "document.getElementById('jsres').innerHTML = msg;"
             "</script>"
-            "<script>document.write('<p>Dynamic document.write() DOM node generated by JavaScript!</p>');</script>"
+            "<script>Promise.resolve('Microtask Promise.then()').then(tag => document.write(`<p>${tag} + template literals active in bare-metal Nova Chrome!</p>`));</script>"
             "</body></html>";
         app->loading = false;
         app->http_status = 200;
         app->is_youtube = false;
         parse_html_dom(app, app->url, JS_DEMO, s_len(JS_DEMO));
         layout_dom(app, 928);
-        s_copy(app->status, app->js_enabled ? "JS: ON (Duktape executed inline scripts)" : "JS: OFF", sizeof(app->status));
+        s_copy(app->status, app->js_enabled ? "JS: ON (QuickJS ES2023 executed)" : "JS: OFF", sizeof(app->status));
         return;
     }
 
@@ -1744,9 +1796,11 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
 
     /* Top Chrome Tab + Address Bar + Bookmark Bar */
     g_api->fill_rect_fn(bx, by, bw, 108, bar);
-    g_api->fill_rrect_fn(bx + 12, by + 6, 260, 26, 6, dk ? 0xFF0F172AU : 0xFFFFFFFFU);
+    g_api->fill_rect_fn(bx, by + 107, bw, 1, bdr);
+    g_api->fill_rrect_fn(bx + 12, by + 6, 260, 26, 8, dk ? 0xFF0F172AU : 0xFFFFFFFFU);
+    g_api->fill_rect_fn(bx + 22, by + 6, 240, 2, 0xFF0EA5E9U);
     g_api->clip_push_fn(bx + 20, by + 10, 240, 20);
-    g_api->draw_text_fn(F12_REG, bx + 20, by + 12, fg, app->title[0] ? app->title : "Nova Chrome 131");
+    g_api->draw_text_fn(F12_REG, bx + 20, by + 12, fg, app->title[0] ? app->title : "Nova Chrome");
     g_api->clip_pop_fn();
     g_api->clip_push_fn(bx + 282, by + 10, bw - 300, 20);
     g_api->draw_text_fn(F12_REG, bx + 282, by + 12, app->http_status == 200 ? 0xFF16A34AU : sub, app->status);
@@ -1754,13 +1808,15 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
 
     g_api->draw_button_fn(bx + 12, by + 38, 30, 30, "<", false, mx, my);
     g_api->draw_button_fn(bx + 46, by + 38, 30, 30, "R", false, mx, my);
-    g_api->fill_rrect_fn(bx + 84, by + 38, bw - 166, 30, 14, dk ? 0xFF0F172AU : 0xFFFFFFFFU);
-    g_api->fill_rrect_fn(bx + 85, by + 39, bw - 168, 28, 13, app->url_focus ? (dk ? 0xFF132238U : 0xFFF0F9FFU) : (dk ? 0xFF0F172AU : 0xFFFFFFFFU));
-    g_api->clip_push_fn(bx + 96, by + 43, bw - 190, 20);
+    g_api->fill_rrect_fn(bx + 84, by + 38, bw - 166, 30, 15, app->url_focus ? 0xFF0EA5E9U : bdr);
+    g_api->fill_rrect_fn(bx + 85, by + 39, bw - 168, 28, 14, app->url_focus ? (dk ? 0xFF132238U : 0xFFF0F9FFU) : (dk ? 0xFF0F172AU : 0xFFFFFFFFU));
+    g_api->fill_rrect_fn(bx + 92, by + 44, 34, 18, 9, s_starts_ci(app->url, "https://") ? 0xFF16A34AU : 0xFF0284C7U);
+    g_api->draw_text_fn(F12_REG, bx + 97, by + 46, 0xFFFFFFFFU, s_starts_ci(app->url, "https://") ? "TLS" : "OS");
+    g_api->clip_push_fn(bx + 132, by + 43, bw - 226, 20);
     char udisp[330];
     s_copy(udisp, app->url, sizeof(udisp));
     if (app->url_focus && ((g_api->timer_ms_fn() / 450ULL) & 1ULL)) s_cat(udisp, "|", sizeof(udisp));
-    g_api->draw_text_fn(F12_REG, bx + 96, by + 46, fg, udisp);
+    g_api->draw_text_fn(F12_REG, bx + 132, by + 46, fg, udisp);
     g_api->clip_pop_fn();
     g_api->draw_button_fn(bx + bw - 74, by + 38, 62, 30, "Go", true, mx, my);
 
@@ -1943,15 +1999,18 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
 
             if (dn->kind == DOM_H1) {
                 g_api->clip_push_fn(dx, dy, dn->w + 12, 34);
-                g_api->draw_text_fn(F22_BLD, dx, dy + 4, node_fg, dn->text);
+                if (!cg_draw_text_ttf(vx, vy, vw, vh, dx, dy + 2, dn->text, node_fg, 22, 700, 0))
+                    g_api->draw_text_fn(F22_BLD, dx, dy + 4, node_fg, dn->text);
                 g_api->clip_pop_fn();
             } else if (dn->kind == DOM_H2) {
                 g_api->clip_push_fn(dx, dy, dn->w + 12, 26);
-                g_api->draw_text_fn(F14_BLD, dx, dy + 4, node_fg, dn->text);
+                if (!cg_draw_text_ttf(vx, vy, vw, vh, dx, dy + 2, dn->text, node_fg, 16, 700, 0))
+                    g_api->draw_text_fn(F14_BLD, dx, dy + 4, node_fg, dn->text);
                 g_api->clip_pop_fn();
             } else if (dn->kind == DOM_LINK) {
                 g_api->clip_push_fn(dx, dy, dn->w + 8, 24);
-                g_api->draw_text_fn(F14_REG, dx, dy + 2, C_ACCENT_LT, dn->text);
+                if (!cg_draw_text_ttf(vx, vy, vw, vh, dx, dy + 2, dn->text, C_ACCENT_LT, 15, 400, 0))
+                    g_api->draw_text_fn(F14_REG, dx, dy + 2, C_ACCENT_LT, dn->text);
                 g_api->clip_pop_fn();
             } else if (dn->kind == DOM_INPUT) {
                 g_api->fill_rrect_fn(dx, dy, dn->w, 30, 6, dn->focused ? C_ACCENT : bdr);
@@ -1991,7 +2050,8 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
                         if (b > 16) k = b;
                     }
                     line[k] = '\0';
-                    g_api->draw_text_fn(F14_REG, dx, ly, node_fg, line);
+                    if (!cg_draw_text_ttf(vx, vy, vw, vh, dx, ly, line, node_fg, 14, 400, 0))
+                        g_api->draw_text_fn(F14_REG, dx, ly, node_fg, line);
                     s += k;
                     while (*s == ' ') s++;
                     ly += 18;
@@ -2315,10 +2375,10 @@ void app_main(const NovaAppApi *api, const char *arg) {
     g_app->use_live_web = true;
     g_app->js_enabled = true;
     g_app->focus_dom_idx = -1;
-    s_copy(g_app->title, "Nova Chrome 131", sizeof(g_app->title));
+    s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
     g_app->url_len = (int)s_len(g_app->url);
     s_copy(g_app->status, "Connecting via BearSSL TLS / Relay...", sizeof(g_app->status));
     s_copy(g_app->pending_nav, g_app->url, sizeof(g_app->pending_nav));
-    api->win_create_fn("chrome", "Nova Chrome 131 (.NOSP)", 960, 650, g_app, chrome_render, chrome_ev, chrome_close);
+    api->win_create_fn("chrome", "Nova Chrome (.NOSP) - Bare-Metal HTML5 + ES2023", 960, 650, g_app, chrome_render, chrome_ev, chrome_close);
 }

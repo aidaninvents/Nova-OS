@@ -305,9 +305,9 @@ bool run_setup_wizard(NovaBootInfo *bi) {
             gfx_fill_round_rect_ex(cx0, cy0, 780, 46, 16, 0, is_103_ui() ? 0xFF5BB2F9U : 0xFFF8FAFCU);
             gfx_fill_rect(cx0, cy0 + 45, 780, 1, is_103_ui() ? 0xFF2D93ECU : 0xFFE2E8F0U);
             gfx_draw_text(FONT_14_BLD, cx0 + 20, cy0 + 14, 0xFF0F172AU,
-                          is_103_ui() ? "NovaOS 1.03.5000.1 Setup" : state_tr(&g_state, "setup_title"));
+                          is_103_ui() ? (NOVA_BUILD_STR[0] ? "NovaOS " NOVA_BUILD_STR " Setup" : "NovaOS 1.03.5000.2 Setup") : state_tr(&g_state, "setup_title"));
             gfx_draw_text(FONT_12_REG, cx0 + 545, cy0 + 16, is_103_ui() ? 0xFF0F172AU : 0xFF64748BU,
-                          is_103_ui() ? "1.03.5000.1 • Security Patched" : "Build 27500 • Bare-Metal 2026-12");
+                          is_103_ui() ? (NOVA_BUILD_STR[0] ? NOVA_BUILD_STR " • Bugfix LTS" : "1.03.5000.2 • Bugfix LTS") : "Build 27500 • Bare-Metal 2026-12");
 
             if (step == 0) {
                 gfx_draw_text(FONT_22_BLD, cx0 + 48, cy0 + 70, 0xFF005A9EU, state_tr(&g_state, "lang_hdr"));

@@ -66,15 +66,16 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
     snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-EOL");
 #elif NOVA_TARGET_103
-    snprintf(st->build, sizeof(st->build), "1.03.5000.1");
-    snprintf(st->version_label, sizeof(st->version_label), "NovaOS 1.03.5000.1");
+    const char *b103 = NOVA_BUILD_STR[0] ? NOVA_BUILD_STR : "1.03.5000.2";
+    snprintf(st->build, sizeof(st->build), "%s", b103);
+    snprintf(st->version_label, sizeof(st->version_label), "NovaOS %s", b103);
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "oldbootspin.fnt");
-    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P4");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P5");
 #else
     snprintf(st->build, sizeof(st->build), "%d", NOVA_BUILD_NUM);
     snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "newbootspin.fnt");
-    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P4");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P5");
 #endif
     st->last_update_pkg[0] = '\0';
     snprintf(st->edition, sizeof(st->edition), "Home");
@@ -396,7 +397,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         em = atoi(override_eol_date + 5);
         ed = atoi(override_eol_date + 8);
     } else if (build && *build) {
-        if (strcmp(build, "1.03.5000.1") == 0)                                     { ey = 2027; em = 12; ed = 5;  }
+        if (strcmp(build, "1.03.5000.2") == 0 || strcmp(build, "1.03.5000.1") == 0) { ey = 2027; em = 12; ed = 5;  }
         else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }

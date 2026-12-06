@@ -206,9 +206,14 @@ extern int browser_load_html(const char *, const char *);
 void _start(void) { browser_init(944, 530); browser_load_html("<h1>Hi</h1>", ""); }
 char *https_fetch(const char *u, size_t *l) { (void)u; (void)l; return 0; }
 void draw_rect(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t c) { (void)x;(void)y;(void)w;(void)h;(void)c; }
+void draw_rect_r(int32_t x, int32_t y, int32_t w, int32_t h, int32_t tl, int32_t tr, int32_t br, int32_t bl, uint32_t c) { (void)x;(void)y;(void)w;(void)h;(void)tl;(void)tr;(void)br;(void)bl;(void)c; }
+void draw_border_r(int32_t x, int32_t y, int32_t w, int32_t h, int32_t bt, int32_t bb, int32_t bl, int32_t br, int32_t rtl, int32_t rtr, int32_t rbr, int32_t rbl, uint32_t ct, uint32_t cb, uint32_t cl, uint32_t cr) { (void)x;(void)y;(void)w;(void)h;(void)bt;(void)bb;(void)bl;(void)br;(void)rtl;(void)rtr;(void)rbr;(void)rbl;(void)ct;(void)cb;(void)cl;(void)cr; }
 void draw_text(int32_t x, int32_t y, const char *t, uint32_t c, uint32_t s) { (void)x;(void)y;(void)t;(void)c;(void)s; }
+void draw_text_w(int32_t x, int32_t y, const char *t, uint32_t c, uint32_t s, int32_t w, int32_t i) { (void)x;(void)y;(void)t;(void)c;(void)s;(void)w;(void)i; }
 int32_t measure_text(const char *t, uint32_t s) { (void)t;(void)s; return 0; }
+int32_t measure_text_w(const char *t, uint32_t s, int32_t w, int32_t i) { (void)t;(void)s;(void)w;(void)i; return 0; }
 void draw_image(int32_t x, int32_t y, int32_t w, int32_t h, const uint32_t *p) { (void)x;(void)y;(void)w;(void)h;(void)p; }
+void draw_image_scaled(int32_t x, int32_t y, int32_t dw, int32_t dh, int32_t sw, int32_t sh, const uint32_t *p) { (void)x;(void)y;(void)dw;(void)dh;(void)sw;(void)sh;(void)p; }
 uint32_t *image_fetch_decode(const char *u, int32_t *w, int32_t *h) { (void)u;(void)w;(void)h; return 0; }
 void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x;(void)y;(void)w;(void)h; }
 void set_page_title(const char *t) { (void)t; }

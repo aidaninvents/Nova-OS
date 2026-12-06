@@ -70,14 +70,16 @@ litehtml::uint_ptr NovaContainer::create_font(const litehtml::font_description& 
     f->italic  = (descr.style == litehtml::font_style_italic);
 
     if (fm) {
-        int ascent  = static_cast<int>((sz * 4) / 5);
-        int descent = static_cast<int>(sz) - ascent;
+        int ascent  = static_cast<int>((sz * 93 + 50) / 100);
+        int descent = static_cast<int>((sz * 24 + 50) / 100);
+        if (descent < 2) descent = 2;
+        int line_h  = ascent + descent;
         fm->font_size   = litehtml::pixel_t(static_cast<float>(sz));
-        fm->height      = litehtml::pixel_t(static_cast<float>(sz));
+        fm->height      = litehtml::pixel_t(static_cast<float>(line_h));
         fm->ascent      = litehtml::pixel_t(ascent);
         fm->descent     = litehtml::pixel_t(descent);
-        fm->x_height    = litehtml::pixel_t(static_cast<float>(sz / 2));
-        fm->ch_width    = litehtml::pixel_t(static_cast<float>((sz * 8) / 16));
+        fm->x_height    = litehtml::pixel_t(static_cast<float>((sz * 55) / 100));
+        fm->ch_width    = litehtml::pixel_t(static_cast<float>(::measure_text_w("0", sz, descr.weight, f->italic ? 1 : 0)));
         fm->draw_spaces = true;
     }
     return reinterpret_cast<litehtml::uint_ptr>(f);
@@ -92,10 +94,15 @@ void NovaContainer::delete_font(litehtml::uint_ptr hFont) {
 litehtml::pixel_t NovaContainer::text_width(const char* text, litehtml::uint_ptr hFont) {
     if (!text || !*text) return 0;
     uint32_t sz = 16;
+    int32_t  wt = 400;
+    int32_t  it = 0;
     if (hFont) {
-        sz = reinterpret_cast<NovaFont*>(hFont)->size_px;
+        const NovaFont* nf = reinterpret_cast<const NovaFont*>(hFont);
+        sz = nf->size_px;
+        wt = nf->weight;
+        it = nf->italic ? 1 : 0;
     }
-    int32_t w = ::measure_text(text, sz);
+    int32_t w = ::measure_text_w(text, sz, wt, it);
     if (w >= 0) return static_cast<litehtml::pixel_t>(static_cast<float>(w));
     uint32_t char_w = (sz * 8) / 16;
     if (char_w < 5) char_w = 5;
@@ -108,14 +115,21 @@ void NovaContainer::draw_text(litehtml::uint_ptr /*hdc*/, const char* text,
                               const litehtml::position& pos) {
     if (!text || !*text || color.alpha == 0) return;
     uint32_t sz = 16;
+    int32_t  wt = 400;
+    int32_t  it = 0;
     if (hFont) {
-        sz = reinterpret_cast<NovaFont*>(hFont)->size_px;
+        const NovaFont* nf = reinterpret_cast<const NovaFont*>(hFont);
+        sz = nf->size_px;
+        wt = nf->weight;
+        it = nf->italic ? 1 : 0;
     }
-    ::draw_text(static_cast<int32_t>(pos.x),
-                static_cast<int32_t>(pos.y),
-                text,
-                to_argb(color),
-                sz);
+    ::draw_text_w(static_cast<int32_t>(pos.x),
+                  static_cast<int32_t>(pos.y),
+                  text,
+                  to_argb(color),
+                  sz,
+                  wt,
+                  it);
 }
 
 litehtml::pixel_t NovaContainer::pt_to_px(float pt) const {
@@ -193,7 +207,14 @@ void NovaContainer::draw_background(litehtml::uint_ptr /*hdc*/,
     int32_t y = static_cast<int32_t>(layer.border_box.y);
     int32_t w = static_cast<int32_t>(layer.border_box.width);
     int32_t h = static_cast<int32_t>(layer.border_box.height);
-    if (w > 0 && h > 0) {
+    if (w <= 0 || h <= 0) return;
+    int32_t rtl = static_cast<int32_t>(layer.border_radius.top_left_x);
+    int32_t rtr = static_cast<int32_t>(layer.border_radius.top_right_x);
+    int32_t rbr = static_cast<int32_t>(layer.border_radius.bottom_right_x);
+    int32_t rbl = static_cast<int32_t>(layer.border_radius.bottom_left_x);
+    if (rtl > 0 || rtr > 0 || rbr > 0 || rbl > 0) {
+        ::draw_rect_r(x, y, w, h, rtl, rtr, rbr, rbl, to_argb(color));
+    } else {
         ::draw_rect(x, y, w, h, to_argb(color));
     }
 }
@@ -213,23 +234,123 @@ void NovaContainer::draw_image(litehtml::uint_ptr /*hdc*/,
 
     int32_t x = static_cast<int32_t>(layer.origin_box.x);
     int32_t y = static_cast<int32_t>(layer.origin_box.y);
-    ::draw_image(x, y, e->w, e->h, e->pixels);
+    int32_t w = static_cast<int32_t>(layer.origin_box.width);
+    int32_t h = static_cast<int32_t>(layer.origin_box.height);
+    if (w > 0 && h > 0 && (w != e->w || h != e->h)) {
+        ::draw_image_scaled(x, y, w, h, e->w, e->h, e->pixels);
+    } else {
+        ::draw_image(x, y, e->w, e->h, e->pixels);
+    }
+}
+
+static uint32_t sample_stops(const std::vector<litehtml::background_layer::color_point>& pts, float t) {
+    if (pts.empty()) return 0;
+    if (t <= pts.front().offset || pts.size() == 1) {
+        const auto& c = pts.front().color;
+        return (static_cast<uint32_t>(c.alpha) << 24) | (static_cast<uint32_t>(c.red) << 16) |
+               (static_cast<uint32_t>(c.green) << 8) | static_cast<uint32_t>(c.blue);
+    }
+    if (t >= pts.back().offset) {
+        const auto& c = pts.back().color;
+        return (static_cast<uint32_t>(c.alpha) << 24) | (static_cast<uint32_t>(c.red) << 16) |
+               (static_cast<uint32_t>(c.green) << 8) | static_cast<uint32_t>(c.blue);
+    }
+    for (size_t i = 1; i < pts.size(); i++) {
+        if (t <= pts[i].offset) {
+            float span = pts[i].offset - pts[i - 1].offset;
+            float u = (span > 1e-5f) ? ((t - pts[i - 1].offset) / span) : 0.0f;
+            const auto& c0 = pts[i - 1].color;
+            const auto& c1 = pts[i].color;
+            uint32_t a = static_cast<uint32_t>(c0.alpha + (c1.alpha - c0.alpha) * u);
+            uint32_t r = static_cast<uint32_t>(c0.red   + (c1.red   - c0.red)   * u);
+            uint32_t g = static_cast<uint32_t>(c0.green + (c1.green - c0.green) * u);
+            uint32_t b = static_cast<uint32_t>(c0.blue  + (c1.blue  - c0.blue)  * u);
+            return (a << 24) | (r << 16) | (g << 8) | b;
+        }
+    }
+    return 0;
+}
+
+static bool point_in_rrect(int px, int py, int w, int h, int r) {
+    if (r <= 0) return true;
+    if (px >= r && px <= w - 1 - r) return true;
+    if (py >= r && py <= h - 1 - r) return true;
+    int cx = (px < r) ? r : (w - 1 - r);
+    int cy = (py < r) ? r : (h - 1 - r);
+    int dx = px - cx, dy = py - cy;
+    return dx * dx + dy * dy <= r * r;
 }
 
 void NovaContainer::draw_linear_gradient(litehtml::uint_ptr hdc,
                                          const litehtml::background_layer& layer,
                                          const litehtml::background_layer::linear_gradient& gradient) {
-    if (!gradient.color_points.empty()) {
+    if (gradient.color_points.empty()) return;
+    int32_t x = static_cast<int32_t>(layer.border_box.x);
+    int32_t y = static_cast<int32_t>(layer.border_box.y);
+    int32_t w = static_cast<int32_t>(layer.border_box.width);
+    int32_t h = static_cast<int32_t>(layer.border_box.height);
+    if (w <= 0 || h <= 0) return;
+    if (w > 1200 || h > 900 || gradient.color_points.size() == 1) {
         draw_background(hdc, layer, gradient.color_points.front().color);
+        return;
     }
+    uint32_t* buf = static_cast<uint32_t*>(::malloc(static_cast<size_t>(w) * static_cast<size_t>(h) * 4));
+    if (!buf) {
+        draw_background(hdc, layer, gradient.color_points.front().color);
+        return;
+    }
+    float vx = gradient.end.x - gradient.start.x;
+    float vy = gradient.end.y - gradient.start.y;
+    float len2 = vx * vx + vy * vy;
+    if (len2 < 1e-4f) { vx = 0.0f; vy = static_cast<float>(h); len2 = vy * vy; }
+    int r = static_cast<int>(layer.border_radius.top_left_x);
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    for (int py = 0; py < h; py++) {
+        float gy = static_cast<float>(y + py) - gradient.start.y;
+        uint32_t* row = buf + static_cast<size_t>(py) * static_cast<size_t>(w);
+        for (int px = 0; px < w; px++) {
+            if (!point_in_rrect(px, py, w, h, r)) { row[px] = 0; continue; }
+            float gx = static_cast<float>(x + px) - gradient.start.x;
+            float t = (gx * vx + gy * vy) / len2;
+            row[px] = sample_stops(gradient.color_points, t);
+        }
+    }
+    ::draw_image(x, y, w, h, buf);
+    ::free(buf);
 }
 
 void NovaContainer::draw_radial_gradient(litehtml::uint_ptr hdc,
                                          const litehtml::background_layer& layer,
                                          const litehtml::background_layer::radial_gradient& gradient) {
-    if (!gradient.color_points.empty()) {
+    if (gradient.color_points.empty()) return;
+    int32_t x = static_cast<int32_t>(layer.border_box.x);
+    int32_t y = static_cast<int32_t>(layer.border_box.y);
+    int32_t w = static_cast<int32_t>(layer.border_box.width);
+    int32_t h = static_cast<int32_t>(layer.border_box.height);
+    if (w <= 0 || h <= 0) return;
+    if (w > 1200 || h > 900 || gradient.radius.x <= 0.1f || gradient.radius.y <= 0.1f) {
         draw_background(hdc, layer, gradient.color_points.front().color);
+        return;
     }
+    uint32_t* buf = static_cast<uint32_t*>(::malloc(static_cast<size_t>(w) * static_cast<size_t>(h) * 4));
+    if (!buf) {
+        draw_background(hdc, layer, gradient.color_points.front().color);
+        return;
+    }
+    int r = static_cast<int>(layer.border_radius.top_left_x);
+    for (int py = 0; py < h; py++) {
+        float dy = (static_cast<float>(y + py) - gradient.position.y) / gradient.radius.y;
+        uint32_t* row = buf + static_cast<size_t>(py) * static_cast<size_t>(w);
+        for (int px = 0; px < w; px++) {
+            if (!point_in_rrect(px, py, w, h, r)) { row[px] = 0; continue; }
+            float dx = (static_cast<float>(x + px) - gradient.position.x) / gradient.radius.x;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            row[px] = sample_stops(gradient.color_points, dist);
+        }
+    }
+    ::draw_image(x, y, w, h, buf);
+    ::free(buf);
 }
 
 void NovaContainer::draw_conic_gradient(litehtml::uint_ptr hdc,
@@ -254,19 +375,24 @@ void NovaContainer::draw_borders(litehtml::uint_ptr /*hdc*/,
     int32_t bb = static_cast<int32_t>(borders.bottom.width);
     int32_t bl = static_cast<int32_t>(borders.left.width);
     int32_t br = static_cast<int32_t>(borders.right.width);
+    uint32_t ct = (bt > 0 && borders.top.style > litehtml::border_style_hidden) ? to_argb(borders.top.color) : 0;
+    uint32_t cb = (bb > 0 && borders.bottom.style > litehtml::border_style_hidden) ? to_argb(borders.bottom.color) : 0;
+    uint32_t cl = (bl > 0 && borders.left.style > litehtml::border_style_hidden) ? to_argb(borders.left.color) : 0;
+    uint32_t cr = (br > 0 && borders.right.style > litehtml::border_style_hidden) ? to_argb(borders.right.color) : 0;
 
-    if (bt > 0 && borders.top.style > litehtml::border_style_hidden && borders.top.color.alpha > 0) {
-        ::draw_rect(x, y, w, bt, to_argb(borders.top.color));
+    int32_t rtl = static_cast<int32_t>(borders.radius.top_left_x);
+    int32_t rtr = static_cast<int32_t>(borders.radius.top_right_x);
+    int32_t rbr = static_cast<int32_t>(borders.radius.bottom_right_x);
+    int32_t rbl = static_cast<int32_t>(borders.radius.bottom_left_x);
+    if (rtl > 0 || rtr > 0 || rbr > 0 || rbl > 0) {
+        ::draw_border_r(x, y, w, h, bt, bb, bl, br, rtl, rtr, rbr, rbl, ct, cb, cl, cr);
+        return;
     }
-    if (bb > 0 && borders.bottom.style > litehtml::border_style_hidden && borders.bottom.color.alpha > 0) {
-        ::draw_rect(x, y + h - bb, w, bb, to_argb(borders.bottom.color));
-    }
-    if (bl > 0 && borders.left.style > litehtml::border_style_hidden && borders.left.color.alpha > 0) {
-        ::draw_rect(x, y, bl, h, to_argb(borders.left.color));
-    }
-    if (br > 0 && borders.right.style > litehtml::border_style_hidden && borders.right.color.alpha > 0) {
-        ::draw_rect(x + w - br, y, br, h, to_argb(borders.right.color));
-    }
+
+    if (ct && (ct >> 24) > 0) ::draw_rect(x, y, w, bt, ct);
+    if (cb && (cb >> 24) > 0) ::draw_rect(x, y + h - bb, w, bb, cb);
+    if (cl && (cl >> 24) > 0) ::draw_rect(x, y, bl, h, cl);
+    if (cr && (cr >> 24) > 0) ::draw_rect(x + w - br, y, br, h, cr);
 }
 
 /* =========================================================================
