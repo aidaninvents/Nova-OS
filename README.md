@@ -8,7 +8,10 @@ Single Letter logo:
 
 **Nova OS** (as of **December 6, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64/ELF32 applications.
 
-## What's New (December 2026 • Beta 7 Build 27600 — 64-bit & 32-bit)
+## What's New (December 2026 • Beta 7.1 Build 27600.1 — 64-bit & 32-bit)
+- **Build `27600.1` — `archive.org` JavaScript Fix, Shadow DOM Relay & Full 34-Version Authentic Server Catalog**:
+  - **Fixes `archive.org` "JavaScript is required" error**: Bare-metal `Nova Chrome` strips `<noscript>`/`<template>` warnings when `JS: ON`, adds Web API/ES2023 module shims (`fetch`, `URL`, `customElements`, `MutationObserver`, `localStorage`, `Headers`), and natively queries Internet Archive JSON/Wayback APIs over BearSSL TLS when `<app-root>` SPA shells load. Live Chromium Relay (`Web: Live`) now traverses WebComponent `shadowRoot` trees recursively so all `archive.org` links and textboxes are interactive.
+  - **All `.1` / `.2` / OG Versions in `Settings → Update`**: Expanded **"Select version that you would like to install"** to all **34** server builds (`1.00.0000`, `1.00.0000.1`, `1.00.0000.2`, `1.01.0000`, `1.01.0000.1`, `1.01.0000.2`, `1.02.0000..1.02.5000` & `.1`, `1.03.0000..1.03.5000`, `1.03.5000.1`, `1.03.5000.2`, `27000..27600.1`). Base/OG releases install their **authentic original binaries** (`KERNEL.BIN` + `NOVAFS.BIN` from official OG ISOs via ELF64 trampoline), while `.1` and `.2` versions install updated `.1`/`.2` kernels and `Chrome.NOSP`.
 - **Dual 64-bit (`x64`) & 32-bit (`x86`) Bare-Metal Editions**:
   - Dedicated 64-bit (`x86_64` `ELF64`) and 32-bit (`i686` `ELF32` protected mode) kernels, unified Stage2 `ELF32`/`ELF64` disk loader (`boot/stage2_elf.c`), and full native PIE `ELF32`/`ELF64` `.NOSP` app suite (including `Chrome.NOSP` with LiteHTML + QuickJS ES2023 + BearSSL on both architectures).
 - **Lock Screen on Boot, Aero Classic vs. Aero Blur & Personalization (`Settings → Personalization`)**:
@@ -88,6 +91,7 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 - Nova OS 2.00 Beta 5 Build 27400
 - **Nova OS 2.00 Beta 6 Build 27500** *(Polaris 6 — MultiLang/EN/ES/IT)*
 - **Nova OS 2.00 Beta 7 Build 27600** *(x64 64-bit & x86 32-bit — MultiLang/EN/ES/IT: Lock Screen, Aero Blur, Partition Setup, ISO Explorer + `setup.nosp`, Google HTML5 fix)*
+- **Nova OS 2.00 Beta 7.1 Build 27600.1** *(Fixes `archive.org` JS/Shadow DOM rendering + full 34-version OTA selector with authentic OG vs `.1`/`.2` installs)*
 
 ---
 
@@ -95,7 +99,7 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 
 > Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date. When EOL ends, a final security update is released (`1.00–1.02.5000` receive minimal `.1` Update+Notifications builds) and App Shop closes (revive via Console: `open "appshop.nosp" - revive`).
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-06` UTC): ![Supported](https://img.shields.io/badge/Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626) End of Support (Final Security Update released & App Shop closed)*
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-06` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
 | Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -115,7 +119,7 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 | 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (25d left) |
 | 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (1d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
 | 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (1d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
-| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (1d left — .1 on Dec 7) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
+| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (1d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
 | 1.00.0000.2 | Nova OS 1.00.0000.2 (Prep) | Supernova 1.2 (EOL Prep) | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (56d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
 | 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (4d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
 | 1.01.0000.2 | Nova OS 1.01.0000.2 (Prep) | Supernova 2.2 (EOL Prep) | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (56d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |

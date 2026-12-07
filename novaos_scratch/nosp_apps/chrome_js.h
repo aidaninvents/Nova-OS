@@ -325,9 +325,30 @@ static void chrome_js_reset(ChromeApp *app) {
     JS_SetPropertyStr(ctx, global, "queueMicrotask", JS_NewCFunction(ctx, qjs_set_timeout, "queueMicrotask", 1));
     JS_SetPropertyStr(ctx, global, "requestAnimationFrame", JS_NewCFunction(ctx, qjs_set_timeout, "requestAnimationFrame", 1));
     JS_SetPropertyStr(ctx, global, "clearTimeout", JS_NewCFunction(ctx, qjs_elem_nop, "clearTimeout", 1));
+    JS_SetPropertyStr(ctx, global, "setInterval", JS_NewCFunction(ctx, qjs_elem_nop, "setInterval", 2));
+    JS_SetPropertyStr(ctx, global, "clearInterval", JS_NewCFunction(ctx, qjs_elem_nop, "clearInterval", 1));
     JS_SetPropertyStr(ctx, global, "addEventListener", JS_NewCFunction(ctx, qjs_elem_nop, "addEventListener", 2));
+    JS_SetPropertyStr(ctx, global, "removeEventListener", JS_NewCFunction(ctx, qjs_elem_nop, "removeEventListener", 2));
     JS_SetPropertyStr(ctx, global, "matchMedia", JS_NewCFunction(ctx, qjs_match_media, "matchMedia", 1));
     JS_SetPropertyStr(ctx, global, "XMLHttpRequest", JS_NewCFunction2(ctx, qjs_xhr_ctor, "XMLHttpRequest", 0, JS_CFUNC_constructor, 0));
+
+    /* Modern DOM / ES2023 Web API shims so module scripts initialize cleanly */
+    static const char *WEB_SHIMS =
+        "var localStorage = { _d:{}, getItem(k){return this._d[k]??null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];} };"
+        "var sessionStorage = localStorage;"
+        "var performance = { now: () => Date.now() };"
+        "var history = { pushState(){}, replaceState(){}, back(){}, forward(){} };"
+        "var customElements = { define(){}, get(){return undefined;}, whenDefined(){return Promise.resolve();} };"
+        "class MutationObserver { observe(){} disconnect(){} takeRecords(){return [];} }"
+        "class ResizeObserver { observe(){} unobserve(){} disconnect(){} }"
+        "class IntersectionObserver { observe(){} unobserve(){} disconnect(){} }"
+        "class URL { constructor(u,b){ this.href = (b && !String(u).includes('://')) ? String(b).replace(/\\/$/,'')+'/'+String(u).replace(/^\\//,'') : String(u); } toString(){return this.href;} }"
+        "class Headers { constructor(){this._h={};} get(k){return this._h[k]||null;} set(k,v){this._h[k]=v;} }"
+        "class Response { constructor(b){this._b=b||'';this.ok=true;this.status=200;} text(){return Promise.resolve(this._b);} json(){try{return Promise.resolve(JSON.parse(this._b));}catch(e){return Promise.resolve({});}} }"
+        "var fetch = () => Promise.resolve(new Response('{}'));"
+        "document.createElementNS = (ns, t) => document.createElement(t);";
+    JSValue sh = JS_Eval(ctx, WEB_SHIMS, s_len(WEB_SHIMS), "<shims>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(ctx, sh);
 
     /* console */
     JSValue con = JS_NewObject(ctx);

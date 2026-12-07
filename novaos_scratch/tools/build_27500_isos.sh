@@ -14,9 +14,9 @@ export TMPDIR="${TMPDIR:-/var/tmp/mk_tmp}"
 mkdir -p "$OUT" "$OUT32" "$OUT275" "$OUT103" "$REL_DIR" "$TMPDIR"
 
 if [ "$SKIP_COMPILE" != "1" ]; then
-echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (Betas 27100..27600 & 1.03.5000.2 Bugfix) ==="
-bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27600 7
-bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27600 7 0 "" 32
+echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (27600.1, Betas 27100..27500 & 1.03.5000.2) ==="
+bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27600 7 0 "27600.1" 64
+bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27600 7 0 "27600.1" 32
 cp -u "$OUT/libbearssl.a" "$OUT275/libbearssl.a"
 bash "$ROOT/tools/build_kernel.sh" "$OUT275" 0 27500 6
 cp -u "$OUT/libbearssl.a" "$OUT103/libbearssl.a"
@@ -126,23 +126,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - English (US)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - Francais (FR)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -158,7 +158,7 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7 (Build 27600) - $mode" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
@@ -200,23 +200,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - English (US)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - Francais (FR)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -232,7 +232,7 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7 (Build 27600, 32-bit x86) - $mode" {
+menuentry "Nova OS 2.00 Beta 7.1 (Build 27600.1, 32-bit x86) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
@@ -244,20 +244,20 @@ EOF
     ls -lh "$REL_DIR/$iso_name"
 }
 
-echo "=== 4. Building Pure Bare-Metal Build 27600 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
+echo "=== 4. Building Pure Bare-Metal Build 27600.1 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
 if [ "$ISO_BATCH" = "all" ] || [ "$ISO_BATCH" = "en" ]; then
-    make_iso "NovaOS-2.00-Beta7-27600-x64-EN.iso" "EN"
-    make_iso_32 "NovaOS-2.00-Beta7-27600-x86-32bit-EN.iso" "EN"
+    make_iso "NovaOS-2.00-Beta7-27600.1-x64-EN.iso" "EN"
+    make_iso_32 "NovaOS-2.00-Beta7-27600.1-x86-32bit-EN.iso" "EN"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x64_lang" ]; then
-    make_iso "NovaOS-2.00-Beta7-27600-x64-MultiLang.iso" "MultiLang"
-    make_iso "NovaOS-2.00-Beta7-27600-x64-ES.iso" "ES"
-    make_iso "NovaOS-2.00-Beta7-27600-x64-IT.iso" "IT"
+    make_iso "NovaOS-2.00-Beta7-27600.1-x64-MultiLang.iso" "MultiLang"
+    make_iso "NovaOS-2.00-Beta7-27600.1-x64-ES.iso" "ES"
+    make_iso "NovaOS-2.00-Beta7-27600.1-x64-IT.iso" "IT"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x86_lang" ]; then
-    make_iso_32 "NovaOS-2.00-Beta7-27600-x86-32bit-MultiLang.iso" "MultiLang"
-    make_iso_32 "NovaOS-2.00-Beta7-27600-x86-32bit-ES.iso" "ES"
-    make_iso_32 "NovaOS-2.00-Beta7-27600-x86-32bit-IT.iso" "IT"
+    make_iso_32 "NovaOS-2.00-Beta7-27600.1-x86-32bit-MultiLang.iso" "MultiLang"
+    make_iso_32 "NovaOS-2.00-Beta7-27600.1-x86-32bit-ES.iso" "ES"
+    make_iso_32 "NovaOS-2.00-Beta7-27600.1-x86-32bit-IT.iso" "IT"
 fi
 
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "lts" ]; then

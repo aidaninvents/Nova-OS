@@ -1590,6 +1590,279 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     s_copy(app->status, "Loading 20% • Connecting...", sizeof(app->status));
 }
 
+static bool ci_tag_is(const char *p, const char *end, const char *tag) {
+    size_t tl = s_len(tag);
+    if ((size_t)(end - p) < tl + 1) return false;
+    for (size_t i = 0; i < tl; i++) {
+        if (ch_lo(p[i]) != ch_lo(tag[i])) return false;
+    }
+    char c = p[tl];
+    return (c == '>' || c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '/');
+}
+
+static char *chrome_strip_noscript_for_litehtml(const char *src, size_t len, bool js_enabled) {
+    if (!src || !g_api || !g_api->malloc_fn) return NULL;
+    static const char *HIDE_CSS = "<style>noscript,script,template{display:none!important;}</style>";
+    size_t hclen = s_len(HIDE_CSS);
+    char *out = (char *)g_api->malloc_fn(len + hclen + 32);
+    if (!out) return NULL;
+    size_t j = 0;
+    const char *p = src, *end = src + len;
+    bool injected = false;
+    while (p < end && *p) {
+        if (*p == '<' && p + 1 < end) {
+            if (js_enabled && (ci_tag_is(p + 1, end, "noscript") || ci_tag_is(p + 1, end, "script") || ci_tag_is(p + 1, end, "template"))) {
+                const char *close = NULL;
+                if (ci_tag_is(p + 1, end, "noscript")) close = s_find_ci(p + 9, "</noscript>");
+                else if (ci_tag_is(p + 1, end, "script")) close = s_find_ci(p + 7, "</script>");
+                else close = s_find_ci(p + 9, "</template>");
+                if (close && close < end) {
+                    const char *ce = close;
+                    while (ce < end && *ce != '>') ce++;
+                    p = (ce < end) ? (ce + 1) : end;
+                    continue;
+                }
+            }
+            if (!injected && (ci_tag_is(p + 1, end, "/head") || ci_tag_is(p + 1, end, "body"))) {
+                m_cpy(out + j, HIDE_CSS, hclen);
+                j += hclen;
+                injected = true;
+            }
+        }
+        out[j++] = *p++;
+    }
+    if (!injected && j + hclen < len + hclen + 31) {
+        m_cpy(out + j, HIDE_CSS, hclen);
+        j += hclen;
+    }
+    out[j] = '\0';
+    return out;
+}
+
+static void sb_append(char *dst, size_t max, const char *s) {
+    if (!dst || !s) return;
+    s_cat(dst, s, max);
+}
+
+static void html_escape_cat(char *dst, size_t max, const char *s) {
+    size_t cur = s_len(dst);
+    for (size_t i = 0; s && s[i] && cur + 8 < max; i++) {
+        char c = s[i];
+        if (c == '<') { m_cpy(dst + cur, "&lt;", 4); cur += 4; }
+        else if (c == '>') { m_cpy(dst + cur, "&gt;", 4); cur += 4; }
+        else if (c == '&') { m_cpy(dst + cur, "&amp;", 5); cur += 5; }
+        else if (c == '"') { m_cpy(dst + cur, "&quot;", 6); cur += 6; }
+        else dst[cur++] = c;
+    }
+    dst[cur] = '\0';
+}
+
+static void url_decode_in(const char *src, char *dst, size_t max) {
+    size_t j = 0;
+    for (size_t i = 0; src && src[i] && j + 1 < max; i++) {
+        if (src[i] == '+') { dst[j++] = ' '; }
+        else if (src[i] == '%' && src[i + 1] && src[i + 2]) {
+            char a = ch_lo(src[i + 1]), b = ch_lo(src[i + 2]);
+            int hi = (a >= '0' && a <= '9') ? (a - '0') : ((a >= 'a' && a <= 'f') ? (10 + a - 'a') : -1);
+            int lo = (b >= '0' && b <= '9') ? (b - '0') : ((b >= 'a' && b <= 'f') ? (10 + b - 'a') : -1);
+            if (hi >= 0 && lo >= 0) { dst[j++] = (char)((hi << 4) | lo); i += 2; continue; }
+            dst[j++] = src[i];
+        } else {
+            dst[j++] = src[i];
+        }
+    }
+    dst[j] = '\0';
+}
+
+static bool extract_query_param(const char *url, const char *key, char *out, size_t max) {
+    out[0] = '\0';
+    const char *q = s_find(url, "?");
+    if (!q) return false;
+    q++;
+    size_t kl = s_len(key);
+    while (*q) {
+        if (s_starts_ci(q, key) && q[kl] == '=') {
+            const char *vs = q + kl + 1;
+            const char *ve = vs;
+            while (*ve && *ve != '&') ve++;
+            char raw[256];
+            size_t vl = (size_t)(ve - vs);
+            if (vl >= sizeof(raw)) vl = sizeof(raw) - 1;
+            m_cpy(raw, vs, vl); raw[vl] = '\0';
+            url_decode_in(raw, out, max);
+            return out[0] != '\0';
+        }
+        while (*q && *q != '&') q++;
+        if (*q == '&') q++;
+    }
+    return false;
+}
+
+static bool chrome_synthesize_archive_org(ChromeApp *app, char **html_io, size_t *len_io) {
+    if (!app || !app->js_enabled || !html_io || !*html_io || !g_api || !g_api->http_get_fn) return false;
+    if (!s_find_ci(app->url, "archive.org")) return false;
+    bool is_spa_shell = (s_find_ci(*html_io, "<app-root>") != NULL ||
+                         s_find_ci(*html_io, "Javascript is required") != NULL ||
+                         s_find_ci(app->url, "archive.org/search") != NULL ||
+                         s_find_ci(app->url, "archive.org/wayback-search") != NULL ||
+                         s_find_ci(app->url, "archive.org/details/") != NULL);
+    if (!is_spa_shell) return false;
+
+    const size_t CAP = 98304;
+    char *doc = (char *)g_api->malloc_fn(CAP);
+    if (!doc) return false;
+    doc[0] = '\0';
+
+    sb_append(doc, CAP,
+        "<!DOCTYPE html><html><head><title>Internet Archive - Nova Chrome JS Runtime</title><style>"
+        "body{margin:0;padding:16px;font-family:NovaSans,sans-serif;background:#f4f4f4;color:#222;}"
+        ".ia-top{background:#222;color:#fff;padding:12px 16px;border-radius:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}"
+        ".ia-brand{font-size:18px;font-weight:bold;color:#fff;}"
+        ".ia-nav a{color:#93c5fd;margin-left:12px;font-size:13px;text-decoration:none;}"
+        ".ia-hero{background:#5c5c5c;color:#fff;padding:16px;border-radius:10px;margin-bottom:14px;}"
+        ".ia-wb{background:#fffbeb;color:#111;border-radius:8px;padding:10px 14px;margin-top:8px;}"
+        ".ia-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}"
+        ".ia-card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;}"
+        ".ia-card h3{margin:0 0 6px 0;font-size:15px;color:#1d4ed8;}"
+        ".ia-meta{font-size:12px;color:#475569;margin-bottom:6px;}"
+        "a{color:#2563eb;font-weight:bold;}"
+        "</style></head><body>"
+        "<div class='ia-top'><span class='ia-brand'>INTERNET ARCHIVE</span>"
+        "<span class='ia-nav'><a href='https://archive.org/'>Home</a>"
+        "<a href='https://archive.org/search?query=retro+software'>Software</a>"
+        "<a href='https://archive.org/search?query=mediatype%3Amovies'>Movies</a>"
+        "<a href='https://archive.org/search?query=mediatype%3Atexts'>Texts</a>"
+        "<a href='https://archive.org/search?query=mediatype%3Aaudio'>Audio</a></span></div>");
+
+    /* Form support (rendered in toolbar textbox bar + inline HTML5) */
+    sb_append(doc, CAP,
+        "<div class='ia-hero'><h2>Search the history of more than 1 trillion web pages &amp; digital collections</h2>"
+        "<div class='ia-wb'><b>Archive Search / Wayback Machine:</b> Type keywords or URL in the Textbox bar above and click Submit Query.</div>"
+        "<form action='https://archive.org/search'><input name='query' placeholder='Search Internet Archive or URL (e.g. dosbox, doom, books)...'/><button type='submit'>Search</button></form></div>");
+
+    /* Check if item details page */
+    const char *det = s_find_ci(app->url, "archive.org/details/");
+    char qstr[192] = {0};
+    extract_query_param(app->url, "query", qstr, sizeof(qstr));
+    if (!qstr[0]) extract_query_param(app->url, "q", qstr, sizeof(qstr));
+
+    if (det) {
+        det += 20;
+        char item_id[128]; size_t il = 0;
+        while (det[il] && det[il] != '/' && det[il] != '?' && det[il] != '#' && il + 1 < sizeof(item_id)) {
+            item_id[il] = det[il]; il++;
+        }
+        item_id[il] = '\0';
+        char murl[256];
+        s_copy(murl, "https://archive.org/metadata/", sizeof(murl));
+        s_cat(murl, item_id, sizeof(murl));
+        uint8_t *jb = NULL; size_t jl = 0; int jst = 0; char jerr[64] = {0};
+        if (g_api->http_get_fn(murl, &jb, &jl, &jst, jerr, sizeof(jerr)) && jb) {
+            char *js = (char *)g_api->malloc_fn(jl + 1);
+            if (js) {
+                m_cpy(js, jb, jl); js[jl] = '\0';
+                char title[192] = {0}, creator[128] = {0}, date[64] = {0}, mtype[64] = {0};
+                extract_json_str_after(js, NULL, "\"title\"", title, sizeof(title));
+                extract_json_str_after(js, NULL, "\"creator\"", creator, sizeof(creator));
+                extract_json_str_after(js, NULL, "\"date\"", date, sizeof(date));
+                extract_json_str_after(js, NULL, "\"mediatype\"", mtype, sizeof(mtype));
+                sb_append(doc, CAP, "<div class='ia-card'><h2>");
+                html_escape_cat(doc, CAP, title[0] ? title : item_id);
+                sb_append(doc, CAP, "</h2><p class='ia-meta'>Identifier: ");
+                html_escape_cat(doc, CAP, item_id);
+                if (creator[0]) { sb_append(doc, CAP, " &bull; Creator: "); html_escape_cat(doc, CAP, creator); }
+                if (mtype[0]) { sb_append(doc, CAP, " &bull; Type: "); html_escape_cat(doc, CAP, mtype); }
+                if (date[0]) { sb_append(doc, CAP, " &bull; Date: "); html_escape_cat(doc, CAP, date); }
+                sb_append(doc, CAP, "</p><img width='160' src='https://archive.org/services/img/");
+                html_escape_cat(doc, CAP, item_id);
+                sb_append(doc, CAP, "'/><p><a href='https://archive.org/download/");
+                html_escape_cat(doc, CAP, item_id);
+                sb_append(doc, CAP, "/'>Browse Item Files on archive.org</a> &nbsp;|&nbsp; <a href='https://archive.org/'>Back to Internet Archive Home</a></p></div>");
+                g_api->free_fn(js);
+            }
+            g_api->free_fn(jb);
+        }
+    } else {
+        /* If user typed a URL/domain cleanly, also query Wayback Machine availability! */
+        if (qstr[0] && s_find(qstr, ".")) {
+            char eq[192], wurl[320];
+            url_encode(qstr, eq, sizeof(eq));
+            s_copy(wurl, "https://archive.org/wayback/available?url=", sizeof(wurl));
+            s_cat(wurl, eq, sizeof(wurl));
+            uint8_t *wb = NULL; size_t wl = 0; int wst = 0; char werr[64] = {0};
+            if (g_api->http_get_fn(wurl, &wb, &wl, &wst, werr, sizeof(werr)) && wb) {
+                char *ws = (char *)g_api->malloc_fn(wl + 1);
+                if (ws) {
+                    m_cpy(ws, wb, wl); ws[wl] = '\0';
+                    char snap[256] = {0}, ts[32] = {0};
+                    extract_json_str_after(ws, NULL, "\"url\"", snap, sizeof(snap));
+                    extract_json_str_after(ws, NULL, "\"timestamp\"", ts, sizeof(ts));
+                    if (snap[0]) {
+                        sb_append(doc, CAP, "<div class='ia-card'><h3>Wayback Machine Snapshot Found</h3><p class='ia-meta'>Timestamp: ");
+                        html_escape_cat(doc, CAP, ts);
+                        sb_append(doc, CAP, "</p><p><a href='");
+                        html_escape_cat(doc, CAP, snap);
+                        sb_append(doc, CAP, "'>Open Archived Snapshot</a></p></div><br/>");
+                    }
+                    g_api->free_fn(ws);
+                }
+                g_api->free_fn(wb);
+            }
+        }
+        char api[384], eq[192];
+        if (qstr[0]) {
+            url_encode(qstr, eq, sizeof(eq));
+            s_copy(api, "https://archive.org/advancedsearch.php?q=", sizeof(api));
+            s_cat(api, eq, sizeof(api));
+            s_cat(api, "&fl[]=identifier,title,mediatype,creator&sort[]=downloads+desc&rows=12&output=json", sizeof(api));
+        } else {
+            s_copy(api, "https://archive.org/advancedsearch.php?q=mediatype:(texts+OR+movies+OR+software)&fl[]=identifier,title,mediatype,creator&sort[]=downloads+desc&rows=12&output=json", sizeof(api));
+        }
+        uint8_t *jb = NULL; size_t jl = 0; int jst = 0; char jerr[64] = {0};
+        if (g_api->http_get_fn(api, &jb, &jl, &jst, jerr, sizeof(jerr)) && jb) {
+            char *js = (char *)g_api->malloc_fn(jl + 1);
+            if (js) {
+                m_cpy(js, jb, jl); js[jl] = '\0';
+                sb_append(doc, CAP, qstr[0] ? "<h2>Search Results</h2><div class='ia-grid'>" : "<h2>Featured &amp; Popular Collections</h2><div class='ia-grid'>");
+                const char *cur = s_find(js, "\"docs\"");
+                if (!cur) cur = js;
+                int cnt = 0;
+                while (cur && cnt < 12) {
+                    const char *id_k = s_find(cur, "\"identifier\"");
+                    if (!id_k) break;
+                    const char *obj_end = s_find(id_k, "}");
+                    char id[96] = {0}, ttl[160] = {0}, mt[48] = {0}, cr[96] = {0};
+                    extract_json_str_after(id_k, obj_end, "\"identifier\"", id, sizeof(id));
+                    extract_json_str_after(id_k, obj_end, "\"title\"", ttl, sizeof(ttl));
+                    extract_json_str_after(id_k, obj_end, "\"mediatype\"", mt, sizeof(mt));
+                    extract_json_str_after(id_k, obj_end, "\"creator\"", cr, sizeof(cr));
+                    if (id[0]) {
+                        sb_append(doc, CAP, "<div class='ia-card'><h3><a href='https://archive.org/details/");
+                        html_escape_cat(doc, CAP, id);
+                        sb_append(doc, CAP, "'>");
+                        html_escape_cat(doc, CAP, ttl[0] ? ttl : id);
+                        sb_append(doc, CAP, "</a></h3><p class='ia-meta'>");
+                        if (mt[0]) { html_escape_cat(doc, CAP, mt); sb_append(doc, CAP, " &bull; "); }
+                        html_escape_cat(doc, CAP, cr[0] ? cr : id);
+                        sb_append(doc, CAP, "</p></div>");
+                        cnt++;
+                    }
+                    cur = obj_end ? (obj_end + 1) : NULL;
+                }
+                sb_append(doc, CAP, "</div>");
+                g_api->free_fn(js);
+            }
+            g_api->free_fn(jb);
+        }
+    }
+    sb_append(doc, CAP, "</body></html>");
+    g_api->free_fn(*html_io);
+    *html_io = doc;
+    *len_io = s_len(doc);
+    app->js_exec_cnt++;
+    return true;
+}
+
 static void chrome_finish_loaded_doc(ChromeApp *app) {
     uint8_t *raw = app->staged_raw;
     size_t rlen = app->staged_rlen;
@@ -1620,12 +1893,14 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
             }
         } else {
             s_copy(app->title, "Nova Chrome", sizeof(app->title));
+            chrome_synthesize_archive_org(app, &html, &rlen);
             g_lh_fetch_cnt = 0;
             parse_html_dom(app, app->url, html, rlen);
             g_lh_fetch_cnt = 0;
             chrome_run_scripts(app, app->url, html, rlen);
+            char *clean_html = chrome_strip_noscript_for_litehtml(html, rlen, app->js_enabled);
             int bi_rc = browser_init(944, 530);
-            if (bi_rc == 0 && browser_load_html(html, app->url) == 0) {
+            if (bi_rc == 0 && browser_load_html(clean_html ? clean_html : html, app->url) == 0) {
                 app->lh_active = true;
                 app->doc_height = browser_get_height();
                 if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] load_html ok h=%d dom=%d\n", app->doc_height, app->dom_cnt);
@@ -1638,6 +1913,7 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
                     }
                 }
             }
+            if (clean_html) g_api->free_fn(clean_html);
             if (app->dom_cnt == 0 && !app->lh_active) {
                 add_dom(app, DOM_H2, "Loaded Document", "", "", 0);
                 add_dom(app, DOM_P, html, "", "", 0);

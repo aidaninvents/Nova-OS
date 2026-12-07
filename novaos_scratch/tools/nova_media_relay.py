@@ -496,34 +496,50 @@ class CdpBrowser:
                 return msg.get("result", {})
 
     def _capture_nweb(self, vw: int) -> bytes:
-        # Query page metrics + interactive elements with real DOM bounding rects
+        # Query page metrics + interactive elements across document and Shadow DOM roots
         js = r"""(() => {
           const sx = window.scrollX || 0, sy = window.scrollY || 0;
           const docH = Math.min(2400, Math.max(document.documentElement.scrollHeight || 720, document.body ? document.body.scrollHeight : 720, 600));
           const hits = [];
           const seen = new Set();
-          const els = document.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [type=submit]');
-          for (const el of els) {
-            if (hits.length >= 120) break;
-            const st = window.getComputedStyle(el);
-            if (!st || st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) continue;
-            const r = el.getBoundingClientRect();
-            const x = Math.round(r.left + sx), y = Math.round(r.top + sy);
-            const w = Math.round(r.width), h = Math.round(r.height);
-            if (w < 6 || h < 6 || y > docH || y + h < 0 || x >= 1200 || x + w <= 0) continue;
-            const tag = el.tagName.toLowerCase();
-            const tp = (el.getAttribute('type') || '').toLowerCase();
-            let kind = 1;
-            if ((tag === 'input' && tp !== 'submit' && tp !== 'button') || tag === 'textarea') kind = 2;
-            else if (tag === 'button' || tp === 'submit' || el.getAttribute('role') === 'button') kind = 3;
-            const href = el.href || el.getAttribute('href') || '';
-            const label = (el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-            const key = `${x},${y},${w},${h}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            hits.push({x, y, w, h, kind, label, href: String(href).slice(0, 240)});
+          const SEL = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [type=submit]';
+          const collect = (root) => {
+            if (!root || hits.length >= 120) return;
+            try {
+              const els = root.querySelectorAll(SEL);
+              for (const el of els) {
+                if (hits.length >= 120) break;
+                const st = window.getComputedStyle(el);
+                if (!st || st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) continue;
+                const r = el.getBoundingClientRect();
+                const x = Math.round(r.left + sx), y = Math.round(r.top + sy);
+                const w = Math.round(r.width), h = Math.round(r.height);
+                if (w < 6 || h < 6 || y > docH || y + h < 0 || x >= 1200 || x + w <= 0) continue;
+                const tag = el.tagName.toLowerCase();
+                const tp = (el.getAttribute('type') || '').toLowerCase();
+                let kind = 1;
+                if ((tag === 'input' && tp !== 'submit' && tp !== 'button') || tag === 'textarea') kind = 2;
+                else if (tag === 'button' || tp === 'submit' || el.getAttribute('role') === 'button') kind = 3;
+                const href = el.href || el.getAttribute('href') || '';
+                const label = (el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+                const key = `${x},${y},${w},${h}`;
+                if (!seen.has(key)) {
+                  seen.add(key);
+                  hits.push({x, y, w, h, kind, label, href: String(href).slice(0, 240)});
+                }
+              }
+              const all = root.querySelectorAll('*');
+              for (const node of all) {
+                if (hits.length >= 120) break;
+                if (node.shadowRoot) collect(node.shadowRoot);
+              }
+            } catch (e) {}
+          };
+          collect(document);
+          let ae = document.activeElement;
+          while (ae && ae.shadowRoot && ae.shadowRoot.activeElement) {
+            ae = ae.shadowRoot.activeElement;
           }
-          const ae = document.activeElement;
           let isInput = false, activeVal = '';
           if (ae) {
             const at = ae.tagName.toLowerCase();
@@ -606,12 +622,12 @@ class CdpBrowser:
                 "width": self.vw, "height": 720, "deviceScaleFactor": 1, "mobile": False
             })
             self._cdp("Page.navigate", {"url": url}, timeout=15)
-            for _ in range(10):
-                time.sleep(0.12)
+            for _ in range(22):
+                time.sleep(0.14)
                 rs = self._cdp("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True})
                 if rs.get("result", {}).get("value") == "complete":
                     break
-            time.sleep(0.25)
+            time.sleep(0.55)
             return self._capture_nweb(self.vw)
 
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
@@ -644,11 +660,12 @@ class CdpBrowser:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure()
             js_set = (
-                "(() => { const el = document.activeElement; "
+                "(() => { let el = document.activeElement; "
+                "while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; "
                 "if (!el) return false; "
                 f"el.value = {json.dumps(text)}; "
-                "el.dispatchEvent(new Event('input', {bubbles:true})); "
-                "el.dispatchEvent(new Event('change', {bubbles:true})); "
+                "el.dispatchEvent(new Event('input', {bubbles:true, composed:true})); "
+                "el.dispatchEvent(new Event('change', {bubbles:true, composed:true})); "
                 "return true; })()"
             )
             self._cdp("Runtime.evaluate", {"expression": js_set})
