@@ -1062,34 +1062,58 @@ typedef struct {
     bool upd_available;
     bool upd_reboot_req;
     int  upd_beta_idx; /* 0=Current/Auto, 1=Beta 7 (27600), ... */
-    UpdVerOpt ver_raw[16];
+    UpdVerOpt ver_raw[48];
     int  ver_raw_cnt;
-    UpdVerOpt ver_opts[16];
+    UpdVerOpt ver_opts[48];
     int  ver_count;
     int  ver_idx;
 } SettingsCtx;
 
 static void settings_seed_default_vers(SettingsCtx *sc) {
-    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; } defs[10] = {
-        {"1.00.0000",   "1.00.0000 (Nov 2026)",   "2026-12-07", "VER-1.00.0000"},
-        {"1.01.0000",   "1.01.0000 (Nov 2026)",   "2026-12-10", "VER-1.01.0000"},
-        {"1.02.0000",   "1.02.0000 (Nov 2026)",   "2026-12-10", "VER-1.02.0000"},
-        {"1.02.5000",   "1.02.5000 (LTS Base)",   "2027-11-20", "VER-1.02.5000"},
-        {"1.03.0000",   "1.03.0000 (Dec 2026)",   "2026-12-20", "VER-1.03.0000"},
-        {"1.03.5000",   "1.03.5000 (1.03 LTS)",   "2027-11-21", "VER-1.03.5000"},
-        {"1.03.5000.2", "1.03.5000.2 (Bugfix)",   "2027-12-05", "VER-1.03.5000.2"},
-        {"27400",       "27400 (2.00 Beta 5)",    "2026-12-25", "VER-27400"},
-        {"27500",       "27500 (2.00 Beta 6)",    "2026-12-30", "VER-27500"},
-        {"27600",       "27600 (2.00 Beta 7)",    "2027-01-31", "VER-27600"}
+    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; bool has_nosp; } defs[34] = {
+        {"1.00.0000",   "1.00.0000 (OG Nov 2026)",   "2026-12-07", "VER-1.00.0000",   false},
+        {"1.00.0000.1", "1.00.0000.1 (.1 Notif EOL)","2027-01-31", "VER-1.00.0000.1", true},
+        {"1.00.0000.2", "1.00.0000.2 (.2 Fix)",      "2027-01-31", "VER-1.00.0000.2", true},
+        {"1.01.0000",   "1.01.0000 (OG Nov 2026)",   "2026-12-10", "VER-1.01.0000",   false},
+        {"1.01.0000.1", "1.01.0000.1 (.1 Notif EOL)","2027-01-31", "VER-1.01.0000.1", true},
+        {"1.01.0000.2", "1.01.0000.2 (.2 Fix)",      "2027-01-31", "VER-1.01.0000.2", true},
+        {"1.02.0000",   "1.02.0000 (OG Nov 2026)",   "2026-12-10", "VER-1.02.0000",   false},
+        {"1.02.0000.1", "1.02.0000.1 (.1 Notif EOL)","2027-01-31", "VER-1.02.0000.1", true},
+        {"1.02.1000",   "1.02.1000 (OG Nov 2026)",   "2026-12-14", "VER-1.02.1000",   false},
+        {"1.02.1000.1", "1.02.1000.1 (.1 Notif EOL)","2027-01-31", "VER-1.02.1000.1", true},
+        {"1.02.2000",   "1.02.2000 (OG Nov 2026)",   "2026-12-14", "VER-1.02.2000",   false},
+        {"1.02.2000.1", "1.02.2000.1 (.1 Notif EOL)","2027-01-31", "VER-1.02.2000.1", true},
+        {"1.02.3000",   "1.02.3000 (OG Nov 2026)",   "2026-12-15", "VER-1.02.3000",   false},
+        {"1.02.3000.1", "1.02.3000.1 (.1 Notif EOL)","2027-01-31", "VER-1.02.3000.1", true},
+        {"1.02.4000",   "1.02.4000 (OG Nov 2026)",   "2026-12-15", "VER-1.02.4000",   false},
+        {"1.02.4000.1", "1.02.4000.1 (.1 Notif EOL)","2027-01-31", "VER-1.02.4000.1", true},
+        {"1.02.5000",   "1.02.5000 (OG LTS Base)",   "2027-11-20", "VER-1.02.5000",   false},
+        {"1.02.5000.1", "1.02.5000.1 (.1 LTS Notif)","2027-12-20", "VER-1.02.5000.1", true},
+        {"1.03.0000",   "1.03.0000 (OG Nov 2026)",   "2026-12-20", "VER-1.03.0000",   false},
+        {"1.03.1000",   "1.03.1000 (OG Nov 2026)",   "2026-12-21", "VER-1.03.1000",   false},
+        {"1.03.2000",   "1.03.2000 (OG Nov 2026)",   "2026-12-21", "VER-1.03.2000",   false},
+        {"1.03.3000",   "1.03.3000 (OG Nov 2026)",   "2026-12-21", "VER-1.03.3000",   false},
+        {"1.03.4000",   "1.03.4000 (OG Nov 2026)",   "2026-12-21", "VER-1.03.4000",   false},
+        {"1.03.5000",   "1.03.5000 (OG 1.03 LTS)",   "2027-11-21", "VER-1.03.5000",   false},
+        {"1.03.5000.1", "1.03.5000.1 (1.03 LTS .1)", "2027-12-05", "VER-1.03.5000.1", false},
+        {"1.03.5000.2", "1.03.5000.2 (.2 Bugfix)",   "2027-12-05", "VER-1.03.5000.2", true},
+        {"27000",       "27000 (2.00 Beta 1)",       "2026-12-21", "VER-27000",       true},
+        {"27100",       "27100 (2.00 Beta 2)",       "2026-12-21", "VER-27100",       true},
+        {"27200",       "27200 (2.00 Beta 3)",       "2026-12-21", "VER-27200",       true},
+        {"27300",       "27300 (2.00 Beta 4)",       "2026-12-22", "VER-27300",       true},
+        {"27400",       "27400 (2.00 Beta 5)",       "2026-12-25", "VER-27400",       true},
+        {"27500",       "27500 (2.00 Beta 6)",       "2026-12-30", "VER-27500",       true},
+        {"27600",       "27600 (2.00 Beta 7)",       "2027-01-31", "VER-27600",       true},
+        {"27600.1",     "27600.1 (Beta 7 JS Fix)",   "2027-01-31", "VER-27600.1",     true}
     };
-    sc->ver_raw_cnt = 10;
-    for (int i = 0; i < 10; i++) {
+    sc->ver_raw_cnt = 34;
+    for (int i = 0; i < 34; i++) {
         UpdVerOpt *o = &sc->ver_raw[i];
         memset(o, 0, sizeof(*o));
         snprintf(o->version, sizeof(o->version), "%s", defs[i].ver);
         snprintf(o->label, sizeof(o->label), "%s", defs[i].lbl);
         snprintf(o->eol_date, sizeof(o->eol_date), "%s", defs[i].eol);
-        snprintf(o->max_target, sizeof(o->max_target), "27600");
+        snprintf(o->max_target, sizeof(o->max_target), "27600.1");
         snprintf(o->pkg_id, sizeof(o->pkg_id), "%s", defs[i].pkg);
         snprintf(o->dl_url, sizeof(o->dl_url),
                  "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/%s.json", defs[i].pkg);
@@ -1097,12 +1121,14 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
                  "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_%s.elf", defs[i].ver);
         snprintf(o->kurl_x86, sizeof(o->kurl_x86),
                  "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_%s.elf", defs[i].ver);
-        snprintf(o->nurl, sizeof(o->nurl),
-                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages/Chrome.NOSP");
-        snprintf(o->nurl_x86, sizeof(o->nurl_x86),
-                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
+        if (defs[i].has_nosp) {
+            snprintf(o->nurl, sizeof(o->nurl),
+                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages/Chrome.NOSP");
+            snprintf(o->nurl_x86, sizeof(o->nurl_x86),
+                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
+        }
     }
-    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600");
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600.1");
 }
 
 static void settings_filter_ver_opts(SettingsCtx *sc) {
@@ -1112,7 +1138,7 @@ static void settings_filter_ver_opts(SettingsCtx *sc) {
         snprintf(prev_ver, sizeof(prev_ver), "%s", sc->ver_opts[sc->ver_idx].version);
     }
     sc->ver_count = 0;
-    for (int i = 0; i < sc->ver_raw_cnt && sc->ver_count < 16; i++) {
+    for (int i = 0; i < sc->ver_raw_cnt && sc->ver_count < 48; i++) {
         UpdVerOpt *src = &sc->ver_raw[i];
         int dleft = state_days_to_eol(src->version, src->eol_date[0] ? src->eol_date : NULL, NULL, 0);
         if (dleft > 0) {
@@ -1134,7 +1160,7 @@ static void settings_stage_ver_opt(SettingsCtx *sc, int idx) {
     const UpdVerOpt *o = &sc->ver_opts[idx];
     snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", o->pkg_id[0] ? o->pkg_id : o->version);
     snprintf(sc->upd_sec_title, sizeof(sc->upd_sec_title), "Install %s (EOL %s, Max %s)",
-             o->label[0] ? o->label : o->version, o->eol_date, o->max_target[0] ? o->max_target : "27600");
+             o->label[0] ? o->label : o->version, o->eol_date, o->max_target[0] ? o->max_target : "27600.1");
     snprintf(sc->upd_pkg_url, sizeof(sc->upd_pkg_url), "%s", o->dl_url);
 #ifdef __i386__
     snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", o->nurl_x86[0] ? o->nurl_x86 : o->nurl);
@@ -1143,7 +1169,8 @@ static void settings_stage_ver_opt(SettingsCtx *sc, int idx) {
     snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", o->nurl);
     snprintf(sc->upd_kernel_url, sizeof(sc->upd_kernel_url), "%s", o->kurl);
 #endif
-    snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "Chrome.NOSP");
+    if (sc->upd_nosp_url[0]) snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "Chrome.NOSP");
+    else sc->upd_nosp_name[0] = '\0';
     snprintf(sc->upd_sec_month, sizeof(sc->upd_sec_month), "2026-12-P3");
     snprintf(sc->upd_target_build, sizeof(sc->upd_target_build), "%s", o->version);
     sc->upd_available = true;
@@ -1374,7 +1401,9 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         } else {
             snprintf(vsel_lbl, sizeof(vsel_lbl), "No supported versions remaining");
         }
-        ui_draw_button(px, py + 188, 386, 32, vsel_lbl, false, dark, mx, my);
+        ui_draw_button(px, py + 188, 34, 32, "<", false, dark, mx, my);
+        ui_draw_button(px + 38, py + 188, 314, 32, vsel_lbl, false, dark, mx, my);
+        ui_draw_button(px + 356, py + 188, 34, 32, ">", false, dark, mx, my);
         ui_draw_button(px + 394, py + 188, 134, 32, "Select Version", true, dark, mx, my);
 
         char shint[128];
@@ -1431,7 +1460,7 @@ static void settings_check_updates(SettingsCtx *sc) {
         const char *iv_end = strchr(iv_arr, ']');
         const char *vc = strchr(iv_arr, '[');
         int parsed = 0;
-        while (vc && iv_end && vc < iv_end && parsed < 16) {
+        while (vc && iv_end && vc < iv_end && parsed < 48) {
             const char *ob = strchr(vc, '{');
             if (!ob || ob >= iv_end) break;
             const char *cb = strchr(ob, '}');
@@ -1714,7 +1743,9 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             if (sc->upd_beta_idx == 0) sc->upd_beta_idx = 1;
             state_save(&g_state);
             settings_check_updates(sc);
-        } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px, py + 188, 386, 32)) {
+        } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px, py + 188, 34, 32)) {
+            sc->ver_idx = (sc->ver_idx + sc->ver_count - 1) % sc->ver_count;
+        } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px + 38, py + 188, 352, 32)) {
             sc->ver_idx = (sc->ver_idx + 1) % sc->ver_count;
         } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px + 394, py + 188, 134, 32)) {
             settings_stage_ver_opt(sc, sc->ver_idx);
@@ -1779,7 +1810,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             if (kurl[0]) {
                 uint8_t *kdat = NULL; size_t klen = 0; int kst = 0;
                 if (net_http_get(kurl, &kdat, &klen, &kst, NULL, NULL, err, sizeof(err)) && kdat) {
-                    if (klen > 500000 && kdat[0] == 0x7F && kdat[1] == 'E' && kdat[2] == 'L' && kdat[3] == 'F') {
+                    if (klen > 50000 && kdat[0] == 0x7F && kdat[1] == 'E' && kdat[2] == 'L' && kdat[3] == 'F') {
                         vfs_write_file("C:\\BOOT\\NOVAOS.ELF.NEW", kdat, klen);
                         kern_ok = vfs_write_file("C:\\BOOT\\NOVAOS.ELF", kdat, klen);
                         if (kern_ok) total_dl += klen;

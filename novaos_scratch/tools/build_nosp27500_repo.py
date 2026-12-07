@@ -648,30 +648,49 @@ def main():
     }
     multi64 = Path("/var/tmp/multi_kernels/64")
     multi32 = Path("/var/tmp/multi_kernels/32")
+    og_dir = Path("/var/tmp/og_elfs")
+    og_tags = {
+        "1.00.0000", "1.01.0000",
+        "1.02.0000", "1.02.1000", "1.02.2000", "1.02.3000", "1.02.4000", "1.02.5000",
+        "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
+        "1.03.5000.1", "27500", "27600",
+    }
     ver_tags = [
         "1.00.0000", "1.00.0000.1", "1.00.0000.2",
         "1.01.0000", "1.01.0000.1", "1.01.0000.2",
-        "1.02.0000", "1.02.0000.1", "1.02.5000", "1.02.5000.1",
-        "1.03.0000", "1.03.5000", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600",
+        "1.02.0000", "1.02.0000.1",
+        "1.02.1000", "1.02.1000.1",
+        "1.02.2000", "1.02.2000.1",
+        "1.02.3000", "1.02.3000.1",
+        "1.02.4000", "1.02.4000.1",
+        "1.02.5000", "1.02.5000.1",
+        "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
+        "1.03.5000.1", "1.03.5000.2",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1",
     ]
     for btag in ver_tags:
-        ksrc = multi64 / f"novaos_{btag}.elf"
-        if not ksrc.exists():
+        ksrc = Path("/nonexistent")
+        if btag in og_tags and (og_dir / f"novaos_{btag}.elf").exists():
+            ksrc = og_dir / f"novaos_{btag}.elf"
+        elif (multi64 / f"novaos_{btag}.elf").exists():
+            ksrc = multi64 / f"novaos_{btag}.elf"
+        else:
             ksrc = kern_sources.get(btag, Path("/nonexistent"))
         if ksrc.exists() and ksrc.stat().st_size > 40000:
             fn = f"novaos_{btag}.elf"
             (kern_dir / fn).write_bytes(ksrc.read_bytes())
             kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn}"
         ksrc32 = multi32 / f"novaos32_{btag}.elf"
-        if not ksrc32.exists() and btag == "27600":
-            ksrc32 = Path("/var/tmp/n276_32_v1/novaos32.elf")
+        if not ksrc32.exists() and btag in og_tags and (og_dir / f"novaos_{btag}.elf").exists():
+            ksrc32 = og_dir / f"novaos_{btag}.elf"
         if ksrc32.exists() and ksrc32.stat().st_size > 40000:
             fn32 = f"novaos32_{btag}.elf"
             (kern_dir / fn32).write_bytes(ksrc32.read_bytes())
             kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn32}"
     k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf")
     k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf")
+    k2761_url = kern_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.1.elf")
+    k2761_url32 = kern32_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.1.elf")
     k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf")
     k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf")
     k103_url32 = kern32_urls.get("1.03.5000.2", k276_url32)
@@ -707,15 +726,18 @@ def main():
         {
             "package_id": "UT27600-DOT1",
             "target_build": "27600",
-            "title": "Nova OS 2.00 Build 27600.1 Security & Bugfix Rollup (Keep Current OS Track)",
-            "security_month": "2026-12-P7",
+            "new_build": "27600.1",
+            "title": "Nova OS 2.00 Build 27600.1: archive.org JS & Shadow DOM Fix + Full Version Selector",
+            "security_month": "2026-12-P8",
             "channel": "LTS",
             "eol_soon": is_eol_soon("2027-01-31"),
             "eol_date": "2027-01-31",
-            "notes": "Keep-Current-OS .1/.2 security & stability update for users who opt out of beta upgrades.",
+            "notes": "Fixes archive.org JavaScript required banner via bare-metal Archive/Wayback + <noscript> suppression, Shadow DOM clicks in Chromium relay, and exposes all OG + .1/.2 versions.",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
-            "kernel_url": k276_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k2761_url,
+            "kernel_url_x86": k2761_url32,
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT1.json",
         },
         {
@@ -991,19 +1013,43 @@ def main():
         })
 
     installable_specs = [
-        ("1.00.0000",   "1.00.0000 (Nov 2026)",   "2026-12-07"),
-        ("1.01.0000",   "1.01.0000 (Nov 2026)",   "2026-12-10"),
-        ("1.02.0000",   "1.02.0000 (Nov 2026)",   "2026-12-10"),
-        ("1.02.5000",   "1.02.5000 (LTS Base)",   "2027-11-20"),
-        ("1.03.0000",   "1.03.0000 (Dec 2026)",   "2026-12-20"),
-        ("1.03.5000",   "1.03.5000 (1.03 LTS)",   "2027-11-21"),
-        ("1.03.5000.2", "1.03.5000.2 (Bugfix)",   "2027-12-05"),
-        ("27400",       "27400 (2.00 Beta 5)",    "2026-12-25"),
-        ("27500",       "27500 (2.00 Beta 6)",    "2026-12-30"),
-        ("27600",       "27600 (2.00 Beta 7)",    "2027-01-31"),
+        ("1.00.0000",   "1.00.0000 (OG Nov 2026)",    "2026-12-07", False),
+        ("1.00.0000.1", "1.00.0000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.00.0000.2", "1.00.0000.2 (.2 Fix)",       "2027-01-31", True),
+        ("1.01.0000",   "1.01.0000 (OG Nov 2026)",    "2026-12-10", False),
+        ("1.01.0000.1", "1.01.0000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.01.0000.2", "1.01.0000.2 (.2 Fix)",       "2027-01-31", True),
+        ("1.02.0000",   "1.02.0000 (OG Nov 2026)",    "2026-12-10", False),
+        ("1.02.0000.1", "1.02.0000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.02.1000",   "1.02.1000 (OG Nov 2026)",    "2026-12-14", False),
+        ("1.02.1000.1", "1.02.1000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.02.2000",   "1.02.2000 (OG Nov 2026)",    "2026-12-14", False),
+        ("1.02.2000.1", "1.02.2000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.02.3000",   "1.02.3000 (OG Nov 2026)",    "2026-12-15", False),
+        ("1.02.3000.1", "1.02.3000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.02.4000",   "1.02.4000 (OG Nov 2026)",    "2026-12-15", False),
+        ("1.02.4000.1", "1.02.4000.1 (.1 Notif EOL)", "2027-01-31", True),
+        ("1.02.5000",   "1.02.5000 (OG LTS Base)",    "2027-11-20", False),
+        ("1.02.5000.1", "1.02.5000.1 (.1 LTS Notif)", "2027-12-20", True),
+        ("1.03.0000",   "1.03.0000 (OG Nov 2026)",    "2026-12-20", False),
+        ("1.03.1000",   "1.03.1000 (OG Nov 2026)",    "2026-12-21", False),
+        ("1.03.2000",   "1.03.2000 (OG Nov 2026)",    "2026-12-21", False),
+        ("1.03.3000",   "1.03.3000 (OG Nov 2026)",    "2026-12-21", False),
+        ("1.03.4000",   "1.03.4000 (OG Nov 2026)",    "2026-12-21", False),
+        ("1.03.5000",   "1.03.5000 (OG 1.03 LTS)",    "2027-11-21", False),
+        ("1.03.5000.1", "1.03.5000.1 (1.03 LTS .1)",  "2027-12-05", False),
+        ("1.03.5000.2", "1.03.5000.2 (.2 Bugfix)",    "2027-12-05", True),
+        ("27000",       "27000 (2.00 Beta 1)",        "2026-12-21", True),
+        ("27100",       "27100 (2.00 Beta 2)",        "2026-12-21", True),
+        ("27200",       "27200 (2.00 Beta 3)",        "2026-12-21", True),
+        ("27300",       "27300 (2.00 Beta 4)",        "2026-12-22", True),
+        ("27400",       "27400 (2.00 Beta 5)",        "2026-12-25", True),
+        ("27500",       "27500 (2.00 Beta 6)",        "2026-12-30", True),
+        ("27600",       "27600 (2.00 Beta 7)",        "2027-01-31", True),
+        ("27600.1",     "27600.1 (Beta 7 JS Fix)",    "2027-01-31", True),
     ]
     installable_versions = []
-    for ver, lbl, eol_d in installable_specs:
+    for ver, lbl, eol_d, has_nosp in installable_specs:
         if _date.fromisoformat(eol_d) <= today:
             continue
         pkg_id = f"VER-{ver}"
@@ -1011,13 +1057,13 @@ def main():
             "version": ver,
             "label": lbl,
             "eol_date": eol_d,
-            "max_target": "27600",
+            "max_target": "27600.1",
             "package_id": pkg_id,
-            "nosp_filename": "Chrome.NOSP",
-            "nosp_url": chrome_url,
-            "nosp_url_x86": chrome32_url,
-            "kernel_url": kern_urls.get(ver, k276_url if ver.startswith("27") else k103_url),
-            "kernel_url_x86": kern32_urls.get(ver, k276_url32 if ver.startswith("27") else k103_url32),
+            "nosp_filename": "Chrome.NOSP" if has_nosp else "",
+            "nosp_url": chrome_url if has_nosp else "",
+            "nosp_url_x86": chrome32_url if has_nosp else "",
+            "kernel_url": kern_urls.get(ver, k2761_url if ver.startswith("27") else k103_url),
+            "kernel_url_x86": kern32_urls.get(ver, k2761_url32 if ver.startswith("27") else k103_url32),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
@@ -1026,7 +1072,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "27600", "27600.1", "27600.2", "27500.1", "27500.2",
+        "27600.1", "27600", "27600.2", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -1036,10 +1082,10 @@ def main():
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
-        "security_month": "2026-12-P7",
+        "security_month": "2026-12-P8",
         "server_date": today.isoformat(),
         "min_supported": "1.00",
-        "max_installable_build": "27600",
+        "max_installable_build": "27600.1",
         "supported_versions": supported_list,
         "installable_versions": installable_versions,
         "updates": updates,
