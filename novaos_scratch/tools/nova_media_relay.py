@@ -750,20 +750,38 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
         if rel == "catalog27500.json":
             rel = "catalog.json"
         if rel and ".." not in rel:
-            for base_dir in ("/var/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_out", "/tmp/nosp_repo_27500"):
-                cand = f"{base_dir}/{rel}"
-                if USE_WSL:
-                    r = _run_tool(["cat", cand], timeout=15)
-                    data = r.stdout if r.returncode == 0 else b""
-                elif os.path.exists(cand):
-                    with open(cand, "rb") as f:
-                        data = f.read()
-                else:
+            repo_cache = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "release_27500", "repo_cache")
+            local_cand = os.path.join(repo_cache, rel.replace("/", os.sep))
+            data = b""
+            if os.path.isfile(local_cand):
+                with open(local_cand, "rb") as f:
+                    data = f.read()
+            if not data:
+                try:
+                    req = urllib.request.Request(
+                        f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/{rel}",
+                        headers={"User-Agent": "NovaOS-Relay/1.0"},
+                    )
+                    with urllib.request.urlopen(req, timeout=8) as resp:
+                        if resp.status == 200:
+                            data = resp.read()
+                except Exception:
                     data = b""
-                if data:
-                    ct = "application/json" if rel.endswith(".json") else "application/octet-stream"
-                    self._send(200, ct, data)
-                    return
+            if not data:
+                for base_dir in ("/var/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_out", "/tmp/nosp_repo_27500"):
+                    cand = f"{base_dir}/{rel}"
+                    if USE_WSL:
+                        r = _run_tool(["cat", cand], timeout=15)
+                        data = r.stdout if r.returncode == 0 else b""
+                    elif os.path.exists(cand):
+                        with open(cand, "rb") as f:
+                            data = f.read()
+                    if data:
+                        break
+            if data:
+                ct = "application/json" if rel.endswith(".json") else "application/octet-stream"
+                self._send(200, ct, data)
+                return
         self.send_error(404)
 
     def _send(self, code: int, ct: str, body: bytes):
