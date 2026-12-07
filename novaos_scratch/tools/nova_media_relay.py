@@ -750,7 +750,7 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
         if rel == "catalog27500.json":
             rel = "catalog.json"
         if rel and ".." not in rel:
-            for base_dir in ("/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_out", "/tmp/nosp_repo_27500"):
+            for base_dir in ("/var/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_out", "/tmp/nosp_repo_27500"):
                 cand = f"{base_dir}/{rel}"
                 if USE_WSL:
                     r = _run_tool(["cat", cand], timeout=15)

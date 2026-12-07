@@ -263,79 +263,87 @@ void gfx_blur_rect(int x, int y, int w, int h, int round_r, int blur_r) {
     int x1 = MIN(c.x1, MIN(g_w, x + w));
     int y1 = MIN(c.y1, MIN(g_h, y + h));
     int rw = x1 - x0, rh = y1 - y0;
-    if (rw <= 2 || rh <= 2) return;
+    if (rw <= 3 || rh <= 3) return;
 
-    size_t need = (size_t)rw * (size_t)rh;
+    /* Fast 2x2 downsampled zero-division box blur (keeps Aero Blur fluid on QEMU/UTM SE) */
+    int sw = rw >> 1, sh = rh >> 1;
+    if (sw < 2 || sh < 2) return;
+    size_t need = (size_t)sw * (size_t)sh * 2U;
     if (need > g_blur_cap) {
         uint32_t *nb = realloc(g_blur_tmp, need * 4U);
         if (!nb) return;
         g_blur_tmp = nb;
         g_blur_cap = need;
     }
-
-    int rad = blur_r;
-    if (rad > 12) rad = 12;
-    /* Horizontal sliding-sum pass -> g_blur_tmp */
-    for (int ry = 0; ry < rh; ry++) {
-        const uint32_t *src = g_bb + (size_t)(y0 + ry) * g_w + x0;
-        uint32_t *dst = g_blur_tmp + (size_t)ry * rw;
-        uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
-        for (int kx = 0; kx <= rad && kx < rw; kx++) {
-            uint32_t p = src[kx];
-            sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
-        }
-        for (int rx = 0; rx < rw; rx++) {
-            dst[rx] = 0xFF000000U | ((sr / cnt) << 16) | ((sg / cnt) << 8) | (sb / cnt);
-            int add_x = rx + rad + 1;
-            int rem_x = rx - rad;
-            if (add_x < rw) {
-                uint32_t p = src[add_x];
-                sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
-            }
-            if (rem_x >= 0) {
-                uint32_t p = src[rem_x];
-                sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--;
-            }
+    uint32_t *ds = g_blur_tmp;
+    uint32_t *ht = g_blur_tmp + (size_t)sw * (size_t)sh;
+    for (int sy = 0; sy < sh; sy++) {
+        const uint32_t *r0 = g_bb + (size_t)(y0 + (sy << 1)) * g_w + x0;
+        const uint32_t *r1 = r0 + g_w;
+        uint32_t *d = ds + (size_t)sy * sw;
+        for (int sx = 0; sx < sw; sx++) {
+            int ix = sx << 1;
+            uint32_t p0 = r0[ix], p1 = r0[ix + 1], p2 = r1[ix], p3 = r1[ix + 1];
+            uint32_t rr = (((p0 >> 16) & 0xFFU) + ((p1 >> 16) & 0xFFU) + ((p2 >> 16) & 0xFFU) + ((p3 >> 16) & 0xFFU)) >> 2;
+            uint32_t gg = (((p0 >> 8)  & 0xFFU) + ((p1 >> 8)  & 0xFFU) + ((p2 >> 8)  & 0xFFU) + ((p3 >> 8)  & 0xFFU)) >> 2;
+            uint32_t bb = ((p0 & 0xFFU) + (p1 & 0xFFU) + (p2 & 0xFFU) + (p3 & 0xFFU)) >> 2;
+            d[sx] = 0xFF000000U | (rr << 16) | (gg << 8) | bb;
         }
     }
 
-    /* Vertical sliding-sum pass -> back into g_bb (respecting rounded corner radius) */
+    int rad = (blur_r >> 1);
+    if (rad < 2) rad = 2;
+    if (rad > 6) rad = 6;
+    for (int sy = 0; sy < sh; sy++) {
+        const uint32_t *src = ds + (size_t)sy * sw;
+        uint32_t *dst = ht + (size_t)sy * sw;
+        uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (int kx = 0; kx <= rad && kx < sw; kx++) {
+            uint32_t p = src[kx];
+            sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
+        }
+        for (int sx = 0; sx < sw; sx++) {
+            uint32_t inv = 65536U / cnt;
+            dst[sx] = 0xFF000000U | (((sr * inv) >> 16) << 16) | (((sg * inv) >> 16) << 8) | ((sb * inv) >> 16);
+            int add_x = sx + rad + 1, rem_x = sx - rad;
+            if (add_x < sw) { uint32_t p = src[add_x]; sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++; }
+            if (rem_x >= 0) { uint32_t p = src[rem_x]; sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--; }
+        }
+    }
+
     int r = round_r;
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
-    for (int rx = 0; rx < rw; rx++) {
-        int px = x0 + rx;
-        int dx = px - x;
+    for (int sx = 0; sx < sw; sx++) {
         uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
-        for (int ky = 0; ky <= rad && ky < rh; ky++) {
-            uint32_t p = g_blur_tmp[(size_t)ky * rw + rx];
+        for (int ky = 0; ky <= rad && ky < sh; ky++) {
+            uint32_t p = ht[(size_t)ky * sw + sx];
             sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
         }
-        for (int ry = 0; ry < rh; ry++) {
-            int py = y0 + ry;
-            bool inside = true;
-            if (r > 0) {
-                int dy = py - y;
-                if ((dx < r || dx > w - 1 - r) && (dy < r || dy > h - 1 - r)) {
-                    int cx = (dx < r) ? r : (w - 1 - r);
-                    int cy = (dy < r) ? r : (h - 1 - r);
-                    int ddx = dx - cx, ddy = dy - cy;
-                    if (ddx * ddx + ddy * ddy > r * r) inside = false;
+        int px0 = x0 + (sx << 1);
+        for (int sy = 0; sy < sh; sy++) {
+            uint32_t inv = 65536U / cnt;
+            uint32_t col = 0xFF000000U | (((sr * inv) >> 16) << 16) | (((sg * inv) >> 16) << 8) | ((sb * inv) >> 16);
+            int py0 = y0 + (sy << 1);
+            for (int oy = 0; oy < 2; oy++) {
+                int py = py0 + oy;
+                uint32_t *row = g_bb + (size_t)py * g_w;
+                for (int ox = 0; ox < 2; ox++) {
+                    int px = px0 + ox;
+                    if (r > 0) {
+                        int dx = px - x, dy = py - y;
+                        if ((dx < r || dx > w - 1 - r) && (dy < r || dy > h - 1 - r)) {
+                            int cx = (dx < r) ? r : (w - 1 - r), cy = (dy < r) ? r : (h - 1 - r);
+                            int ddx = dx - cx, ddy = dy - cy;
+                            if (ddx * ddx + ddy * ddy > r * r) continue;
+                        }
+                    }
+                    row[px] = col;
                 }
             }
-            if (inside) {
-                g_bb[(size_t)py * g_w + px] = 0xFF000000U | ((sr / cnt) << 16) | ((sg / cnt) << 8) | (sb / cnt);
-            }
-            int add_y = ry + rad + 1;
-            int rem_y = ry - rad;
-            if (add_y < rh) {
-                uint32_t p = g_blur_tmp[(size_t)add_y * rw + rx];
-                sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++;
-            }
-            if (rem_y >= 0) {
-                uint32_t p = g_blur_tmp[(size_t)rem_y * rw + rx];
-                sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--;
-            }
+            int add_y = sy + rad + 1, rem_y = sy - rad;
+            if (add_y < sh) { uint32_t p = ht[(size_t)add_y * sw + sx]; sr += (p >> 16) & 0xFFU; sg += (p >> 8) & 0xFFU; sb += p & 0xFFU; cnt++; }
+            if (rem_y >= 0) { uint32_t p = ht[(size_t)rem_y * sw + sx]; sr -= (p >> 16) & 0xFFU; sg -= (p >> 8) & 0xFFU; sb -= p & 0xFFU; cnt--; }
         }
     }
 }

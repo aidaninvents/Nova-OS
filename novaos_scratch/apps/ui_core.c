@@ -293,7 +293,7 @@ static void exec_notif_action(const char *action) {
 static int push_eol_status_notif(bool show_toasts) {
     char eol_dt[16] = {0};
     int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
-    if (dleft < 0) {
+    if (dleft <= 0) {
         ui_push_notification("eol-final-upd", "End of Support Reached",
             "Support ended for this build. Final security update has released and App Shop is closed (Terminal: open \"appshop.nosp\" - revive).",
             "update", "Update Now?", true, show_toasts);
@@ -412,7 +412,7 @@ void ui_init(NovaBootInfo *bi) {
     g_snap_preview = 0;
     g_switcher_open = false;
     g_act_banner = !g_state.activated;
-    if (g_state.lock_on_boot && g_state.oobe_done) ui_lock_screen();
+    if (g_state.lock_on_boot && !is_minimal_dot1()) ui_lock_screen();
     snprintf(g_start_search.placeholder, sizeof(g_start_search.placeholder), "Search installed apps...");
 }
 
@@ -787,6 +787,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
 
     uint64_t boot_t = timer_ms();
     uint64_t last_frame = boot_t;
+    uint64_t last_media_poll = 0;
     int last_app_cnt = g_state.installed_count;
     bool running = true;
     bool init_notif_done = false;
@@ -803,6 +804,14 @@ void ui_run_desktop(NovaBootInfo *bi) {
             ui_poll_server_notifications(true);
         } else if (init_notif_done && poll_now - g_last_notif_poll >= 180000 && net_state()->dhcp_ok) {
             ui_poll_server_notifications(true);
+        }
+        if (!g_locked && (last_media_poll == 0 || poll_now - last_media_poll >= 3000)) {
+            last_media_poll = poll_now;
+            char mmsg[160];
+            if (media_poll_changes(mmsg, sizeof(mmsg))) {
+                ui_push_notification("media-detect", "Removable Media Detected",
+                                     mmsg, "files", "Open Files", false, true);
+            }
         }
 
         NovaEvent ev;

@@ -134,6 +134,15 @@ typedef struct {
     int      scroll;
     int      doc_height;
     bool     loading;
+    int      load_pct;
+    uint64_t load_bar_until;
+    char     load_stage[64];
+    bool     show_dom_mode;
+    bool     nav_push_hist;
+    uint8_t  nav_phase;      /* 0=idle, 1=paint 20% & fetch, 2=paint 70% & layout */
+    uint8_t *staged_raw;
+    size_t   staged_rlen;
+    int      staged_http;
     bool     is_youtube;
     bool     use_live_web;
     bool     js_enabled;
@@ -475,13 +484,19 @@ static bool web_fetch_relay(ChromeApp *app, const char *endpoint) {
     return ok;
 }
 
+static uint64_t g_relay_dead_until = 0;
+
 static bool web_open_live(ChromeApp *app, const char *url) {
+    uint64_t now = g_api ? g_api->timer_ms_fn() : 0;
+    if (g_relay_dead_until && now < g_relay_dead_until) return false;
     char eu[512], ep[640];
     url_encode(url, eu, sizeof(eu));
     s_copy(ep, "http://10.0.2.2:8095/web_open?url=", sizeof(ep));
     s_cat(ep, eu, sizeof(ep));
     s_cat(ep, "&w=928", sizeof(ep));
-    return web_fetch_relay(app, ep);
+    if (web_fetch_relay(app, ep)) { g_relay_dead_until = 0; return true; }
+    g_relay_dead_until = now + 20000ULL;
+    return false;
 }
 
 /* ---------- YouTube JSON & Watch Parser (BearSSL HTTPS + Full Relay Streaming) ---------- */
@@ -526,6 +541,8 @@ static bool extract_yt_video_id(const char *url, char *vid, size_t max) {
 
 static void yt_parse_feed_json(ChromeApp *app, const char *html) {
     const char *cur = html;
+    int thumb_cnt = 0;
+    bool thumb_offline = false;
     while (app->yt_cnt < MAX_YT_VIDS) {
         const char *vr = s_find(cur, "\"videoRenderer\":{\"videoId\":\"");
         if (!vr) break;
@@ -567,18 +584,22 @@ static void yt_parse_feed_json(ChromeApp *app, const char *html) {
         s_copy(v->meta, dur[0] ? dur : "HD", sizeof(v->meta));
         if (vw[0]) { s_cat(v->meta, "  •  ", sizeof(v->meta)); s_cat(v->meta, vw, sizeof(v->meta)); }
 
-        char turl[128];
-        s_copy(turl, "https://i.ytimg.com/vi/", sizeof(turl));
-        s_cat(turl, vid, sizeof(turl));
-        s_cat(turl, "/mqdefault.jpg", sizeof(turl));
-        v->thumb = fetch_and_scale_jpg(turl, 240, 135, &v->tw, &v->th);
+        if (!thumb_offline && thumb_cnt < 4) {
+            char turl[128];
+            s_copy(turl, "https://i.ytimg.com/vi/", sizeof(turl));
+            s_cat(turl, vid, sizeof(turl));
+            s_cat(turl, "/mqdefault.jpg", sizeof(turl));
+            v->thumb = fetch_and_scale_jpg(turl, 240, 135, &v->tw, &v->th);
+            if (!v->thumb) thumb_offline = true;
+            thumb_cnt++;
+        }
 
         app->yt_cnt++;
         cur = id_p + 120;
     }
 }
 
-static void yt_add_curated_links_if_empty(ChromeApp *app) {
+static void yt_add_curated_links_if_empty(ChromeApp *app, bool fetch_thumbs) {
     if (app->yt_cnt > 0) return;
     static const char *ids[4] = { "aqz-KE-bpKQ", "dQw4w9WgXcQ", "jNQXAC9IVRw", "M7lc1UVf-VE" };
     static const char *tits[4] = {
@@ -589,6 +610,7 @@ static void yt_add_curated_links_if_empty(ChromeApp *app) {
     };
     static const char *chs[4] = { "Blender Foundation", "Rick Astley", "jawed", "Google for Developers" };
     static const char *mts[4] = { "10:35 • 21M views", "3:33 • 1.5B views", "0:19 • 340M views", "22:24 • 9M views" };
+    bool thumb_offline = !fetch_thumbs;
     for (int i = 0; i < 4; i++) {
         YtVideo *v = &app->yt_vids[app->yt_cnt++];
         m_set(v, 0, sizeof(*v));
@@ -596,12 +618,44 @@ static void yt_add_curated_links_if_empty(ChromeApp *app) {
         s_copy(v->title, tits[i], sizeof(v->title));
         s_copy(v->channel, chs[i], sizeof(v->channel));
         s_copy(v->meta, mts[i], sizeof(v->meta));
-        char turl[128];
-        s_copy(turl, "https://i.ytimg.com/vi/", sizeof(turl));
-        s_cat(turl, v->video_id, sizeof(turl));
-        s_cat(turl, "/mqdefault.jpg", sizeof(turl));
-        v->thumb = fetch_and_scale_jpg(turl, 240, 135, &v->tw, &v->th);
+        if (!thumb_offline) {
+            char turl[128];
+            s_copy(turl, "https://i.ytimg.com/vi/", sizeof(turl));
+            s_cat(turl, v->video_id, sizeof(turl));
+            s_cat(turl, "/mqdefault.jpg", sizeof(turl));
+            v->thumb = fetch_and_scale_jpg(turl, 240, 135, &v->tw, &v->th);
+            if (!v->thumb) thumb_offline = true;
+        }
     }
+}
+
+static void layout_dom(ChromeApp *app, int bw);
+
+static void yt_build_home_dom(ChromeApp *app, bool fetch_thumbs) {
+    s_copy(app->title, "YouTube - Nova Chrome", sizeof(app->title));
+    yt_add_curated_links_if_empty(app, fetch_thumbs);
+    add_dom(app, DOM_YT_HERO, "YouTube on Nova OS", "", "", 0);
+    add_dom(app, DOM_YT_SEARCH_BAR, app->page_search, "", "Search YouTube videos...", 0);
+    add_dom(app, DOM_LINK, "Sync Live YouTube Feed (HTTPS)", "https://www.youtube.com/?live=1", "", 0);
+    add_dom(app, DOM_H2, "Recommended & Live Videos (Click any video to Watch in HD)", "", "", 0);
+    for (int i = 0; i < app->yt_cnt; i++) {
+        YtVideo *v = &app->yt_vids[i];
+        char href[96];
+        s_copy(href, "https://www.youtube.com/watch?v=", sizeof(href));
+        s_cat(href, v->video_id, sizeof(href));
+        int idx = add_dom(app, DOM_YT_CARD, v->title, href, v->meta, (i % 2) + 1);
+        if (idx >= 0) {
+            s_copy(app->dom[idx].extra, v->channel, sizeof(app->dom[idx].extra));
+            if (v->meta[0]) { s_cat(app->dom[idx].extra, " • ", sizeof(app->dom[idx].extra)); s_cat(app->dom[idx].extra, v->meta, sizeof(app->dom[idx].extra)); }
+            app->dom[idx].argb = v->thumb;
+            app->dom[idx].img_w = v->tw;
+            app->dom[idx].img_h = v->th;
+            v->thumb = NULL;
+        }
+    }
+    app->http_status = 200;
+    s_copy(app->status, "Ready • Instant YouTube Home (click video or Sync Live)", sizeof(app->status));
+    layout_dom(app, 928);
 }
 
 static void yt_load_pcm_at(ChromeApp *app, int start_sec, int secs) {
@@ -849,7 +903,7 @@ static void yt_load_watch(ChromeApp *app, const char *vid, const char *html) {
     }
 
     yt_parse_feed_json(app, html);
-    yt_add_curated_links_if_empty(app);
+    yt_add_curated_links_if_empty(app, true);
 
     add_dom(app, DOM_YT_HERO, "YouTube Player", "", "", 0);
     add_dom(app, DOM_YT_SEARCH_BAR, app->page_search, "", "Search YouTube...", 0);
@@ -921,7 +975,7 @@ uint32_t *image_fetch_decode(const char *url, int32_t *out_w, int32_t *out_h) {
         return cg_decode_data_uri(url, out_w, out_h);
     }
     if (!g_api || !g_api->http_get_fn) return NULL;
-    if (g_lh_fetch_cnt >= 10) return NULL;
+    if (g_lh_fetch_cnt >= 16) return NULL;
     g_lh_fetch_cnt++;
     uint8_t *raw = NULL; size_t sz = 0; int st = 0; char err[64] = {0};
     if (!g_api->http_get_fn(url, &raw, &sz, &st, err, sizeof(err)) || !raw) return NULL;
@@ -1304,6 +1358,20 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
                             }
                         }
                     }
+                } else if (s_starts_ci(tag, "textarea")) {
+                    FLUSH_ACC();
+                    char ph[64], nm[48], val[64];
+                    parse_attr(tag, "name", nm, sizeof(nm));
+                    parse_attr(tag, "placeholder", ph, sizeof(ph));
+                    parse_attr(tag, "value", val, sizeof(val));
+                    int idx = add_dom(app, DOM_INPUT, nm[0] ? nm : "q", form_action, ph[0] ? ph : "Type search or text...", 0);
+                    if (idx >= 0) {
+                        s_copy(app->dom[idx].action, form_action, sizeof(app->dom[idx].action));
+                        if (val[0]) s_copy(app->dom[idx].val, val, sizeof(app->dom[idx].val));
+                        app->dom[idx].align = cur_align;
+                        app->dom[idx].inline_grp = cur_inline_grp;
+                        if (pending_id[0]) { s_copy(app->dom[idx].elem_id, pending_id, 48); pending_id[0] = '\0'; }
+                    }
                 } else if (s_starts_ci(tag, "button")) {
                     FLUSH_ACC();
                     int idx = add_dom(app, DOM_BUTTON, "Run / Submit", form_action, "", 0);
@@ -1328,18 +1396,26 @@ static void parse_html_dom(ChromeApp *app, const char *base_url, const char *htm
                     char src[220], alt[64];
                     parse_attr(tag, "src", src, sizeof(src));
                     parse_attr(tag, "alt", alt, sizeof(alt));
-                    if (src[0] && imgs_loaded < 5) {
+                    if (src[0] && imgs_loaded < 12) {
                         char iurl[256]; resolve_url(base_url, src, iurl, sizeof(iurl));
-                        if (s_find_ci(iurl, ".jpg") || s_find_ci(iurl, ".jpeg")) {
-                            int iw = 0, ih = 0;
-                            uint32_t *pix = fetch_and_scale_jpg(iurl, 320, 0, &iw, &ih);
+                        int iw = 0, ih = 0;
+                        uint32_t *pix = image_fetch_decode(iurl, &iw, &ih);
+                        if (pix && iw > 0 && ih > 0) {
+                            if (iw > 380 && g_api && g_api->scale_argb_fn) {
+                                int nh = (ih * 380) / iw;
+                                if (nh < 1) nh = 1;
+                                uint32_t *sc = g_api->scale_argb_fn(pix, iw, ih, 380, nh);
+                                if (sc) { g_api->free_fn(pix); pix = sc; iw = 380; ih = nh; }
+                            }
                             int idx = add_dom(app, DOM_IMG, alt[0] ? alt : "Image", href_buf[0] ? href_buf : iurl, "", 0);
-                            if (pix && idx >= 0) {
+                            if (idx >= 0) {
                                 app->dom[idx].argb = pix;
                                 app->dom[idx].img_w = iw;
                                 app->dom[idx].img_h = ih;
                                 app->dom[idx].align = cur_align;
                                 app->dom[idx].inline_grp = cur_inline_grp;
+                            } else {
+                                g_api->free_fn(pix);
                             }
                             imgs_loaded++;
                         } else if (alt[0]) {
@@ -1476,6 +1552,8 @@ static void layout_dom(ChromeApp *app, int bw) {
     app->doc_height = y + 28;
 }
 
+static void chrome_navigate_now(ChromeApp *app, const char *url);
+
 static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) {
     if (!target || !*target) return;
     if (s_starts_ci(target, "javascript:")) {
@@ -1496,16 +1574,114 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         s_cat(url, target, sizeof(url));
     }
 
+    if (app->staged_raw) { g_api->free_fn(app->staged_raw); app->staged_raw = NULL; app->staged_rlen = 0; }
     if (push_hist && app->hist_cnt < 8 && app->url[0] && s_cmp(app->url, url) != 0) {
         s_copy(app->hist[app->hist_cnt++], app->url, 320);
     }
     s_copy(app->url, url, sizeof(app->url));
     app->url_len = (int)s_len(app->url);
-    s_copy(app->status, "Loading...", sizeof(app->status));
-    if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] nav start %s\n", url);
+    s_copy(app->pending_nav, url, sizeof(app->pending_nav));
+    app->nav_phase = 1;
+    app->defer_cnt = 0;
+    app->loading = true;
+    app->load_pct = 20;
+    app->load_bar_until = 0;
+    s_copy(app->load_stage, "Connecting...", sizeof(app->load_stage));
+    s_copy(app->status, "Loading 20% • Connecting...", sizeof(app->status));
+}
+
+static void chrome_finish_loaded_doc(ChromeApp *app) {
+    uint8_t *raw = app->staged_raw;
+    size_t rlen = app->staged_rlen;
+    int st = app->staged_http;
+    app->staged_raw = NULL;
+    app->staged_rlen = 0;
+    app->staged_http = 0;
+    app->nav_phase = 0;
+    if (!raw) {
+        app->loading = false;
+        app->load_pct = 100;
+        app->load_bar_until = g_api->timer_ms_fn() + 700ULL;
+        return;
+    }
+
+    char *html = (char *)g_api->malloc_fn(rlen + 1);
+    if (html) {
+        m_cpy(html, raw, rlen);
+        html[rlen] = '\0';
+
+        if (app->is_youtube) {
+            char vid[20];
+            if (extract_yt_video_id(app->url, vid, sizeof(vid))) {
+                yt_load_watch(app, vid, html);
+            } else {
+                yt_parse_feed_json(app, html);
+                yt_build_home_dom(app, true);
+            }
+        } else {
+            s_copy(app->title, "Nova Chrome", sizeof(app->title));
+            g_lh_fetch_cnt = 0;
+            parse_html_dom(app, app->url, html, rlen);
+            g_lh_fetch_cnt = 0;
+            chrome_run_scripts(app, app->url, html, rlen);
+            int bi_rc = browser_init(944, 530);
+            if (bi_rc == 0 && browser_load_html(html, app->url) == 0) {
+                app->lh_active = true;
+                app->doc_height = browser_get_height();
+                if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] load_html ok h=%d dom=%d\n", app->doc_height, app->dom_cnt);
+            } else if (app->js_enabled) {
+                for (int si = 0; si < app->ext_script_cnt; si++) {
+                    uint8_t *sd = NULL; size_t sl = 0; int sst = 0; char serr[64] = {0};
+                    if (g_api->http_get_fn(app->ext_scripts[si], &sd, &sl, &sst, serr, sizeof(serr)) && sd) {
+                        if (sst == 200 && sl > 0 && sl < 262144) chrome_js_eval(app, (const char *)sd, sl);
+                        g_api->free_fn(sd);
+                    }
+                }
+            }
+            if (app->dom_cnt == 0 && !app->lh_active) {
+                add_dom(app, DOM_H2, "Loaded Document", "", "", 0);
+                add_dom(app, DOM_P, html, "", "", 0);
+            }
+        }
+        g_api->free_fn(html);
+    }
+    g_api->free_fn(raw);
+
+    char num[16]; i_toa(st, num, sizeof(num));
+    s_copy(app->status, "HTTP ", sizeof(app->status));
+    s_cat(app->status, num, sizeof(app->status));
+    s_cat(app->status, " • ", sizeof(app->status));
+    i_toa((int64_t)(rlen / 1024), num, sizeof(num));
+    s_cat(app->status, num, sizeof(app->status));
+    s_cat(app->status, " KB • ", sizeof(app->status));
+    if (app->lh_active && !app->show_dom_mode) {
+        s_cat(app->status, "Live HTML5+CSS3", sizeof(app->status));
+    } else {
+        i_toa(app->dom_cnt, num, sizeof(num));
+        s_cat(app->status, num, sizeof(app->status));
+        s_cat(app->status, " Elements", sizeof(app->status));
+    }
+    if (app->js_enabled) {
+        s_cat(app->status, " | JS:", sizeof(app->status));
+        i_toa(app->js_exec_cnt, num, sizeof(num));
+        s_cat(app->status, num, sizeof(app->status));
+    }
+    layout_dom(app, 928);
+    app->loading = false;
+    app->load_pct = 100;
+    app->load_bar_until = g_api->timer_ms_fn() + 1000ULL;
+    s_copy(app->load_stage, "Loaded", sizeof(app->load_stage));
+}
+
+static void chrome_navigate_now(ChromeApp *app, const char *url) {
+    s_copy(app->url, url, sizeof(app->url));
+    app->url_len = (int)s_len(app->url);
+    s_copy(app->status, "Loading 35% • Fetching Live Page...", sizeof(app->status));
     clear_dom(app);
     chrome_js_reset(app);
     app->loading = true;
+    app->load_pct = 35;
+    app->nav_phase = 0;
 
     if (s_starts_ci(app->url, "chrome://css")) {
         static const char *CSS_DEMO =
@@ -1550,14 +1726,18 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
             "<script>const ver='ES2023'; Promise.resolve(42).then(v=>console.log(`chrome://css ready (${ver}, probe=${v})`));</script>"
             "</body></html>";
         app->loading = false;
+        app->load_pct = 100;
+        app->load_bar_until = g_api->timer_ms_fn() + 800ULL;
         app->http_status = 200;
         app->is_youtube = false;
         g_lh_fetch_cnt = 0;
         chrome_run_scripts(app, app->url, CSS_DEMO, s_len(CSS_DEMO));
+        parse_html_dom(app, app->url, CSS_DEMO, s_len(CSS_DEMO));
         if (browser_init(944, 530) == 0 && browser_load_html(CSS_DEMO, app->url) == 0) {
             app->lh_active = true;
             app->doc_height = browser_get_height();
         }
+        layout_dom(app, 928);
         s_copy(app->status, "HTTP 200 • HTML5 + CSS3 + TTF + SVG + QuickJS ES2023", sizeof(app->status));
         return;
     }
@@ -1581,6 +1761,8 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
             "<script>Promise.resolve('Microtask Promise.then()').then(tag => document.write(`<p>${tag} + template literals active in bare-metal Nova Chrome!</p>`));</script>"
             "</body></html>";
         app->loading = false;
+        app->load_pct = 100;
+        app->load_bar_until = g_api->timer_ms_fn() + 700ULL;
         app->http_status = 200;
         app->is_youtube = false;
         parse_html_dom(app, app->url, JS_DEMO, s_len(JS_DEMO));
@@ -1591,20 +1773,31 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
 
     app->is_youtube = (s_find_ci(app->url, "youtube.com") != NULL || s_find_ci(app->url, "youtu.be") != NULL);
 
-    /* For any non-YouTube website, prefer live Chromium CDP tile renderer when Relay 8095 is active */
+    if (app->is_youtube && (s_cmp(app->url, "https://www.youtube.com/") == 0 || s_cmp(app->url, "https://www.youtube.com") == 0)) {
+        app->loading = false;
+        app->load_pct = 100;
+        app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
+        yt_build_home_dom(app, false);
+        return;
+    }
+
     if (!app->is_youtube && app->use_live_web) {
         if (web_open_live(app, app->url)) {
             app->loading = false;
+            app->load_pct = 100;
+            app->load_bar_until = g_api->timer_ms_fn() + 800ULL;
             return;
         }
     }
 
     uint8_t *raw = NULL; size_t rlen = 0; int st = 0; char err[128] = {0};
     bool ok = g_api->http_get_fn(app->url, &raw, &rlen, &st, err, sizeof(err));
-    app->loading = false;
     app->http_status = st;
 
     if (!ok || !raw) {
+        app->loading = false;
+        app->load_pct = 100;
+        app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
         if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] nav fail %s (%s)\n", app->url, err);
         s_copy(app->title, "Connection Failed", sizeof(app->title));
         s_copy(app->status, err[0] ? err : "HTTPS fetch error", sizeof(app->status));
@@ -1616,72 +1809,20 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         return;
     }
 
-    char *html = (char *)g_api->malloc_fn(rlen + 1);
-    if (html) {
-        m_cpy(html, raw, rlen);
-        html[rlen] = '\0';
-
-        if (app->is_youtube) {
-            char vid[20];
-            if (extract_yt_video_id(app->url, vid, sizeof(vid))) {
-                yt_load_watch(app, vid, html);
-            } else {
-                s_copy(app->title, "YouTube - Nova Chrome", sizeof(app->title));
-                yt_parse_feed_json(app, html);
-                yt_add_curated_links_if_empty(app);
-                add_dom(app, DOM_YT_HERO, "YouTube on Nova OS", "", "", 0);
-                add_dom(app, DOM_YT_SEARCH_BAR, app->page_search, "", "Search YouTube videos...", 0);
-                add_dom(app, DOM_H2, "Recommended & Live Videos (Click any video to Watch in HD)", "", "", 0);
-                for (int i = 0; i < app->yt_cnt; i++) {
-                    YtVideo *v = &app->yt_vids[i];
-                    char href[96];
-                    s_copy(href, "https://www.youtube.com/watch?v=", sizeof(href));
-                    s_cat(href, v->video_id, sizeof(href));
-                    int idx = add_dom(app, DOM_YT_CARD, v->title, href, v->meta, (i % 2) + 1);
-                    if (idx >= 0) {
-                        s_copy(app->dom[idx].extra, v->channel, sizeof(app->dom[idx].extra));
-                        if (v->meta[0]) { s_cat(app->dom[idx].extra, " • ", sizeof(app->dom[idx].extra)); s_cat(app->dom[idx].extra, v->meta, sizeof(app->dom[idx].extra)); }
-                        app->dom[idx].argb = v->thumb;
-                        app->dom[idx].img_w = v->tw;
-                        app->dom[idx].img_h = v->th;
-                        v->thumb = NULL;
-                    }
-                }
-            }
-        } else {
-            s_copy(app->title, "Nova Chrome", sizeof(app->title));
-            g_lh_fetch_cnt = 0;
-            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] run_scripts rlen=%u\n", (unsigned)rlen);
-            chrome_run_scripts(app, app->url, html, rlen);
-            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] scripts_done -> browser_init\n");
-            int bi_rc = browser_init(944, 530);
-            if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] browser_init=%d -> load_html\n", bi_rc);
-            if (bi_rc == 0 && browser_load_html(html, app->url) == 0) {
-                app->lh_active = true;
-                app->doc_height = browser_get_height();
-                if (g_api && g_api->log_fn) g_api->log_fn("[CHROME] load_html ok h=%d\n", app->doc_height);
-            } else {
-                parse_html_dom(app, app->url, html, rlen);
-                if (app->js_enabled) {
-                    for (int si = 0; si < app->ext_script_cnt; si++) {
-                        uint8_t *sd = NULL; size_t sl = 0; int sst = 0; char serr[64] = {0};
-                        if (g_api->http_get_fn(app->ext_scripts[si], &sd, &sl, &sst, serr, sizeof(serr)) && sd) {
-                            if (sst == 200 && sl > 0 && sl < 262144) {
-                                chrome_js_eval(app, (const char *)sd, sl);
-                            }
-                            g_api->free_fn(sd);
-                        }
-                    }
-                }
-                if (app->dom_cnt == 0) {
-                    add_dom(app, DOM_H2, "Loaded Document", "", "", 0);
-                    add_dom(app, DOM_P, html, "", "", 0);
-                }
-            }
-        }
-        g_api->free_fn(html);
+    app->staged_raw = raw;
+    app->staged_rlen = rlen;
+    app->staged_http = st;
+    app->nav_phase = 2;
+    app->defer_cnt = 0;
+    app->load_pct = 72;
+    s_copy(app->load_stage, "Decoding Images & Elements...", sizeof(app->load_stage));
+    s_copy(app->status, "Loading 72% • Decoding Images & Elements...", sizeof(app->status));
+    return;
+    if (0) {
+        char *html = (char *)g_api->malloc_fn(rlen + 1);
+        if (html) { g_api->free_fn(html); }
+        g_api->free_fn(raw);
     }
-    g_api->free_fn(raw);
 
     char num[16]; i_toa(st, num, sizeof(num));
     s_copy(app->status, "HTTP ", sizeof(app->status));
@@ -1777,17 +1918,28 @@ static void fmt_mmss(int sec, char *out, size_t max) {
     s_copy(out, m, max); s_cat(out, ":", max); s_cat(out, s, max);
 }
 
+static int chrome_first_input_idx(const ChromeApp *app) {
+    for (int i = 0; i < app->dom_cnt; i++) {
+        if (app->dom[i].kind == DOM_INPUT) return i;
+    }
+    return -1;
+}
+
 static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     (void)win;
     ChromeApp *app = g_app;
     if (!app) return;
-    if (app->pending_nav[0]) {
+    if (app->nav_phase == 1 && app->pending_nav[0]) {
         if (app->defer_cnt++ >= 1) {
             char u[320];
             s_copy(u, app->pending_nav, sizeof(u));
             app->pending_nav[0] = '\0';
             app->defer_cnt = 0;
-            chrome_navigate(app, u, false);
+            chrome_navigate_now(app, u);
+        }
+    } else if (app->nav_phase == 2) {
+        if (app->defer_cnt++ >= 1) {
+            chrome_finish_loaded_doc(app);
         }
     }
     yt_tick_playback(app);
@@ -1828,17 +1980,29 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     g_api->clip_pop_fn();
     g_api->draw_button_fn(bx + bw - 74, by + 38, 62, 30, "Go", true, mx, my);
 
-    /* Quick Bookmarks + Live Web Engine Toggle */
-    g_api->draw_button_fn(bx + 12,  by + 74, 96,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 114, by + 74, 108, 26, "Watch Demo", app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 228, by + 74, 98,  26, "Wikipedia",  false, mx, my);
-    g_api->draw_button_fn(bx + 332, by + 74, 86,  26, "Google",     false, mx, my);
-    g_api->draw_button_fn(bx + 424, by + 74, 86,  26, "Example",    false, mx, my);
-    g_api->draw_button_fn(bx + 516, by + 74, 118, 26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
-    g_api->draw_button_fn(bx + 640, by + 74, 96,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
-    g_api->draw_button_fn(bx + 742, by + 74, 72,  26, "JS Test", false, mx, my);
-    g_api->draw_button_fn(bx + bw - 134, by + 74, 58, 26, "^ Pg",  false, mx, my);
-    g_api->draw_button_fn(bx + bw - 70,  by + 74, 58, 26, "v Pg",  false, mx, my);
+    /* Quick Bookmarks + Live Web / JS / Elements Toggle */
+    g_api->draw_button_fn(bx + 12,  by + 74, 84,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
+    g_api->draw_button_fn(bx + 100, by + 74, 92,  26, "Watch Demo", app->player.active, mx, my);
+    g_api->draw_button_fn(bx + 196, by + 74, 84,  26, "Wikipedia",  false, mx, my);
+    g_api->draw_button_fn(bx + 284, by + 74, 74,  26, "Google",     false, mx, my);
+    g_api->draw_button_fn(bx + 362, by + 74, 74,  26, "Example",    false, mx, my);
+    g_api->draw_button_fn(bx + 440, by + 74, 96,  26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
+    g_api->draw_button_fn(bx + 540, by + 74, 72,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
+    g_api->draw_button_fn(bx + 616, by + 74, 68,  26, "JS Test", false, mx, my);
+    g_api->draw_button_fn(bx + 688, by + 74, 98,  26, app->show_dom_mode ? "View: DOM" : "View: Live", app->show_dom_mode, mx, my);
+    g_api->draw_button_fn(bx + bw - 126, by + 74, 54, 26, "^ Pg",  false, mx, my);
+    g_api->draw_button_fn(bx + bw - 68,  by + 74, 56, 26, "v Pg",  false, mx, my);
+
+    /* Animated Loading Progress Bar */
+    uint64_t now_ms = g_api->timer_ms_fn();
+    if (app->loading || (app->load_bar_until > 0 && now_ms < app->load_bar_until)) {
+        int pct = app->loading ? app->load_pct : 100;
+        if (pct < 8) pct = 8;
+        if (pct > 100) pct = 100;
+        int fill_w = (bw * pct) / 100;
+        g_api->fill_rect_fn(bx, by + 104, bw, 4, dk ? 0xFF334155U : 0xFFCBD5E1U);
+        g_api->fill_rect_fn(bx, by + 104, fill_w, 4, pct >= 100 ? 0xFF22C55EU : 0xFF0EA5E9U);
+    }
 
     /* Document Viewport */
     int vx = bx + 8, vy = by + 112, vw = bw - 16, vh = bh - 120;
@@ -1868,9 +2032,29 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
         return;
     }
 
-    /* Path B: Native Full HTML5 + CSS3 Layout Engine (LiteHTML + Gumbo) */
-    if (app->lh_active) {
-        g_lh_vx = vx; g_lh_vy = vy; g_lh_vw = vw; g_lh_vh = vh;
+    /* Path B: Native Full HTML5 + CSS3 Layout Engine (LiteHTML + Gumbo + Interactive Page Inputs) */
+    if (app->lh_active && !app->show_dom_mode) {
+        int fi = chrome_first_input_idx(app);
+        int bar_h = (fi >= 0) ? 42 : 0;
+        if (bar_h > 0) {
+            const DomNode *in1 = &app->dom[fi];
+            g_api->fill_rect_fn(vx, vy, vw, 42, dk ? 0xFF172033U : 0xFFF1F5F9U);
+            g_api->fill_rect_fn(vx, vy + 41, vw, 1, bdr);
+            g_api->draw_text_fn(F12_REG, vx + 10, vy + 14, sub, "Textbox:");
+            g_api->fill_rrect_fn(vx + 72, vy + 6, 380, 30, 6, in1->focused ? C_ACCENT : bdr);
+            g_api->fill_rrect_fn(vx + 73, vy + 7, 378, 28, 5, page);
+            char idisp[160];
+            if (in1->val[0]) {
+                s_copy(idisp, in1->val, sizeof(idisp));
+                if (in1->focused && ((now_ms / 450ULL) & 1ULL)) s_cat(idisp, "|", sizeof(idisp));
+                g_api->draw_text_fn(F12_REG, vx + 82, vy + 14, fg, idisp);
+            } else {
+                g_api->draw_text_fn(F12_REG, vx + 82, vy + 14, sub, in1->focused ? "|" : (in1->extra[0] ? in1->extra : "Click to type..."));
+            }
+            g_api->draw_button_fn(vx + 460, vy + 6, 118, 30, "Submit Query", true, mx, my);
+            g_api->draw_button_fn(vx + vw - 148, vy + 6, 138, 30, "Elements & Images", false, mx, my);
+        }
+        g_lh_vx = vx; g_lh_vy = vy + bar_h; g_lh_vw = vw; g_lh_vh = vh - bar_h;
         g_lh_clip_active = false;
         browser_render(0, app->scroll);
         if (g_lh_clip_active) {
@@ -2182,27 +2366,32 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
 
     app->url_focus = pt_in(ev->mx, ev->my, bx + 84, by + 38, bw - 166, 30);
 
-    if (pt_in(ev->mx, ev->my, bx + 12,  by + 74, 96,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 114, by + 74, 108, 26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 228, by + 74, 98,  26)) { chrome_navigate(app, "https://en.wikipedia.org/wiki/Operating_system", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 332, by + 74, 86,  26)) { chrome_navigate(app, "https://www.google.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 424, by + 74, 86,  26)) { chrome_navigate(app, "https://example.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 516, by + 74, 118, 26)) {
+    if (pt_in(ev->mx, ev->my, bx + 12,  by + 74, 84,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 100, by + 74, 92,  26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 196, by + 74, 84,  26)) { chrome_navigate(app, "https://en.wikipedia.org/wiki/Operating_system", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 284, by + 74, 74,  26)) { chrome_navigate(app, "https://www.google.com/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 362, by + 74, 74,  26)) { chrome_navigate(app, "https://example.com/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 440, by + 74, 96,  26)) {
         app->use_live_web = !app->use_live_web;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 640, by + 74, 96, 26)) {
+    if (pt_in(ev->mx, ev->my, bx + 540, by + 74, 72, 26)) {
         app->js_enabled = !app->js_enabled;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 742, by + 74, 72, 26)) {
+    if (pt_in(ev->mx, ev->my, bx + 616, by + 74, 68, 26)) {
         chrome_navigate(app, "chrome://js", true);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + bw - 134, by + 74, 58, 26)) { app->scroll = (app->scroll > 220) ? app->scroll - 220 : 0; return; }
-    if (pt_in(ev->mx, ev->my, bx + bw - 70,  by + 74, 58, 26)) { app->scroll += 220; return; }
+    if (pt_in(ev->mx, ev->my, bx + 688, by + 74, 98, 26)) {
+        app->show_dom_mode = !app->show_dom_mode;
+        app->scroll = 0;
+        return;
+    }
+    if (pt_in(ev->mx, ev->my, bx + bw - 126, by + 74, 54, 26)) { app->scroll = (app->scroll > 220) ? app->scroll - 220 : 0; return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 68,  by + 74, 56, 26)) { app->scroll += 220; return; }
 
     int vx = bx + 8, vy = by + 112, vw = bw - 16, vh = bh - 120;
     if (!pt_in(ev->mx, ev->my, vx, vy, vw, vh)) return;
@@ -2243,8 +2432,24 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         return;
     }
 
-    if (app->lh_active) {
-        int r = browser_on_click(ev->mx - vx, ev->my - vy);
+    if (app->lh_active && !app->show_dom_mode) {
+        int fi = chrome_first_input_idx(app);
+        int bar_h = (fi >= 0) ? 42 : 0;
+        if (bar_h > 0 && ev->my < vy + bar_h) {
+            if (pt_in(ev->mx, ev->my, vx + 72, vy + 6, 380, 30)) {
+                app->page_search_focus = false;
+                if (app->focus_dom_idx >= 0 && app->focus_dom_idx < app->dom_cnt) app->dom[app->focus_dom_idx].focused = false;
+                app->focus_dom_idx = fi;
+                app->dom[fi].focused = true;
+            } else if (pt_in(ev->mx, ev->my, vx + 460, vy + 6, 118, 30)) {
+                submit_native_form(app, fi);
+            } else if (pt_in(ev->mx, ev->my, vx + vw - 148, vy + 6, 138, 30)) {
+                app->show_dom_mode = true;
+                app->scroll = 0;
+            }
+            return;
+        }
+        int r = browser_on_click(ev->mx - vx, ev->my - (vy + bar_h));
         if (r == 2) {
             const char *nu = browser_get_pending_url();
             if (nu && *nu) {
@@ -2367,6 +2572,7 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
 static void chrome_close(void *win) {
     (void)win;
     if (g_app) {
+        if (g_app->staged_raw) { g_api->free_fn(g_app->staged_raw); g_app->staged_raw = NULL; }
         chrome_js_destroy(g_app);
         if (g_app->player.pcm_buf) { g_api->free_fn(g_app->player.pcm_buf); g_app->player.pcm_buf = NULL; }
         clear_dom(g_app);
@@ -2386,7 +2592,15 @@ void app_main(const NovaAppApi *api, const char *arg) {
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
     g_app->url_len = (int)s_len(g_app->url);
-    s_copy(g_app->status, "Connecting via BearSSL TLS / Relay...", sizeof(g_app->status));
-    s_copy(g_app->pending_nav, g_app->url, sizeof(g_app->pending_nav));
+    if (s_cmp(g_app->url, "https://www.youtube.com/") == 0) {
+        g_app->is_youtube = true;
+        yt_build_home_dom(g_app, false);
+    } else {
+        s_copy(g_app->status, "Loading 20% • Connecting...", sizeof(g_app->status));
+        s_copy(g_app->pending_nav, g_app->url, sizeof(g_app->pending_nav));
+        g_app->nav_phase = 1;
+        g_app->loading = true;
+        g_app->load_pct = 20;
+    }
     api->win_create_fn("chrome", "Nova Chrome (.NOSP) - Bare-Metal HTML5 + ES2023", 960, 650, g_app, chrome_render, chrome_ev, chrome_close);
 }

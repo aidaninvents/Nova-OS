@@ -131,10 +131,12 @@ static void iso_extract_rr_nm(const uint8_t *rec, uint8_t rec_len, uint8_t id_le
     }
 }
 
+static uint32_t g_media_gen = 1;
+
 static int iso_parse_dir(uint32_t lba, uint32_t sz, const char *prefix, NovaMediaFile *out, int max_n) {
     if (!g_dvd.present || !lba || !sz) return 0;
     uint32_t secs = (sz + 2047U) / 2048U;
-    if (secs > 16) secs = 16;
+    if (secs > 512) secs = 512;
     uint8_t secbuf[2048];
     int cnt = 0;
     for (uint32_t s = 0; s < secs && cnt < max_n; s++) {
@@ -180,7 +182,7 @@ static int iso_parse_dir(uint32_t lba, uint32_t sz, const char *prefix, NovaMedi
 
 static bool iso_find_file(uint32_t dir_lba, uint32_t dir_sz, const char *name, uint32_t *out_lba, uint32_t *out_sz, bool *out_dir) {
     uint32_t secs = (dir_sz + 2047U) / 2048U;
-    if (secs > 16) secs = 16;
+    if (secs > 512) secs = 512;
     uint8_t secbuf[2048];
     for (uint32_t s = 0; s < secs; s++) {
         if (!atapi_read_sector(dir_lba + s, secbuf)) break;
@@ -465,109 +467,183 @@ static uint32_t usb_part_base(void) {
     return p1_lba;
 }
 
-static int usb_list_root(NovaMediaFile *out, int max_n) {
-    if (g_usb_disk_idx < 0) return 0;
-    uint32_t base = usb_part_base();
-    uint8_t bpb[512];
-    if (!usb_read_sec(base, bpb)) return 0;
-    uint16_t res = 1; memcpy(&res, bpb + 14, 2);
-    uint8_t nfats = bpb[16], spc = bpb[13] ? bpb[13] : 1;
-    uint16_t root_ents = 0; memcpy(&root_ents, bpb + 17, 2);
-    uint16_t fatsz16 = 0; memcpy(&fatsz16, bpb + 22, 2);
-    uint32_t fatsz32 = 0; memcpy(&fatsz32, bpb + 36, 4);
-    uint32_t fatsz = fatsz16 ? fatsz16 : fatsz32;
-    uint32_t root_lba = base + res + (uint32_t)nfats * fatsz;
-    uint32_t root_secs = root_ents ? ((uint32_t)root_ents * 32U + 511U) / 512U : spc;
-    if (fatsz16 == 0) {
-        uint32_t rc = 2; memcpy(&rc, bpb + 44, 4);
-        root_lba += (rc >= 2 ? (rc - 2) * spc : 0);
-    }
+typedef struct {
+    bool     is_fat32;
+    uint8_t  spc;
+    uint32_t fat_lba;
+    uint32_t root_lba;
+    uint32_t root_secs;
+    uint32_t root_clus;
+    uint32_t data_lba;
+} UsbFatVol;
 
-    int cnt = 0; uint8_t sec[512];
-    char lfn[128] = {0};
-    for (uint32_t s = 0; s < root_secs && cnt < max_n; s++) {
-        if (!usb_read_sec(root_lba + s, sec)) break;
-        for (int i = 0; i < 16 && cnt < max_n; i++) {
-            const uint8_t *de = sec + i * 32;
-            if (de[0] == 0x00) return cnt;
-            if (de[0] == 0xE5) { lfn[0] = '\0'; continue; }
-            if (de[11] == 0x0F) { vfat_lfn_piece(de, lfn); continue; }
-            if (de[11] & 0x08) { lfn[0] = '\0'; continue; }
-            char nm[96];
-            if (lfn[0]) snprintf(nm, sizeof(nm), "%s", lfn);
-            else fat_short_name(de, nm, sizeof(nm));
-            lfn[0] = '\0';
-            NovaMediaFile *f = &out[cnt++];
-            memset(f, 0, sizeof(*f));
-            snprintf(f->name, sizeof(f->name), "%s", nm);
-            snprintf(f->path, sizeof(f->path), "%s", nm);
-            f->is_dir = (de[11] & 0x10) != 0;
-            memcpy(&f->size, de + 28, 4);
-        }
-    }
-    return cnt;
-}
-
-static bool usb_read_file(const char *target, uint8_t **data_out, size_t *sz_out) {
+static bool usb_mount_fat(UsbFatVol *v) {
     if (g_usb_disk_idx < 0) return false;
     uint32_t base = usb_part_base();
     uint8_t bpb[512];
     if (!usb_read_sec(base, bpb)) return false;
+    if (bpb[510] != 0x55 || bpb[511] != 0xAA) return false;
     uint16_t res = 1; memcpy(&res, bpb + 14, 2);
     uint8_t nfats = bpb[16], spc = bpb[13] ? bpb[13] : 1;
     uint16_t root_ents = 0; memcpy(&root_ents, bpb + 17, 2);
     uint16_t fatsz16 = 0; memcpy(&fatsz16, bpb + 22, 2);
     uint32_t fatsz32 = 0; memcpy(&fatsz32, bpb + 36, 4);
     uint32_t fatsz = fatsz16 ? fatsz16 : fatsz32;
-    uint32_t fat_lba = base + res;
-    uint32_t root_lba = fat_lba + (uint32_t)nfats * fatsz;
-    if (fatsz16 == 0) {
+    if (!fatsz || !nfats) return false;
+    v->is_fat32 = (fatsz16 == 0);
+    v->spc = spc;
+    v->fat_lba = base + res;
+    v->root_secs = root_ents ? ((uint32_t)root_ents * 32U + 511U) / 512U : spc;
+    v->data_lba = v->fat_lba + (uint32_t)nfats * fatsz + (root_ents ? v->root_secs : 0);
+    v->root_lba = v->fat_lba + (uint32_t)nfats * fatsz;
+    v->root_clus = 0;
+    if (v->is_fat32) {
         uint32_t rc = 2; memcpy(&rc, bpb + 44, 4);
-        root_lba += (rc >= 2 ? (rc - 2) * spc : 0);
+        v->root_clus = (rc >= 2) ? rc : 2;
     }
-    uint32_t root_secs = root_ents ? ((uint32_t)root_ents * 32U + 511U) / 512U : spc;
-    uint32_t data_lba = fat_lba + (uint32_t)nfats * fatsz + (root_ents ? root_secs : 0);
+    return true;
+}
 
-    uint32_t clus = 0, fsz = 0; bool found = false; uint8_t sec[512];
-    char lfn[128] = {0};
-    for (uint32_t s = 0; s < root_secs && !found; s++) {
-        if (!usb_read_sec(root_lba + s, sec)) break;
-        for (int i = 0; i < 16; i++) {
-            const uint8_t *de = sec + i * 32;
-            if (de[0] == 0) break;
-            if (de[0] == 0xE5) { lfn[0] = '\0'; continue; }
-            if (de[11] == 0x0F) { vfat_lfn_piece(de, lfn); continue; }
-            if (de[11] & 0x18) { lfn[0] = '\0'; continue; }
-            char snm[32]; fat_short_name(de, snm, sizeof(snm));
-            if ((lfn[0] && strcasecmp(lfn, target) == 0) || strcasecmp(snm, target) == 0) {
-                uint16_t hi = 0, lo = 0; memcpy(&hi, de + 20, 2); memcpy(&lo, de + 26, 2);
-                clus = ((uint32_t)hi << 16) | lo;
-                if (fatsz16) clus &= 0xFFFFU;
-                memcpy(&fsz, de + 28, 4); found = true; break;
-            }
-            lfn[0] = '\0';
-        }
+static uint32_t usb_fat_next(const UsbFatVol *v, uint32_t clus) {
+    uint8_t fs[512];
+    if (!v->is_fat32) {
+        if (!usb_read_sec(v->fat_lba + (clus * 2U) / 512U, fs)) return 0xFFFFU;
+        uint16_t nxt = 0; memcpy(&nxt, fs + (clus * 2U) % 512U, 2);
+        return nxt;
     }
-    if (!found || fsz > 16U * 1024U * 1024U) return false;
+    if (!usb_read_sec(v->fat_lba + (clus * 4U) / 512U, fs)) return 0x0FFFFFFFU;
+    uint32_t nxt = 0; memcpy(&nxt, fs + (clus * 4U) % 512U, 4);
+    return nxt & 0x0FFFFFFFU;
+}
+
+static bool usb_is_eoc(const UsbFatVol *v, uint32_t clus) {
+    return v->is_fat32 ? (clus >= 0x0FFFFFF8U) : (clus >= 0xFFF8U);
+}
+
+static int usb_scan_dir(const UsbFatVol *v, uint32_t dir_clus, const char *prefix,
+                        const char *find_name, uint32_t *out_clus, uint32_t *out_sz,
+                        bool *out_is_dir, NovaMediaFile *out, int max_n) {
+    int cnt = 0;
+    uint8_t sec[512];
+    char lfn[128] = {0};
+    bool fixed_root = (!v->is_fat32 && dir_clus == 0);
+    uint32_t cur_clus = fixed_root ? 0 : (dir_clus ? dir_clus : v->root_clus);
+
+    for (int cloop = 0; cloop < 512; cloop++) {
+        uint32_t lba = fixed_root ? v->root_lba : (v->data_lba + (cur_clus - 2U) * v->spc);
+        uint32_t nsec = fixed_root ? v->root_secs : v->spc;
+        for (uint32_t s = 0; s < nsec; s++) {
+            if (!usb_read_sec(lba + s, sec)) return cnt;
+            for (int i = 0; i < 16; i++) {
+                const uint8_t *de = sec + i * 32;
+                if (de[0] == 0x00) return cnt;
+                if (de[0] == 0xE5) { lfn[0] = '\0'; continue; }
+                if (de[11] == 0x0F) { vfat_lfn_piece(de, lfn); continue; }
+                if (de[11] & 0x08) { lfn[0] = '\0'; continue; }
+                char snm[32], nm[96];
+                fat_short_name(de, snm, sizeof(snm));
+                if (lfn[0]) snprintf(nm, sizeof(nm), "%s", lfn);
+                else snprintf(nm, sizeof(nm), "%s", snm);
+                lfn[0] = '\0';
+                if (strcmp(nm, ".") == 0 || strcmp(nm, "..") == 0) continue;
+
+                bool isd = (de[11] & 0x10) != 0;
+                uint16_t hi = 0, lo = 0;
+                memcpy(&hi, de + 20, 2); memcpy(&lo, de + 26, 2);
+                uint32_t cl = ((uint32_t)hi << 16) | lo;
+                if (!v->is_fat32) cl &= 0xFFFFU;
+                uint32_t fsz = 0; memcpy(&fsz, de + 28, 4);
+
+                if (find_name) {
+                    if (strcasecmp(nm, find_name) == 0 || strcasecmp(snm, find_name) == 0) {
+                        if (out_clus) *out_clus = cl;
+                        if (out_sz) *out_sz = fsz;
+                        if (out_is_dir) *out_is_dir = isd;
+                        return 1;
+                    }
+                    continue;
+                }
+                if (out && cnt < max_n) {
+                    NovaMediaFile *f = &out[cnt++];
+                    memset(f, 0, sizeof(*f));
+                    snprintf(f->name, sizeof(f->name), "%s", nm);
+                    if (prefix && *prefix) snprintf(f->path, sizeof(f->path), "%s/%s", prefix, nm);
+                    else snprintf(f->path, sizeof(f->path), "%s", nm);
+                    f->is_dir = isd;
+                    f->size = fsz;
+                    if (cnt >= max_n) return cnt;
+                }
+            }
+        }
+        if (fixed_root) break;
+        cur_clus = usb_fat_next(v, cur_clus);
+        if (cur_clus < 2 || usb_is_eoc(v, cur_clus)) break;
+    }
+    return cnt;
+}
+
+static bool usb_resolve_path(const UsbFatVol *v, const char *path,
+                             uint32_t *out_clus, uint32_t *out_sz, bool *out_dir) {
+    uint32_t cur_clus = 0, cur_sz = 0;
+    bool cur_dir = true;
+    char tmp[192];
+    while (path && (*path == '/' || *path == '\\')) path++;
+    snprintf(tmp, sizeof(tmp), "%s", path ? path : "");
+    if (!tmp[0]) {
+        *out_clus = v->is_fat32 ? v->root_clus : 0;
+        *out_sz = 0; *out_dir = true;
+        return true;
+    }
+    char *p = tmp;
+    while (*p) {
+        char *sl = p;
+        while (*sl && *sl != '/' && *sl != '\\') sl++;
+        bool more = (*sl != '\0');
+        *sl = '\0';
+        if (*p) {
+            if (!cur_dir) return false;
+            if (usb_scan_dir(v, cur_clus, "", p, &cur_clus, &cur_sz, &cur_dir, NULL, 0) != 1)
+                return false;
+        }
+        if (!more) break;
+        p = sl + 1;
+        while (*p == '/' || *p == '\\') p++;
+    }
+    *out_clus = cur_clus; *out_sz = cur_sz; *out_dir = cur_dir;
+    return true;
+}
+
+static int usb_list_dir(const char *subpath, NovaMediaFile *out, int max_n) {
+    UsbFatVol v;
+    if (!usb_mount_fat(&v)) return 0;
+    while (subpath && (*subpath == '/' || *subpath == '\\')) subpath++;
+    uint32_t dclus = 0, dsz = 0; bool isd = true;
+    char pref[128] = {0};
+    if (subpath && *subpath) {
+        if (!usb_resolve_path(&v, subpath, &dclus, &dsz, &isd) || !isd) return 0;
+        snprintf(pref, sizeof(pref), "%s", subpath);
+        size_t plen = strlen(pref);
+        while (plen > 0 && (pref[plen - 1] == '/' || pref[plen - 1] == '\\')) pref[--plen] = '\0';
+    }
+    return usb_scan_dir(&v, dclus, pref, NULL, NULL, NULL, NULL, out, max_n);
+}
+
+static bool usb_read_file(const char *target, uint8_t **data_out, size_t *sz_out) {
+    UsbFatVol v;
+    if (!usb_mount_fat(&v)) return false;
+    uint32_t clus = 0, fsz = 0; bool isd = false;
+    if (!usb_resolve_path(&v, target, &clus, &fsz, &isd) || isd || fsz > 16U * 1024U * 1024U)
+        return false;
     uint8_t *buf = malloc(fsz + 512U);
     if (!buf) return false;
     size_t got = 0;
-    while (clus >= 2 && got < fsz) {
-        if (fatsz16 ? (clus >= 0xFFF8U) : (clus >= 0x0FFFFFF8U)) break;
-        uint32_t lba = data_lba + (clus - 2) * spc;
-        for (uint8_t k = 0; k < spc && got < fsz; k++) {
+    while (clus >= 2 && got < fsz && !usb_is_eoc(&v, clus)) {
+        uint32_t lba = v.data_lba + (clus - 2U) * v.spc;
+        for (uint8_t k = 0; k < v.spc && got < fsz; k++) {
             if (!usb_read_sec(lba + k, buf + got)) { free(buf); return false; }
-            got += 512;
+            got += 512U;
         }
-        if (fatsz16) {
-            uint8_t fs[512]; usb_read_sec(fat_lba + (clus * 2) / 512, fs);
-            uint16_t nxt = 0; memcpy(&nxt, fs + (clus * 2) % 512, 2);
-            clus = nxt;
-        } else {
-            uint8_t fs[512]; usb_read_sec(fat_lba + (clus * 4) / 512, fs);
-            uint32_t nxt = 0; memcpy(&nxt, fs + (clus * 4) % 512, 4);
-            clus = nxt & 0x0FFFFFFFU;
-        }
+        clus = usb_fat_next(&v, clus);
     }
     *data_out = buf; *sz_out = fsz;
     return true;
@@ -611,9 +687,82 @@ int media_list_dir(NovaMediaKind kind, const char *subpath, NovaMediaFile *out, 
         }
         return iso_parse_dir(g_dvd.root_lba, g_dvd.root_sz, "", out, max_n);
     }
-    if (kind == MEDIA_USB) return usb_list_root(out, max_n);
+    if (kind == MEDIA_USB) return usb_list_dir(subpath, out, max_n);
     if (kind == MEDIA_FLOPPY) return fat12_list_root(out, max_n);
     return 0;
+}
+
+uint32_t media_generation(void) { return g_media_gen; }
+
+bool media_poll_changes(char *msg_out, size_t msz) {
+    static bool     s_inited = false;
+    static bool     s_prev_dvd = false;
+    static char     s_prev_lbl[40] = {0};
+    static int      s_prev_usb = -1;
+    static uint64_t s_prev_usb_mb = 0;
+    static bool     s_prev_fdc = false;
+
+    dvd_probe();
+    usb_probe();
+    outb(0x70, 0x10);
+    uint8_t cmos_fd = inb(0x71) >> 4;
+    if (cmos_fd && (!s_inited || (inb(0x3F7) & 0x80) != 0)) {
+        fdc_probe();
+    }
+
+    const NovaDiskDev *ud = (g_usb_disk_idx >= 0) ? disk_get(g_usb_disk_idx) : NULL;
+    uint64_t usb_mb = ud ? ud->size_mb : 0;
+
+    bool dvd_chg = (g_dvd.present != s_prev_dvd) ||
+                   (g_dvd.present && strcmp(g_dvd.vol_label, s_prev_lbl) != 0);
+    bool usb_chg = (g_usb_disk_idx != s_prev_usb) || (usb_mb != s_prev_usb_mb);
+    bool fdc_chg = (g_fdc_present != s_prev_fdc);
+
+    if (!s_inited) {
+        s_inited = true;
+        s_prev_dvd = g_dvd.present;
+        snprintf(s_prev_lbl, sizeof(s_prev_lbl), "%s", g_dvd.vol_label);
+        s_prev_usb = g_usb_disk_idx;
+        s_prev_usb_mb = usb_mb;
+        s_prev_fdc = g_fdc_present;
+        if (!g_dvd.present && g_usb_disk_idx < 0 && !g_fdc_present) return false;
+        g_media_gen++;
+        if (msg_out && msz) {
+            snprintf(msg_out, msz, "Media auto-detected:%s%s%s%s%s%s",
+                     g_dvd.present ? " DVD D: (" : "",
+                     g_dvd.present ? (g_dvd.vol_label[0] ? g_dvd.vol_label : "ISO9660") : "",
+                     g_dvd.present ? ")" : "",
+                     (g_usb_disk_idx >= 0) ? " USB U:" : "",
+                     g_fdc_present ? " Floppy A:" : "",
+                     (!g_dvd.present && g_usb_disk_idx < 0 && !g_fdc_present) ? " None" : "");
+            serial_printf("[MEDIA] %s\n", msg_out);
+        }
+        return true;
+    }
+
+    if (!dvd_chg && !usb_chg && !fdc_chg) return false;
+
+    s_prev_dvd = g_dvd.present;
+    snprintf(s_prev_lbl, sizeof(s_prev_lbl), "%s", g_dvd.vol_label);
+    s_prev_usb = g_usb_disk_idx;
+    s_prev_usb_mb = usb_mb;
+    s_prev_fdc = g_fdc_present;
+    g_media_gen++;
+
+    if (msg_out && msz) {
+        if (dvd_chg && g_dvd.present) {
+            snprintf(msg_out, msz, "DVD Drive (D:) inserted: %s", g_dvd.vol_label[0] ? g_dvd.vol_label : "ISO9660 Disc");
+        } else if (dvd_chg) {
+            snprintf(msg_out, msz, "DVD Drive (D:) ejected");
+        } else if (usb_chg && g_usb_disk_idx >= 0) {
+            snprintf(msg_out, msz, "USB Drive (U:) connected (%llu MB)", (unsigned long long)usb_mb);
+        } else if (usb_chg) {
+            snprintf(msg_out, msz, "USB Drive (U:) removed");
+        } else {
+            snprintf(msg_out, msz, g_fdc_present ? "Floppy Drive (A:) detected" : "Floppy Drive (A:) removed");
+        }
+    }
+    return true;
 }
 
 bool media_read_file(NovaMediaKind kind, const char *path, uint8_t **data_out, size_t *sz_out) {

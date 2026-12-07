@@ -5,10 +5,20 @@ QJ="$ROOT/novaos_scratch/third_party/quickjs"
 QJC="$ROOT/novaos_scratch/third_party/quickjs_compat"
 DK="$ROOT/novaos_scratch/third_party/duktape"
 OUT="${1:-/var/tmp/qjs_chk}"
+ARCH_BITS="${2:-64}"
 mkdir -p "$OUT"
 
-CFLAGS="-m64 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
-  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -mno-red-zone -Os \
+if [ "$ARCH_BITS" = "32" ]; then
+  INC32="/tmp/novaos_inc32"
+  mkdir -p "$INC32/gnu"
+  touch "$INC32/gnu/stubs-32.h"
+  ARCH_FLAGS="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu"
+else
+  ARCH_FLAGS="-m64 -mno-red-zone"
+fi
+
+CFLAGS="$ARCH_FLAGS -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
+  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -Os \
   -DCONFIG_VERSION=\"0.8.0\" -DEMSCRIPTEN -DNO_STRLCPY -DNO_TM_GMTOFF \
   -Wno-unused-parameter -Wno-sign-compare \
   -I$QJC -I$DK/compat -I$QJ"

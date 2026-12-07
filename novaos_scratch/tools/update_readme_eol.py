@@ -8,13 +8,26 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-GREEN_BADGE = "![Supported](https://img.shields.io/badge/Supported-16a34a)"
-RED_BADGE = "![End of Support](https://img.shields.io/badge/End%20of%20Support-dc2626)"
+GREEN_BADGE = "![Supported](https://img.shields.io/badge/EOL-Supported-16a34a)"
+RED_BADGE = "![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626)"
+EEOL_ACTIVE = "![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7)"
+EEOL_ENDED = "![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626)"
 
 
 def parse_eos_date(cell: str):
     cleaned = cell.replace("*", "").strip()
     return datetime.strptime(cleaned, "%b %d, %Y").date()
+
+
+def fmt_status(dt_str: str, today, is_eeol: bool) -> str:
+    try:
+        d = parse_eos_date(dt_str)
+        dleft = (d - today).days
+        if dleft >= 0:
+            return f"{EEOL_ACTIVE if is_eeol else GREEN_BADGE} ({dleft}d left)"
+        return f"{EEOL_ENDED if is_eeol else RED_BADGE}" + ("" if is_eeol else " (Ended)")
+    except ValueError:
+        return EEOL_ACTIVE if is_eeol else GREEN_BADGE
 
 
 def update_readme(path: Path, today=None) -> bool:
@@ -29,17 +42,17 @@ def update_readme(path: Path, today=None) -> bool:
         if line.startswith("<!-- EOL-STATUS-DATE -->"):
             out.append(
                 f"<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`{today.isoformat()}` UTC): "
-                f"{GREEN_BADGE} Supported &nbsp;|&nbsp; {RED_BADGE} End of Support (Final Security Update released & App Shop closed)*"
+                f"{GREEN_BADGE} Supported &nbsp;|&nbsp; {RED_BADGE} End of Support &nbsp;|&nbsp; {EEOL_ACTIVE} EEOL Active &nbsp;|&nbsp; {EEOL_ENDED} EEOL Ended*"
             )
             continue
 
-        if line.startswith("| Version | Name | Codename | Release Date | End of Support | Extended EOS"):
+        if line.startswith("| Version | Name | Codename | Release Date | End of Support"):
             in_table = True
-            out.append("| Version | Name | Codename | Release Date | End of Support | Extended EOS | Status |")
+            out.append("| Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |")
             continue
 
         if in_table and line.startswith("| ---"):
-            out.append("| --- | --- | --- | --- | --- | --- | --- |")
+            out.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
             continue
 
         if in_table:
@@ -48,18 +61,13 @@ def update_readme(path: Path, today=None) -> bool:
                 out.append(line)
                 continue
             parts = [p.strip() for p in line.strip("|").split("|")]
+            if len(parts) >= 8:
+                ver, name, code, rel, eos, _, ext, _ = parts[:8]
+                out.append(f"| {ver} | {name} | {code} | {rel} | {eos} | {fmt_status(eos, today, False)} | {ext} | {fmt_status(ext, today, True)} |")
+                continue
             if len(parts) >= 6:
                 ver, name, code, rel, eos, ext = parts[:6]
-                try:
-                    eos_dt = parse_eos_date(eos)
-                    dleft = (eos_dt - today).days
-                    if dleft >= 0:
-                        status = f"{GREEN_BADGE} ({dleft}d left)"
-                    else:
-                        status = f"{RED_BADGE} (Ended)"
-                except ValueError:
-                    status = GREEN_BADGE
-                out.append(f"| {ver} | {name} | {code} | {rel} | {eos} | {ext} | {status} |")
+                out.append(f"| {ver} | {name} | {code} | {rel} | {eos} | {fmt_status(eos, today, False)} | {ext} | {fmt_status(ext, today, True)} |")
                 continue
 
         out.append(line)

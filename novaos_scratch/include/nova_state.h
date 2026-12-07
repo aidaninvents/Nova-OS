@@ -25,7 +25,6 @@
 #endif
 
 static inline bool is_103_ui(void) { return NOVA_TARGET_103 != 0; }
-static inline bool is_minimal_dot1(void) { return NOVA_MINIMAL_DOT1 != 0; }
 
 typedef struct {
     char id[32];
@@ -95,6 +94,9 @@ uint32_t    state_preset_accent(int preset_id);
 bool        state_preset_is_dark(int preset_id);
 int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
 int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
+static inline bool is_minimal_dot1(void) {
+    return (NOVA_MINIMAL_DOT1 != 0) && (state_days_to_eol(g_state.build, NULL, NULL, 0) <= 0);
+}
 void state_local_time(const NovaState *st, NovaRtcTime *out);
 void state_format_time(const NovaState *st, const NovaRtcTime *t, bool include_date, char *out, size_t sz);
 void state_tz_label(int tz_min, char *out, size_t sz);

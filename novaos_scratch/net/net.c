@@ -352,8 +352,8 @@ bool net_dhcp_renew(void) {
 
     g_udp.active = true; g_udp.listen_port = 68;
     udp_send(0xFFFFFFFFU, 68, 67, &pkt, sizeof(pkt) - 64 + oi);
-    uint64_t end = timer_ms() + 2500;
-    while (timer_ms() < end && g_udp.active) net_poll();
+    uint64_t end = timer_ms() + 2200;
+    while (timer_ms() < end && g_udp.active) { net_poll(); cpu_hlt(); }
     if (g_udp.active || g_udp.len < 240) return false;
 
     DhcpPkt offer;
@@ -390,8 +390,8 @@ bool net_dhcp_renew(void) {
 
     g_udp.active = true; g_udp.listen_port = 68;
     udp_send(0xFFFFFFFFU, 68, 67, &pkt, sizeof(pkt) - 64 + oi);
-    end = timer_ms() + 2000;
-    while (timer_ms() < end && g_udp.active) net_poll();
+    end = timer_ms() + 1800;
+    while (timer_ms() < end && g_udp.active) { net_poll(); cpu_hlt(); }
 
     g_ns.ip = offered_ip;
     g_ns.netmask = mask;
@@ -433,7 +433,7 @@ bool net_ping(uint32_t ip, int *rtt_ms_out) {
     g_ping.t_sent = timer_ms();
     if (!ipv4_send(ip, 1, icmp, sizeof(icmp))) { g_ping.waiting = false; return false; }
     uint64_t end = timer_ms() + 1500;
-    while (timer_ms() < end && !g_ping.got) net_poll();
+    while (timer_ms() < end && !g_ping.got) { net_poll(); cpu_hlt(); }
     g_ping.waiting = false;
     if (g_ping.got && rtt_ms_out) *rtt_ms_out = (int)(g_ping.t_recv - g_ping.t_sent);
     return g_ping.got;
@@ -486,7 +486,7 @@ bool net_dns_resolve(const char *host, uint32_t *ip_out) {
     g_udp.active = true; g_udp.listen_port = lp;
     udp_send(g_ns.dns, lp, 53, q, (size_t)pos);
     uint64_t end = timer_ms() + 3000;
-    while (timer_ms() < end && g_udp.active) net_poll();
+    while (timer_ms() < end && g_udp.active) { net_poll(); cpu_hlt(); }
     if (g_udp.active || g_udp.len < 12) return false;
 
     uint16_t anc = (uint16_t)(((uint16_t)g_udp.buf[6] << 8) | g_udp.buf[7]);
@@ -519,14 +519,20 @@ static bool tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms) {
     g_tcp.snd_una = g_tcp.snd_nxt;
     g_tcp.state = TCP_SYN_SENT;
 
-    for (int retry = 0; retry < 3; retry++) {
+    /* Fast connect probe for host relay (10.0.2.2) so absent relay does not stall UTM SE / VBox UI */
+    int retries = (ip == 0x0A000202U || ip == g_ns.gateway) ? 1 : 3;
+    uint32_t per_try = (ip == 0x0A000202U || ip == g_ns.gateway) ? 500U : (timeout_ms / 3U);
+    if (per_try < 350U) per_try = 350U;
+
+    for (int retry = 0; retry < retries; retry++) {
         uint32_t save = g_tcp.snd_nxt;
         if (!tcp_send_seg(0x02, NULL, 0)) { g_tcp.state = TCP_CLOSED; return false; }
-        uint64_t end = timer_ms() + (timeout_ms / 3);
+        uint64_t end = timer_ms() + per_try;
         while (timer_ms() < end) {
             net_poll();
             if (g_tcp.state == TCP_ESTABLISHED) return true;
             if (g_tcp.rst) { g_tcp.state = TCP_CLOSED; return false; }
+            cpu_hlt();
         }
         g_tcp.snd_nxt = save;
     }
@@ -543,7 +549,7 @@ static bool tcp_write_raw(const void *buf, size_t len) {
         if (!tcp_send_seg(0x18 /* PSH|ACK */, p + sent, ch)) return false;
         sent += ch;
         uint64_t t0 = timer_ms();
-        while (g_tcp.snd_una != g_tcp.snd_nxt && timer_ms() - t0 < 2000) net_poll();
+        while (g_tcp.snd_una != g_tcp.snd_nxt && timer_ms() - t0 < 1800) { net_poll(); cpu_hlt(); }
     }
     return true;
 }
@@ -552,6 +558,7 @@ static int tcp_read_raw(uint8_t *out, size_t max_len, uint32_t timeout_ms) {
     uint64_t end = timer_ms() + timeout_ms;
     while (g_tcp.rx_len == 0 && !g_tcp.remote_fin && !g_tcp.rst && timer_ms() < end) {
         net_poll();
+        if (g_tcp.rx_len == 0 && !g_tcp.remote_fin && !g_tcp.rst) cpu_hlt();
     }
     if (g_tcp.rx_len == 0) return g_tcp.remote_fin || g_tcp.rst ? 0 : -1;
     size_t take = (g_tcp.rx_len > max_len) ? max_len : g_tcp.rx_len;
@@ -789,7 +796,7 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
         if (!tmp) { tcp_close(); snprintf(err_out, esz, "OOM HTTP rx"); return false; }
         size_t expected_total = 0;
         for (;;) {
-            int n = tcp_read_raw(tmp, 4096, 10000);
+            int n = tcp_read_raw(tmp, 4096, raw_len > 0 ? 2500 : 8000);
             if (n <= 0) break;
             if (raw_len + (size_t)n + 1 > MAX_HTTP_BYTES) break;
             if (raw_len + (size_t)n + 1 > raw_cap) {

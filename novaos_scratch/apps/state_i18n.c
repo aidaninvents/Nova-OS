@@ -98,7 +98,7 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     st->theme_preset = 0;
     st->accent_color = 0xFF0078D4U;
     st->wallpaper_id = 0;
-    st->lock_on_boot = false;
+    st->lock_on_boot = (!is_103_ui());
     st->beta_opt_out = false;
     st->stay_current_os = false;
     st->install_part_lba = 2048;
@@ -470,8 +470,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
-        else if (strstr(build, ".0000.1") || strstr(build, "00.1") ||
-                 strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27600") == 0)                                      { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
         else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }

@@ -50,8 +50,10 @@ typedef struct {
     NovaSfEntry   sf_ents[64];
     int           sf_ent_cnt;
     NovaMediaDev  mdevs[3];
-    NovaMediaFile mfiles[64];
+    NovaMediaFile *mfiles;
     int           mfile_cnt;
+    int           scroll;
+    uint32_t      media_gen;
     int           selected;
     bool          mouse_down_item;
     int           down_idx, down_x, down_y;
@@ -63,8 +65,10 @@ typedef struct {
 
 static void files_reload(FilesCtx *fc) {
     fc->selected = -1;
+    fc->scroll = 0;
     fc->mouse_down_item = false;
     media_scan_all(fc->mdevs);
+    fc->media_gen = media_generation();
     if (fc->mode == 1) {
         fc->sf_cnt = vbox_sf_list_shares(fc->sf_shares, 8);
         if (fc->sf_cnt > 0) {
@@ -85,14 +89,14 @@ static void files_reload(FilesCtx *fc) {
             snprintf(fc->status, sizeof(fc->status), "No .ISO mounted. Double-click any .iso file to open it.");
             return;
         }
-        fc->mfile_cnt = iso_mount_list_dir(fc->cur_dir[0] ? fc->cur_dir : "/", fc->mfiles, 64);
+        fc->mfile_cnt = iso_mount_list_dir(fc->cur_dir[0] ? fc->cur_dir : "/", fc->mfiles, 2400);
         snprintf(fc->status, sizeof(fc->status), "ISO (%s) %s (%d items) - Double-click setup.nosp or files!",
                  fc->iso_vol[0] ? fc->iso_vol : "M:", fc->cur_dir[0] ? fc->cur_dir : "/", fc->mfile_cnt);
         return;
     }
     if (fc->mode >= 2 && fc->mode <= 4) {
         NovaMediaKind mk = (fc->mode == 2) ? MEDIA_DVD : (fc->mode == 3 ? MEDIA_USB : MEDIA_FLOPPY);
-        fc->mfile_cnt = media_list_dir(mk, fc->cur_dir, fc->mfiles, 64);
+        fc->mfile_cnt = media_list_dir(mk, fc->cur_dir, fc->mfiles, 2400);
         snprintf(fc->status, sizeof(fc->status), "%s - %s (%d items)",
                  fc->mdevs[fc->mode - 2].label, fc->mdevs[fc->mode - 2].hw_info, fc->mfile_cnt);
         return;
@@ -259,6 +263,7 @@ static void files_on_drop(NovaWin *w, const NovaDragFile *df, int mx, int my) {
 
 static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
     FilesCtx *fc = (FilesCtx *)w->user_data;
+    if (fc->media_gen != media_generation()) files_reload(fc);
     bool dark = (strcmp(g_state.theme, "dark") == 0);
     uint32_t fg = dark ? 0xFFF1F5F9U : 0xFF0F172AU;
     uint32_t sb = dark ? 0xFF111D33U : 0xFFF3F4F6U;
@@ -329,8 +334,9 @@ static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
     } else if (fc->mode >= 2 && fc->mode <= 5) {
         if (fc->mfile_cnt == 0) gfx_draw_text(FONT_14_REG, rx + 10, ry + 20, 0xFF64748BU,
             fc->mode == 5 ? "No files in this ISO folder." : "No medium or files detected on this drive.");
-        for (int i = 0; i < fc->mfile_cnt && ry + i * 32 < by + bh - 34; i++) {
-            int iy = ry + i * 32;
+        for (int i = fc->scroll; i < fc->mfile_cnt; i++) {
+            int iy = ry + (i - fc->scroll) * 32;
+            if (iy >= by + bh - 34) break;
             if (i == fc->selected) gfx_fill_round_rect(rx, iy, rw, 28, 6, 0x330078D4U);
             const char *tag = fc->mfiles[i].is_dir ? "[DIR]" : (fc->mode == 5 ? "[ISO]" : "[MED]");
             gfx_draw_text(FONT_12_REG, rx + 8, iy + 6, fc->mfiles[i].is_dir ? 0xFF0078D4U : 0xFF64748BU, tag);
@@ -385,6 +391,12 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
                 ui_begin_file_drag(fc->mfiles[fc->down_idx].name, fc->mfiles[fc->down_idx].path, fc->mode, 0, ev->mx, ev->my);
             }
         }
+        return;
+    }
+    if (ev->type == EV_MOUSE_WHEEL && fc->mode >= 2 && fc->mode <= 5) {
+        fc->scroll -= ev->wheel * 3;
+        if (fc->scroll < 0) fc->scroll = 0;
+        if (fc->mfile_cnt > 12 && fc->scroll > fc->mfile_cnt - 12) fc->scroll = fc->mfile_cnt - 12;
         return;
     }
     if (ev->type == EV_MOUSE_UP) { fc->mouse_down_item = false; return; }
@@ -499,8 +511,11 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
     }
 
     int cnt = (fc->mode == 1 && fc->sf_cnt > 0) ? fc->sf_ent_cnt : (fc->mode >= 2 ? fc->mfile_cnt : fc->entry_cnt);
-    for (int i = 0; i < cnt; i++) {
-        if (pt_in_rect(ev->mx, ev->my, rx, ry + i * 32, rw, 28)) {
+    int start_i = (fc->mode >= 2 && fc->mode <= 5) ? fc->scroll : 0;
+    for (int i = start_i; i < cnt; i++) {
+        int iy = ry + (i - start_i) * 32;
+        if (iy > 900) break;
+        if (pt_in_rect(ev->mx, ev->my, rx, iy, rw, 28)) {
             fc->mouse_down_item = true; fc->down_idx = i; fc->down_x = ev->mx; fc->down_y = ev->my;
             if (fc->selected == i) files_open_item(fc, i);
             else fc->selected = i;
@@ -511,13 +526,20 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
 
 static void free_ud(NovaWin *w) { free(w->user_data); w->user_data = NULL; }
 
+static void files_close(NovaWin *w) {
+    FilesCtx *fc = (FilesCtx *)w->user_data;
+    if (fc) { free(fc->mfiles); free(fc); }
+    w->user_data = NULL;
+}
+
 void app_open_files(const char *start_path) {
     NovaWin *ex = ui_find_window("files");
     if (ex) { ui_focus_window(ex); return; }
     FilesCtx *fc = calloc(1, sizeof(*fc));
+    fc->mfiles = calloc(2400, sizeof(NovaMediaFile));
     if (start_path && *start_path) snprintf(fc->cur_dir, 256, "%s", start_path);
     files_reload(fc);
-    NovaWin *w = ui_create_window("files", state_app_name(&g_state, "files", "File Explorer"), 780, 530, fc, files_render, files_event, free_ud);
+    NovaWin *w = ui_create_window("files", state_app_name(&g_state, "files", "File Explorer"), 780, 530, fc, files_render, files_event, files_close);
     ui_register_win_drop(w, files_on_drop);
 }
 
@@ -549,8 +571,9 @@ typedef struct {
     int            ssid_cnt;
     RemoteWifiDrv *repo_drvs;
     int            repo_cnt;
-    NovaMediaFile  media_drvs[32];
+    NovaMediaFile *media_drvs;
     int            media_cnt;
+    uint32_t       media_gen;
     int            drv_scroll;
 } WifiCtx;
 
@@ -641,36 +664,50 @@ static void wifi_scan_media_drivers(WifiCtx *wc, int src) {
     wc->drv_src = src;
     wc->media_cnt = 0;
     wc->drv_scroll = 0;
+    wc->media_gen = media_generation();
     if (src == 0) {
         if (wc->repo_cnt == 0 && net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
         else snprintf(wc->drv_status, sizeof(wc->drv_status), "Source: GitHub nosp-repo-27500 (%d WiFi .NOSP drivers)", wc->repo_cnt);
         return;
     }
+    if (!wc->media_drvs) wc->media_drvs = calloc(2400, sizeof(NovaMediaFile));
+    if (!wc->media_drvs) return;
     media_init();
     NovaMediaKind mk = (src == 1) ? MEDIA_DVD : (src == 2 ? MEDIA_USB : MEDIA_FLOPPY);
     const char *mname = (src == 1) ? "DVD Drive (D:)" : (src == 2 ? "USB Drive (U:)" : "Floppy Drive (A:)");
-    NovaMediaFile tmp[48];
+    NovaMediaFile *tmp = calloc(2400, sizeof(NovaMediaFile));
+    if (!tmp) return;
     int n = 0;
-    if (src == 1) {
-        int nd = media_list_dir(mk, "/drivers", tmp, 32);
-        for (int i = 0; i < nd && wc->media_cnt < 32; i++) {
+    if (src == 1 || src == 2) {
+        int nd = media_list_dir(mk, "/drivers", tmp, 2400);
+        for (int i = 0; i < nd && wc->media_cnt < 2400; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
-        n = media_list_dir(mk, "/", tmp, 32);
-        for (int i = 0; i < n && wc->media_cnt < 32; i++) {
+        n = media_list_dir(mk, "/", tmp, 2400);
+        for (int i = 0; i < n && wc->media_cnt < 2400; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
     } else {
-        n = media_list_dir(mk, "/", tmp, 48);
-        for (int i = 0; i < n && wc->media_cnt < 32; i++) {
+        n = media_list_dir(mk, "/", tmp, 2400);
+        for (int i = 0; i < n && wc->media_cnt < 2400; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
     }
+    free(tmp);
     if (wc->media_cnt > 0) {
         snprintf(wc->drv_status, sizeof(wc->drv_status), "Found %d .NOSP WiFi driver(s) on %s", wc->media_cnt, mname);
     } else {
         snprintf(wc->drv_status, sizeof(wc->drv_status), "No .NOSP drivers found on %s (insert media or attach ISO/disk)", mname);
     }
+}
+
+static bool media_drv_matches(const NovaMediaFile *mf, const UiInput *q) {
+    if (q->len <= 0) return true;
+    for (int k = 0; mf->name[k]; k++)
+        if (strncasecmp(mf->name + k, q->buf, (size_t)q->len) == 0) return true;
+    for (int k = 0; mf->path[k]; k++)
+        if (strncasecmp(mf->path + k, q->buf, (size_t)q->len) == 0) return true;
+    return false;
 }
 
 static bool drv_matches(const RemoteWifiDrv *d, const UiInput *q) {
@@ -766,6 +803,9 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
                       ((wc->drv_src == 0 && wc->repo_cnt > 0) || (wc->drv_src > 0 && wc->media_cnt > 0)) ? 0xFF16A34AU : sub,
                       wc->drv_status[0] ? wc->drv_status : "Select source: GitHub (2112+), DVD Drive, USB Drive, or Floppy Drive.");
 
+        if (wc->drv_src > 0 && wc->media_gen != media_generation()) {
+            wifi_scan_media_drivers(wc, wc->drv_src);
+        }
         int ly = by + 202, vis = 0;
         gfx_clip_push(bx + 12, ly, bw - 24, bh - (ly - by) - 8);
         if (wc->drv_src > 0) {
@@ -776,8 +816,9 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
             }
             for (int i = 0; i < wc->media_cnt; i++) {
                 const NovaMediaFile *mf = &wc->media_drvs[i];
-                if (i < wc->drv_scroll) continue;
-                int ry = ly + (i - wc->drv_scroll) * 46;
+                if (!media_drv_matches(mf, &wc->drv_search)) continue;
+                if (vis < wc->drv_scroll) { vis++; continue; }
+                int ry = ly + (vis - wc->drv_scroll) * 46;
                 if (ry > by + bh - 20) break;
                 gfx_fill_round_rect(bx + 18, ry, bw - 36, 40, 8, dark ? 0xFF1E293BU : 0xFFF8FAFCU);
                 char sl[128];
@@ -789,6 +830,7 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
                 gfx_draw_text(FONT_12_REG, bx + 26, ry + 21, sub, sl);
                 gfx_clip_pop();
                 ui_draw_button(bx + bw - 126, ry + 6, 98, 28, "Install .NOSP", true, dark, mx, my);
+                vis++;
             }
         } else if (wc->repo_cnt == 0) {
             for (int i = 0; i < wc->inst_cnt; i++) {
@@ -856,7 +898,13 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
     if (pt_in_rect(ev->mx, ev->my, bx + 18, by + 52, 138, 32)) { wc->tab = 0; return; }
     if (pt_in_rect(ev->mx, ev->my, bx + 164, by + 52, 176, 32)) {
         wc->tab = 1;
-        if (wc->repo_cnt == 0 && net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
+        if (wc->repo_cnt == 0 && wc->media_cnt == 0) {
+            if (net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
+            if (wc->repo_cnt == 0) {
+                wifi_scan_media_drivers(wc, 1);
+                if (wc->media_cnt == 0) wifi_scan_media_drivers(wc, 2);
+            }
+        }
         return;
     }
     if (pt_in_rect(ev->mx, ev->my, bx + 348, by + 52, 138, 32)) { wc->tab = 2; wifi_refresh_log(wc); return; }
@@ -891,11 +939,12 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
         if (wc->drv_src > 0) {
             NovaMediaKind mk = (wc->drv_src == 1) ? MEDIA_DVD : (wc->drv_src == 2 ? MEDIA_USB : MEDIA_FLOPPY);
             for (int i = 0; i < wc->media_cnt; i++) {
-                if (i < wc->drv_scroll) continue;
-                int ry = ly + (i - wc->drv_scroll) * 46;
+                const NovaMediaFile *mf = &wc->media_drvs[i];
+                if (!media_drv_matches(mf, &wc->drv_search)) continue;
+                if (vis < wc->drv_scroll) { vis++; continue; }
+                int ry = ly + (vis - wc->drv_scroll) * 46;
                 if (ry > by + bh - 20) break;
                 if (pt_in_rect(ev->mx, ev->my, bx + bw - 126, ry + 6, 98, 28)) {
-                    const NovaMediaFile *mf = &wc->media_drvs[i];
                     uint8_t *pkg = NULL; size_t plen = 0; char err[96] = {0}, did[48] = {0};
                     if (!media_read_file(mk, mf->path, &pkg, &plen)) {
                         snprintf(wc->drv_status, sizeof(wc->drv_status), "Read failed from media: %s", mf->path);
@@ -911,6 +960,7 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
                     free(pkg);
                     return;
                 }
+                vis++;
             }
             return;
         }
@@ -960,7 +1010,7 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
 
 static void wifi_close(NovaWin *w) {
     WifiCtx *wc = (WifiCtx *)w->user_data;
-    if (wc) { free(wc->repo_drvs); free(wc); }
+    if (wc) { free(wc->repo_drvs); free(wc->media_drvs); free(wc); }
     w->user_data = NULL;
 }
 
@@ -968,6 +1018,8 @@ void app_open_wifi(void) {
     NovaWin *ex = ui_find_window("wifi");
     if (ex) { ui_focus_window(ex); return; }
     WifiCtx *wc = calloc(1, sizeof(*wc));
+    wc->media_drvs = calloc(2400, sizeof(NovaMediaFile));
+    wc->media_gen = media_generation();
     ui_input_set(&wc->host, "1.1.1.1");
     snprintf(wc->drv_search.placeholder, sizeof(wc->drv_search.placeholder), "Search 1000+ WiFi drivers (Intel, Realtek, AX210, 8086...)");
     wifi_refresh_log(wc);
@@ -977,6 +1029,19 @@ void app_open_wifi(void) {
 /* ============================================================================
  * 3. SETTINGS (About, Screen, Personalization, Time & Date, Activation, Update)
  * ============================================================================ */
+typedef struct {
+    char version[24];
+    char label[48];
+    char eol_date[16];
+    char max_target[24];
+    char pkg_id[48];
+    char dl_url[256];
+    char kurl[256];
+    char kurl_x86[256];
+    char nurl[256];
+    char nurl_x86[256];
+} UpdVerOpt;
+
 typedef struct {
     int  tab; /* 0=About, 1=Screen, 2=Pers, 3=Time, 4=Act, 5=Update */
     NovaDispMode modes[8];
@@ -992,10 +1057,100 @@ typedef struct {
     char upd_nosp_name[64];
     char upd_kernel_url[256];
     char upd_sec_month[24];
+    char upd_target_build[32];
+    char upd_max_build[24];
     bool upd_available;
     bool upd_reboot_req;
-    int  upd_beta_idx; /* 0=Current/Auto, 1=Beta 6 (27500), 2=Beta 5 (27400), 3=Beta 4 (27300), 4=Beta 3 (27200), 5=Beta 2 (27100) */
+    int  upd_beta_idx; /* 0=Current/Auto, 1=Beta 7 (27600), ... */
+    UpdVerOpt ver_raw[16];
+    int  ver_raw_cnt;
+    UpdVerOpt ver_opts[16];
+    int  ver_count;
+    int  ver_idx;
 } SettingsCtx;
+
+static void settings_seed_default_vers(SettingsCtx *sc) {
+    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; } defs[10] = {
+        {"1.00.0000",   "1.00.0000 (Nov 2026)",   "2026-12-07", "VER-1.00.0000"},
+        {"1.01.0000",   "1.01.0000 (Nov 2026)",   "2026-12-10", "VER-1.01.0000"},
+        {"1.02.0000",   "1.02.0000 (Nov 2026)",   "2026-12-10", "VER-1.02.0000"},
+        {"1.02.5000",   "1.02.5000 (LTS Base)",   "2027-11-20", "VER-1.02.5000"},
+        {"1.03.0000",   "1.03.0000 (Dec 2026)",   "2026-12-20", "VER-1.03.0000"},
+        {"1.03.5000",   "1.03.5000 (1.03 LTS)",   "2027-11-21", "VER-1.03.5000"},
+        {"1.03.5000.2", "1.03.5000.2 (Bugfix)",   "2027-12-05", "VER-1.03.5000.2"},
+        {"27400",       "27400 (2.00 Beta 5)",    "2026-12-25", "VER-27400"},
+        {"27500",       "27500 (2.00 Beta 6)",    "2026-12-30", "VER-27500"},
+        {"27600",       "27600 (2.00 Beta 7)",    "2027-01-31", "VER-27600"}
+    };
+    sc->ver_raw_cnt = 10;
+    for (int i = 0; i < 10; i++) {
+        UpdVerOpt *o = &sc->ver_raw[i];
+        memset(o, 0, sizeof(*o));
+        snprintf(o->version, sizeof(o->version), "%s", defs[i].ver);
+        snprintf(o->label, sizeof(o->label), "%s", defs[i].lbl);
+        snprintf(o->eol_date, sizeof(o->eol_date), "%s", defs[i].eol);
+        snprintf(o->max_target, sizeof(o->max_target), "27600");
+        snprintf(o->pkg_id, sizeof(o->pkg_id), "%s", defs[i].pkg);
+        snprintf(o->dl_url, sizeof(o->dl_url),
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/%s.json", defs[i].pkg);
+        snprintf(o->kurl, sizeof(o->kurl),
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_%s.elf", defs[i].ver);
+        snprintf(o->kurl_x86, sizeof(o->kurl_x86),
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_%s.elf", defs[i].ver);
+        snprintf(o->nurl, sizeof(o->nurl),
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages/Chrome.NOSP");
+        snprintf(o->nurl_x86, sizeof(o->nurl_x86),
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
+    }
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600");
+}
+
+static void settings_filter_ver_opts(SettingsCtx *sc) {
+    if (sc->ver_raw_cnt <= 0) settings_seed_default_vers(sc);
+    char prev_ver[24] = {0};
+    if (sc->ver_count > 0 && sc->ver_idx >= 0 && sc->ver_idx < sc->ver_count) {
+        snprintf(prev_ver, sizeof(prev_ver), "%s", sc->ver_opts[sc->ver_idx].version);
+    }
+    sc->ver_count = 0;
+    for (int i = 0; i < sc->ver_raw_cnt && sc->ver_count < 16; i++) {
+        UpdVerOpt *src = &sc->ver_raw[i];
+        int dleft = state_days_to_eol(src->version, src->eol_date[0] ? src->eol_date : NULL, NULL, 0);
+        if (dleft > 0) {
+            sc->ver_opts[sc->ver_count++] = *src;
+        }
+    }
+    if (sc->ver_count <= 0) { sc->ver_idx = 0; return; }
+    int new_idx = sc->ver_count - 1;
+    if (prev_ver[0]) {
+        for (int i = 0; i < sc->ver_count; i++) {
+            if (strcmp(sc->ver_opts[i].version, prev_ver) == 0) { new_idx = i; break; }
+        }
+    }
+    sc->ver_idx = new_idx;
+}
+
+static void settings_stage_ver_opt(SettingsCtx *sc, int idx) {
+    if (idx < 0 || idx >= sc->ver_count) return;
+    const UpdVerOpt *o = &sc->ver_opts[idx];
+    snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", o->pkg_id[0] ? o->pkg_id : o->version);
+    snprintf(sc->upd_sec_title, sizeof(sc->upd_sec_title), "Install %s (EOL %s, Max %s)",
+             o->label[0] ? o->label : o->version, o->eol_date, o->max_target[0] ? o->max_target : "27600");
+    snprintf(sc->upd_pkg_url, sizeof(sc->upd_pkg_url), "%s", o->dl_url);
+#ifdef __i386__
+    snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", o->nurl_x86[0] ? o->nurl_x86 : o->nurl);
+    snprintf(sc->upd_kernel_url, sizeof(sc->upd_kernel_url), "%s", o->kurl_x86[0] ? o->kurl_x86 : o->kurl);
+#else
+    snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", o->nurl);
+    snprintf(sc->upd_kernel_url, sizeof(sc->upd_kernel_url), "%s", o->kurl);
+#endif
+    snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "Chrome.NOSP");
+    snprintf(sc->upd_sec_month, sizeof(sc->upd_sec_month), "2026-12-P3");
+    snprintf(sc->upd_target_build, sizeof(sc->upd_target_build), "%s", o->version);
+    sc->upd_available = true;
+    sc->upd_reboot_req = false;
+    snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Selected %s to install on %s (click Download & Install)",
+             o->version, g_state.build);
+}
 
 static const int TIME_TZ_PRESETS[10] = {-480, -420, -360, -300, 0, 60, 120, 330, 480, 540};
 static const struct { const char *lbl; int delta_min; } TIME_ADJ_BTNS[6] = {
@@ -1035,6 +1190,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
     gfx_fill_rect_alpha(bx, by, 180, bh, sb);
     gfx_fill_rect(bx + 179, by, 1, bh, dark ? 0xFF334155U : 0xFFCBD5E1U);
     static const char *tkeys[6] = {"tab_about", "tab_screen", "tab_pers", "tab_time", "tab_act", "tab_upd"};
+    settings_filter_ver_opts(sc);
     if (is_minimal_dot1()) {
         static const int min_ids[2] = {0, 5};
         for (int s = 0; s < 2; s++) {
@@ -1177,48 +1333,67 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         if (sc->msg[0]) gfx_draw_text(FONT_14_REG, px, py + 130, 0xFF0078D4U, sc->msg);
     } else if (sc->tab == 5) {
         gfx_draw_text(FONT_22_BLD, px, py, fg, "Nova OS Update & Beta Opt-Out (.1 / .2)");
-        char ch_lbl[120];
+        settings_filter_ver_opts(sc);
+        char ch_lbl[128];
         const char *trk = (g_state.beta_opt_out || g_state.stay_current_os) ? "Keep OS (.1/.2)" : (g_state.beta_enrolled ? "Beta Insider" : "Standard");
-        snprintf(ch_lbl, sizeof(ch_lbl), "Build: %s | Patch: %s | Ch: %s | %s",
+        snprintf(ch_lbl, sizeof(ch_lbl), "Build: %s | Patch: %s | Ch: %s | Max: %s",
                  g_state.build, g_state.security_patch[0] ? g_state.security_patch : "2026-12",
-                 g_state.update_channel, trk);
-        gfx_draw_text(FONT_14_REG, px, py + 34, fg, ch_lbl);
-        ui_draw_button(px, py + 62, 172, 32, "Switch MR / SR", false, dark, mx, my);
-        ui_draw_button(px + 180, py + 62, 175, 32, state_tr(&g_state, "check_upd"), true, dark, mx, my);
-        ui_draw_button(px + 363, py + 62, 165, 32,
+                 g_state.update_channel, sc->upd_max_build[0] ? sc->upd_max_build : "27600");
+        gfx_draw_text(FONT_14_REG, px, py + 32, fg, ch_lbl);
+        ui_draw_button(px, py + 58, 172, 30, "Switch MR / SR", false, dark, mx, my);
+        ui_draw_button(px + 180, py + 58, 175, 30, state_tr(&g_state, "check_upd"), true, dark, mx, my);
+        ui_draw_button(px + 363, py + 58, 165, 30,
                        g_state.beta_opt_out ? "Rejoin Beta Testing" : "Cancel Beta Testing",
                        g_state.beta_opt_out, dark, mx, my);
 
-        ui_draw_button(px, py + 104, 252, 32,
+        ui_draw_button(px, py + 94, 252, 30,
                        g_state.stay_current_os ? "Keep Current OS (.1/.2): ON" : "Keep Current OS (.1/.2): OFF",
                        g_state.stay_current_os, dark, mx, my);
-        ui_draw_button(px + 260, py + 104, 268, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 7], false, dark, mx, my);
+        ui_draw_button(px + 260, py + 94, 268, 30, BETA_TARGET_LABELS[sc->upd_beta_idx % 7], false, dark, mx, my);
 
-        ui_draw_button(px, py + 146, 215, 32, state_tr(&g_state, "beta_btn"),
+        ui_draw_button(px, py + 130, 215, 30, state_tr(&g_state, "beta_btn"),
                        g_state.beta_enrolled && !g_state.beta_opt_out, dark, mx, my);
         if (g_state.beta_opt_out || g_state.stay_current_os) {
-            gfx_clip_push(px + 224, py + 150, pw - 224, 26);
-            gfx_draw_text(FONT_12_REG, px + 224, py + 153, 0xFFF97316U, "Beta canceled: receiving .1/.2 current-OS fixes");
+            gfx_clip_push(px + 224, py + 132, pw - 224, 26);
+            gfx_draw_text(FONT_12_REG, px + 224, py + 136, 0xFFF97316U, "Beta canceled: receiving .1/.2 current-OS fixes");
             gfx_clip_pop();
         } else if (g_state.beta_enrolled || sc->upd_beta_idx > 0) {
-            gfx_clip_push(px + 224, py + 150, pw - 224, 26);
-            gfx_draw_text(FONT_12_REG, px + 224, py + 153, 0xFF16A34AU, state_tr(&g_state, "beta_ok"));
+            char bmsg[96];
+            snprintf(bmsg, sizeof(bmsg), "%s (%s)", state_tr(&g_state, "beta_ok"), trk);
+            gfx_clip_push(px + 224, py + 132, pw - 224, 26);
+            gfx_draw_text(FONT_12_REG, px + 224, py + 136, 0xFF16A34AU, bmsg);
             gfx_clip_pop();
         }
-        gfx_draw_text(FONT_12_REG, px, py + 188, 0xFF64748BU, "• Cancel Beta / Keep Current OS: stays on current OS with .1/.2 bugfixes only");
-        gfx_draw_text(FONT_12_REG, px, py + 208, 0xFF64748BU, "• SR (Side Release): Beta builds & rapid upgrades (1.03 / 27500 -> 27600)");
+
+        gfx_draw_text(FONT_12_REG, px, py + 168, fg, "Select version that you would like to install:");
+        char vsel_lbl[96];
+        if (sc->ver_count > 0 && sc->ver_idx < sc->ver_count) {
+            const UpdVerOpt *vo = &sc->ver_opts[sc->ver_idx];
+            int vd = state_days_to_eol(vo->version, vo->eol_date, NULL, 0);
+            snprintf(vsel_lbl, sizeof(vsel_lbl), "%s [%dd left] (Next)", vo->label[0] ? vo->label : vo->version, vd);
+        } else {
+            snprintf(vsel_lbl, sizeof(vsel_lbl), "No supported versions remaining");
+        }
+        ui_draw_button(px, py + 188, 386, 32, vsel_lbl, false, dark, mx, my);
+        ui_draw_button(px + 394, py + 188, 134, 32, "Select Version", true, dark, mx, my);
+
+        char shint[128];
+        snprintf(shint, sizeof(shint),
+                 "Supported versions shown from 1.0+ up to server max (%s); hides automatically on EOL.",
+                 sc->upd_max_build[0] ? sc->upd_max_build : "27600");
+        gfx_draw_text(FONT_12_REG, px, py + 226, 0xFF64748BU, shint);
         if (sc->upd_msg[0]) {
-            gfx_clip_push(px, py + 236, pw, 62);
-            gfx_draw_text(FONT_14_REG, px, py + 240, 0xFF0078D4U, sc->upd_msg);
-            if (sc->upd_sec_title[0]) gfx_draw_text(FONT_12_REG, px, py + 264, fg, sc->upd_sec_title);
+            gfx_clip_push(px, py + 250, pw, 62);
+            gfx_draw_text(FONT_14_REG, px, py + 254, 0xFF0078D4U, sc->upd_msg);
+            if (sc->upd_sec_title[0]) gfx_draw_text(FONT_12_REG, px, py + 278, fg, sc->upd_sec_title);
             gfx_clip_pop();
         }
         if (sc->upd_reboot_req) {
-            ui_draw_button(px, py + 314, 260, 36, "Restart Now to Apply Update", true, dark, mx, my);
+            ui_draw_button(px, py + 324, 260, 36, "Restart Now to Apply Update", true, dark, mx, my);
         } else if (sc->upd_available && sc->upd_pkg_url[0]) {
-            ui_draw_button(px, py + 314, 260, 36, "Download & Install Update", true, dark, mx, my);
+            ui_draw_button(px, py + 324, 260, 36, "Download & Install Update", true, dark, mx, my);
         }
-        ui_draw_button(px + 272, py + 314, 190, 36, "Apply DVD/USB Patch", false, dark, mx, my);
+        ui_draw_button(px + 272, py + 324, 190, 36, "Apply DVD/USB Patch", false, dark, mx, my);
     }
 }
 
@@ -1230,6 +1405,8 @@ static void settings_check_updates(SettingsCtx *sc) {
     sc->upd_nosp_name[0] = '\0';
     sc->upd_kernel_url[0] = '\0';
     sc->upd_sec_month[0] = '\0';
+    sc->upd_target_build[0] = '\0';
+    settings_filter_ver_opts(sc);
 
     const char *urls[2] = {
         "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates.json",
@@ -1244,33 +1421,82 @@ static void settings_check_updates(SettingsCtx *sc) {
         snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Update check error: %s", err);
         return;
     }
+    const char *top_end = strstr((const char *)dat, "\"updates\"");
+    if (!top_end) top_end = (const char *)dat + len;
+    wifi_jstr((const char *)dat, top_end, "max_installable_build", sc->upd_max_build, sizeof(sc->upd_max_build));
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600");
+
+    const char *iv_arr = strstr((const char *)dat, "\"installable_versions\"");
+    if (iv_arr) {
+        const char *iv_end = strchr(iv_arr, ']');
+        const char *vc = strchr(iv_arr, '[');
+        int parsed = 0;
+        while (vc && iv_end && vc < iv_end && parsed < 16) {
+            const char *ob = strchr(vc, '{');
+            if (!ob || ob >= iv_end) break;
+            const char *cb = strchr(ob, '}');
+            if (!cb || cb >= iv_end) break;
+            UpdVerOpt *o = &sc->ver_raw[parsed];
+            memset(o, 0, sizeof(*o));
+            wifi_jstr(ob, cb, "version", o->version, sizeof(o->version));
+            wifi_jstr(ob, cb, "label", o->label, sizeof(o->label));
+            wifi_jstr(ob, cb, "eol_date", o->eol_date, sizeof(o->eol_date));
+            wifi_jstr(ob, cb, "max_target", o->max_target, sizeof(o->max_target));
+            wifi_jstr(ob, cb, "package_id", o->pkg_id, sizeof(o->pkg_id));
+            wifi_jstr(ob, cb, "download_url", o->dl_url, sizeof(o->dl_url));
+            wifi_jstr(ob, cb, "kernel_url", o->kurl, sizeof(o->kurl));
+            wifi_jstr(ob, cb, "kernel_url_x86", o->kurl_x86, sizeof(o->kurl_x86));
+            wifi_jstr(ob, cb, "nosp_url", o->nurl, sizeof(o->nurl));
+            wifi_jstr(ob, cb, "nosp_url_x86", o->nurl_x86, sizeof(o->nurl_x86));
+            if (o->version[0]) parsed++;
+            vc = cb + 1;
+        }
+        if (parsed > 0) sc->ver_raw_cnt = parsed;
+        settings_filter_ver_opts(sc);
+    }
+
     const char *want_beta = NULL;
     if (!g_state.beta_opt_out && !g_state.stay_current_os) {
         if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 7) {
             want_beta = BETA_TARGET_BUILDS[sc->upd_beta_idx];
         } else if (g_state.beta_enrolled || strcmp(g_state.update_channel, "SR") == 0) {
-            if (is_103_ui() || strcmp(g_state.build, "27500") == 0) want_beta = "27600";
+            if (is_103_ui() || strcmp(g_state.build, "27500") == 0 ||
+                strncmp(g_state.build, "1.0", 3) == 0) want_beta = "27600";
         }
     }
 
     const char *cur = (const char *)dat;
     const char *arr = strstr(cur, "\"updates\"");
     if (arr) cur = arr;
-    while (cur && *cur) {
+    const char *arr_end = arr ? strchr(arr, ']') : NULL;
+    while (cur && *cur && (!arr_end || cur < arr_end)) {
         const char *ob = strchr(cur, '{');
-        if (!ob) break;
+        if (!ob || (arr_end && ob >= arr_end)) break;
         const char *cb = strchr(ob, '}');
-        if (!cb) break;
-        char target[32], btarget[32], pkg[64], title[96], patch[24], url[256], nurl[256], nname[64], kurl[256];
+        if (!cb || (arr_end && cb >= arr_end)) break;
+        char target[32], btarget[32], pkg[64], title[96], patch[24], min_dt[24], exp_dt[24];
+        char url[256], nurl[256], nurl32[256], nname[64], kurl[256], kurl32[256];
         wifi_jstr(ob, cb, "target_build", target, sizeof(target));
         wifi_jstr(ob, cb, "beta_target", btarget, sizeof(btarget));
         wifi_jstr(ob, cb, "package_id", pkg, sizeof(pkg));
         wifi_jstr(ob, cb, "title", title, sizeof(title));
         wifi_jstr(ob, cb, "security_month", patch, sizeof(patch));
+        wifi_jstr(ob, cb, "min_apply_date", min_dt, sizeof(min_dt));
+        wifi_jstr(ob, cb, "expires_on_eol", exp_dt, sizeof(exp_dt));
         wifi_jstr(ob, cb, "download_url", url, sizeof(url));
         wifi_jstr(ob, cb, "nosp_url", nurl, sizeof(nurl));
+        wifi_jstr(ob, cb, "nosp_url_x86", nurl32, sizeof(nurl32));
         wifi_jstr(ob, cb, "nosp_filename", nname, sizeof(nname));
         wifi_jstr(ob, cb, "kernel_url", kurl, sizeof(kurl));
+        wifi_jstr(ob, cb, "kernel_url_x86", kurl32, sizeof(kurl32));
+        if (min_dt[0] && state_days_to_eol(g_state.build, min_dt, NULL, 0) > 0) {
+            cur = cb + 1;
+            continue;
+        }
+        if (exp_dt[0] && state_days_to_eol(g_state.build, exp_dt, NULL, 0) <= 0) {
+            cur = cb + 1;
+            continue;
+        }
         bool hit = false;
         if (want_beta && want_beta[0]) {
             hit = (strcmp(btarget, want_beta) == 0);
@@ -1283,10 +1509,16 @@ static void settings_check_updates(SettingsCtx *sc) {
             snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", pkg);
             snprintf(sc->upd_sec_title, sizeof(sc->upd_sec_title), "%s (%s)", title, pkg);
             snprintf(sc->upd_pkg_url, sizeof(sc->upd_pkg_url), "%s", url);
+#ifdef __i386__
+            snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", nurl32[0] ? nurl32 : nurl);
+            snprintf(sc->upd_kernel_url, sizeof(sc->upd_kernel_url), "%s", kurl32[0] ? kurl32 : kurl);
+#else
             snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", nurl);
-            snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "%s", nname[0] ? nname : "Chrome.NOSP");
             snprintf(sc->upd_kernel_url, sizeof(sc->upd_kernel_url), "%s", kurl);
+#endif
+            snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "%s", nname[0] ? nname : "Chrome.NOSP");
             snprintf(sc->upd_sec_month, sizeof(sc->upd_sec_month), "%s", patch[0] ? patch : "2026-12-P3");
+            snprintf(sc->upd_target_build, sizeof(sc->upd_target_build), "%s", btarget[0] ? btarget : target);
             sc->upd_available = true;
             if (!want_beta && strcmp(g_state.last_update_pkg, pkg) == 0 &&
                 strcmp(g_state.security_patch, sc->upd_sec_month) == 0) {
@@ -1311,6 +1543,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
     if (ev->type == EV_KEY_DOWN && sc->tab == 4) { ui_input_handle_key(&sc->key_in, ev); return; }
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
+    settings_filter_ver_opts(sc);
     if (is_minimal_dot1()) {
         static const int min_ids[2] = {0, 5};
         for (int s = 0; s < 2; s++) {
@@ -1439,12 +1672,13 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             }
         }
     } else if (sc->tab == 5) {
-        if (pt_in_rect(ev->mx, ev->my, px, py + 62, 172, 32)) {
+        settings_filter_ver_opts(sc);
+        if (pt_in_rect(ev->mx, ev->my, px, py + 58, 172, 30)) {
             snprintf(g_state.update_channel, 8, "%s", strcmp(g_state.update_channel, "MR") == 0 ? "SR" : "MR");
             state_save(&g_state);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 180, py + 62, 175, 32)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 180, py + 58, 175, 30)) {
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 363, py + 62, 165, 32)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 363, py + 58, 165, 30)) {
             g_state.beta_opt_out = !g_state.beta_opt_out;
             g_state.stay_current_os = g_state.beta_opt_out;
             if (g_state.beta_opt_out) {
@@ -1457,12 +1691,12 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             }
             state_save(&g_state);
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px, py + 104, 252, 32)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 94, 252, 30)) {
             g_state.stay_current_os = !g_state.stay_current_os;
             if (g_state.stay_current_os) sc->upd_beta_idx = 0;
             state_save(&g_state);
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 260, py + 104, 268, 32)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 260, py + 94, 268, 30)) {
             sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 7;
             if (sc->upd_beta_idx > 0) {
                 g_state.beta_enrolled = true;
@@ -1472,7 +1706,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                 state_save(&g_state);
             }
             settings_check_updates(sc);
-        } else if (pt_in_rect(ev->mx, ev->my, px, py + 146, 215, 32)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 130, 215, 30)) {
             g_state.beta_enrolled = true;
             g_state.beta_opt_out = false;
             g_state.stay_current_os = false;
@@ -1480,7 +1714,11 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             if (sc->upd_beta_idx == 0) sc->upd_beta_idx = 1;
             state_save(&g_state);
             settings_check_updates(sc);
-        } else if (sc->upd_reboot_req && pt_in_rect(ev->mx, ev->my, px, py + 314, 260, 36)) {
+        } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px, py + 188, 386, 32)) {
+            sc->ver_idx = (sc->ver_idx + 1) % sc->ver_count;
+        } else if (sc->ver_count > 0 && pt_in_rect(ev->mx, ev->my, px + 394, py + 188, 134, 32)) {
+            settings_stage_ver_opt(sc, sc->ver_idx);
+        } else if (sc->upd_reboot_req && pt_in_rect(ev->mx, ev->my, px, py + 324, 260, 36)) {
             serial_printf("[UPDATE] Rebooting to apply update %s...\n", g_state.last_update_pkg);
             bool v103 = is_103_ui();
             for (int f = 0; f < 45; f++) {
@@ -1493,25 +1731,34 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                 sleep_ms(30);
             }
             machine_reboot();
-        } else if (sc->upd_available && sc->upd_pkg_url[0] && pt_in_rect(ev->mx, ev->my, px, py + 314, 260, 36)) {
+        } else if (sc->upd_available && sc->upd_pkg_url[0] && pt_in_rect(ev->mx, ev->my, px, py + 324, 260, 36)) {
             snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Downloading %s from update server...", sc->upd_pkg_name);
             uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[128] = {0};
             if (!net_http_get(sc->upd_pkg_url, &dat, &len, &st, NULL, NULL, err, sizeof(err)) || !dat) {
-                snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Update download failed: %s", err);
-                return;
+                if (!sc->upd_kernel_url[0]) {
+                    snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Update download failed: %s", err);
+                    return;
+                }
             }
             vfs_mkdir_p("C:\\SYSTEM"); vfs_mkdir_p("C:\\Packages"); vfs_mkdir_p("C:\\Apps"); vfs_mkdir_p("C:\\BOOT");
-            char upath[128]; snprintf(upath, sizeof(upath), "C:\\SYSTEM\\%s.json", sc->upd_pkg_name);
-            vfs_write_file(upath, dat, len);
-
-            char nurl[256] = {0}, nname[64] = {0}, kurl[256] = {0};
-            wifi_jstr((const char *)dat, (const char *)dat + len, "nosp_url", nurl, sizeof(nurl));
-            wifi_jstr((const char *)dat, (const char *)dat + len, "nosp_filename", nname, sizeof(nname));
-            wifi_jstr((const char *)dat, (const char *)dat + len, "kernel_url", kurl, sizeof(kurl));
+            char nurl[256] = {0}, nurl32[256] = {0}, nname[64] = {0}, kurl[256] = {0}, kurl32[256] = {0};
+            if (dat) {
+                char upath[128]; snprintf(upath, sizeof(upath), "C:\\SYSTEM\\%s.json", sc->upd_pkg_name);
+                vfs_write_file(upath, dat, len);
+                wifi_jstr((const char *)dat, (const char *)dat + len, "nosp_url", nurl, sizeof(nurl));
+                wifi_jstr((const char *)dat, (const char *)dat + len, "nosp_url_x86", nurl32, sizeof(nurl32));
+                wifi_jstr((const char *)dat, (const char *)dat + len, "nosp_filename", nname, sizeof(nname));
+                wifi_jstr((const char *)dat, (const char *)dat + len, "kernel_url", kurl, sizeof(kurl));
+                wifi_jstr((const char *)dat, (const char *)dat + len, "kernel_url_x86", kurl32, sizeof(kurl32));
+#ifdef __i386__
+                if (nurl32[0]) snprintf(nurl, sizeof(nurl), "%s", nurl32);
+                if (kurl32[0]) snprintf(kurl, sizeof(kurl), "%s", kurl32);
+#endif
+                free(dat);
+            }
             if (!nurl[0] && sc->upd_nosp_url[0]) snprintf(nurl, sizeof(nurl), "%s", sc->upd_nosp_url);
             if (!nname[0] && sc->upd_nosp_name[0]) snprintf(nname, sizeof(nname), "%s", sc->upd_nosp_name);
             if (!kurl[0] && sc->upd_kernel_url[0]) snprintf(kurl, sizeof(kurl), "%s", sc->upd_kernel_url);
-            free(dat);
 
             bool nosp_ok = false, kern_ok = false;
             size_t total_dl = len;
@@ -1549,8 +1796,13 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             snprintf(g_state.last_update_pkg, sizeof(g_state.last_update_pkg), "%s", sc->upd_pkg_name);
             snprintf(g_state.security_patch, sizeof(g_state.security_patch), "%s",
                      sc->upd_sec_month[0] ? sc->upd_sec_month : "2026-12-P3");
-            if (strstr(kurl, "novaos-27") != NULL) {
+            if (strstr(kurl, "novaos-27") || strstr(kurl, "novaos_27") || strstr(kurl, "novaos32_27")) {
                 snprintf(g_state.boot_spinner, sizeof(g_state.boot_spinner), "newbootspin.fnt");
+            } else if (strncmp(sc->upd_target_build, "1.0", 3) == 0) {
+                snprintf(g_state.boot_spinner, sizeof(g_state.boot_spinner), "oldbootspin.fnt");
+            }
+            if (sc->upd_target_build[0]) {
+                snprintf(g_state.build, sizeof(g_state.build), "%s", sc->upd_target_build);
             }
             state_save(&g_state);
             sc->upd_available = false;
@@ -1561,7 +1813,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                      "Downloaded %s (%u KB). Reboot required to finish update!",
                      sc->upd_pkg_name, (unsigned)(total_dl / 1024U));
             ui_show_toast("Reboot Required to Update", sc->upd_msg, 6000);
-        } else if (pt_in_rect(ev->mx, ev->my, px + 272, py + 314, 190, 36)) {
+        } else if (pt_in_rect(ev->mx, ev->my, px + 272, py + 324, 190, 36)) {
             const char *cands[4] = { "\\patches\\Chrome.NOSP", "\\patches\\KB202612-P2.NOSP", "\\Chrome.NOSP", "Chrome.NOSP" };
             NovaMediaKind mks[2] = { MEDIA_DVD, MEDIA_USB };
             uint8_t *npkg = NULL; size_t nlen = 0; char from_lbl[16] = "DVD";
@@ -1581,9 +1833,14 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             vfs_write_file("C:\\Packages\\Chrome.NOSP", npkg, nlen);
             if (nosp_unpack_to_apps(npkg, nlen, aid, sizeof(aid), err, sizeof(err))) {
                 state_add_app(&g_state, aid);
-                /* Also update kernel from DVD \boot\novaos.elf if present */
+                /* Also update kernel from DVD \boot\novaos.elf or novaos32.elf if present */
                 uint8_t *kd = NULL; size_t kl = 0;
-                if (media_read_file(MEDIA_DVD, "\\boot\\novaos.elf", &kd, &kl) && kd && kl > 500000) {
+#ifdef __i386__
+                const char *kpath_dvd = "\\boot\\novaos32.elf";
+#else
+                const char *kpath_dvd = "\\boot\\novaos.elf";
+#endif
+                if (media_read_file(MEDIA_DVD, kpath_dvd, &kd, &kl) && kd && kl > 500000) {
                     vfs_write_file("C:\\BOOT\\NOVAOS.ELF", kd, kl);
                 }
                 free(kd);
@@ -1606,6 +1863,7 @@ void app_open_settings(const char *tab) {
     SettingsCtx *sc = calloc(1, sizeof(*sc));
     sc->mode_cnt = display_list_modes(sc->modes, 8, sc->gpu_name, sizeof(sc->gpu_name));
     snprintf(sc->key_in.placeholder, sizeof(sc->key_in.placeholder), "NOVA2-XXXXX-XXXXX-XXXXX-XXXXX");
+    settings_filter_ver_opts(sc);
     if (is_minimal_dot1()) {
         sc->tab = (tab && strcmp(tab, "about") == 0) ? 0 : 5;
         if (sc->tab == 5 && net_state()->dhcp_ok) settings_check_updates(sc);
@@ -1746,7 +2004,7 @@ static bool store_is_closed(char *eol_out, size_t esz, int *dleft_out) {
     int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
     if (eol_out && esz > 0) snprintf(eol_out, esz, "%s", eol_dt);
     if (dleft_out) *dleft_out = dleft;
-    return (dleft < 0 && !g_state.appshop_revived);
+    return (dleft <= 0 && !g_state.appshop_revived);
 }
 
 static void store_render(NovaWin *w, int bx, int by, int bw, int bh) {
