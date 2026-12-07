@@ -129,6 +129,21 @@ halt_forever:
     jmp halt_forever
 
 enable_sse32:
+    ; Guard CR4.OSFXSR with CPUID(1).EDX[24] (FXSR) for broad UTM SE / QEMU x86 compatibility
+    pushfd
+    pop eax
+    mov ecx, eax
+    xor eax, 0x00200000
+    push eax
+    popfd
+    pushfd
+    pop eax
+    xor eax, ecx
+    jz .no_sse
+    mov eax, 1
+    cpuid
+    test edx, (1 << 24)
+    jz .no_sse
     mov eax, cr0
     and eax, ~(1 << 2)                  ; clear EM
     or  eax, (1 << 1) | (1 << 0)        ; set MP | PE
@@ -136,6 +151,7 @@ enable_sse32:
     mov eax, cr4
     or  eax, (1 << 9) | (1 << 10)       ; OSFXSR | OSXMMEXCPT
     mov cr4, eax
+.no_sse:
     ret
 
 ; -----------------------------------------------------------------------------

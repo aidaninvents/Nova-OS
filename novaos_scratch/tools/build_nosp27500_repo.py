@@ -4,6 +4,7 @@ Compile standalone bare-metal ELF64 PIE apps for Nova OS Build 27500, wrap
 them into NOSP275 packages, generate a genuine PE32+ win32_hello.exe test
 executable, and produce catalog.json for the nosp-repo-27500 branch.
 """
+import argparse
 import json
 import os
 import shutil
@@ -14,11 +15,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APPS_SRC = ROOT / "nosp_apps"
-REPO_OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/var/tmp/nosp_repo_27500")
-TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2")
+_ap = argparse.ArgumentParser()
+_ap.add_argument("out", nargs="?", default="/var/tmp/nosp_repo_27500")
+_ap.add_argument("--arch", choices=["64", "32"], default="64")
+_args, _ = _ap.parse_known_args()
+REPO_OUT = Path(_args.out)
+ARCH_BITS = _args.arch
+TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2" + ("_32" if ARCH_BITS == "32" else ""))
 
 CATALOG_META = [
-    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27500.202612p5", "BearSSL TLS 1.2 + TrueType + SVG/PNG + LiteHTML CSS3 + QuickJS ES2023 + HD video"),
+    ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27600.202612",   "Bare-metal Setup, Upgrade & Partition Wizard (ELF64)"),
+    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27600.202612p7", "BearSSL TLS 1.2 + TrueType + SVG/PNG + LiteHTML CSS3 + QuickJS ES2023 + Google fix"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
@@ -405,11 +412,23 @@ def main():
     REPO_OUT.mkdir(parents=True, exist_ok=True)
     TMP_ELF.mkdir(parents=True, exist_ok=True)
 
+    if ARCH_BITS == "32":
+        inc32 = Path("/tmp/novaos_inc32/gnu")
+        inc32.mkdir(parents=True, exist_ok=True)
+        (inc32 / "stubs-32.h").touch()
+        arch_flags = ["-m32", "-isystem", "/tmp/novaos_inc32", "-isystem", "/usr/include/x86_64-linux-gnu"]
+        rel_prefix = "R_386_"
+        rel_allow = "R_386_RELATIVE"
+    else:
+        arch_flags = ["-m64", "-mno-red-zone"]
+        rel_prefix = "R_X86_64_"
+        rel_allow = "R_X86_64_RELATIVE"
+
     cflags = [
-        "-m64", "-ffreestanding", "-nostdlib", "-fno-stack-protector",
+        *arch_flags, "-ffreestanding", "-nostdlib", "-fno-stack-protector",
         "-fPIE", "-pie", "-fvisibility=hidden", "-fno-plt",
         "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=0",
-        "-mno-red-zone", "-O2", "-Wall", "-Wextra",
+        "-O2", "-Wall", "-Wextra",
         "-Wno-unused-parameter",
         f"-I{ROOT / 'include'}", f"-I{APPS_SRC}",
         "-Wl,-Bsymbolic", "-Wl,-e,app_main", "-Wl,-z,norelro",
@@ -426,25 +445,25 @@ def main():
         "-U__unix__", "-U__unix", "-Uunix",
     ]
     dk_cflags = [
-        "-m64", "-ffreestanding", "-nostdlib", "-fno-builtin", "-fno-stack-protector",
+        *arch_flags, "-ffreestanding", "-nostdlib", "-fno-builtin", "-fno-stack-protector",
         "-fPIE", "-fvisibility=hidden", "-fno-plt",
-        *freestand_defs, "-mno-red-zone", "-O2",
+        *freestand_defs, "-O2",
         f"-I{ROOT / 'include'}", f"-I{dk_dir / 'compat'}", f"-I{dk_dir}",
     ]
     subprocess.run(["gcc", *dk_cflags, "-c", str(dk_dir / "nova_duk_libc.c"), "-o", str(dk_libc_o)], check=True)
 
-    qj_dir_out = Path("/var/tmp/qjs_chk")
-    subprocess.run(["bash", str(ROOT / "tools" / "build_quickjs.sh"), str(qj_dir_out)], check=True)
+    qj_dir_out = Path("/var/tmp/qjs_chk" + ("_32" if ARCH_BITS == "32" else ""))
+    subprocess.run(["bash", str(ROOT / "tools" / "build_quickjs.sh"), str(qj_dir_out), ARCH_BITS], check=True)
     qj_lib = qj_dir_out / "libquickjs_nova.a"
 
     if not ttf_o.exists() or (stb_dir / "nova_ttf_fonts.c").stat().st_mtime > ttf_o.stat().st_mtime:
         subprocess.run(["gcc", *dk_cflags, "-c", str(stb_dir / "nova_ttf_fonts.c"), "-o", str(ttf_o)], check=True)
 
-    lh_dir = Path("/var/tmp/lh_test3")
-    subprocess.run(["bash", str(ROOT / "tools" / "build_litehtml.sh"), str(lh_dir)], check=True)
+    lh_dir = Path("/var/tmp/lh_test3" + ("_32" if ARCH_BITS == "32" else ""))
+    subprocess.run(["bash", str(ROOT / "tools" / "build_litehtml.sh"), str(lh_dir), ARCH_BITS], check=True)
     lh_lib = lh_dir / "liblitehtml_nova.a"
 
-    libgcc_a = subprocess.check_output(["gcc", "-m64", "-print-libgcc-file-name"], text=True).strip()
+    extra_libs = [] if ARCH_BITS == "32" else [subprocess.check_output(["gcc", "-m64", "-print-libgcc-file-name"], text=True).strip()]
 
     catalog_pkgs = []
     for app_id, name, filename, ver, desc in CATALOG_META:
@@ -454,13 +473,13 @@ def main():
         elf_path = TMP_ELF / f"{app_id}.elf"
         if app_id == "chrome":
             ch_cflags = [
-                *cflags, "-fno-builtin", *freestand_defs, "-DNOVA_SDK_NO_MEM",
+                *cflags, "-fno-builtin", *freestand_defs, "-DNOVA_SDK_NO_MEM", "-DNOVA_SDK_NO_DIV64",
                 "-Wno-sign-compare", "-Wno-unused-function",
                 f"-I{qj_compat}", f"-I{qj_dir}", f"-I{dk_dir / 'compat'}", f"-I{stb_dir}",
                 f"-I{ROOT.parent / 'port' / 'browser'}",
                 "-Wl,--gc-sections",
                 str(src), str(ttf_o), str(dk_libc_o),
-                "-Wl,--start-group", str(qj_lib), str(lh_lib), libgcc_a, "-Wl,--end-group",
+                "-Wl,--start-group", str(qj_lib), str(lh_lib), *extra_libs, "-Wl,--end-group",
                 "-o", str(elf_path),
             ]
             subprocess.run(["gcc", *ch_cflags], check=True)
@@ -468,10 +487,10 @@ def main():
         else:
             subprocess.run(["gcc", *cflags, str(src), "-o", str(elf_path)], check=True)
 
-        # Verify ONLY R_X86_64_RELATIVE (no external symbols / GOT_DAT)
+        # Verify ONLY RELATIVE relocations (no external symbols / GOT_DAT)
         rel_out = subprocess.check_output(["readelf", "-r", str(elf_path)], text=True)
         for line in rel_out.splitlines():
-            if "R_X86_64_" in line and "R_X86_64_RELATIVE" not in line:
+            if rel_prefix in line and rel_allow not in line:
                 raise SystemExit(f"{app_id}.elf has non-RELATIVE reloc: {line}")
 
         elf_bytes = elf_path.read_bytes()
@@ -507,13 +526,13 @@ def main():
     )
     print(f"[REPO]   Wrote catalog.json + {len(catalog_pkgs)} .NOSP packages to {REPO_OUT}")
 
-    # --- Generate ~1056 genuine PIE ELF64 WiFi Driver .NOSP packages ---
+    # --- Generate genuine PIE ELF WiFi Driver .NOSP packages ---
     drv_stub = APPS_SRC / "wifi_drv_stub.c"
     drv_elf_base = TMP_ELF / "wifi_drv_stub.elf"
     subprocess.run(["gcc", *cflags, str(drv_stub), "-o", str(drv_elf_base)], check=True)
     rel_out = subprocess.check_output(["readelf", "-r", str(drv_elf_base)], text=True)
     for line in rel_out.splitlines():
-        if "R_X86_64_" in line and "R_X86_64_RELATIVE" not in line:
+        if rel_prefix in line and rel_allow not in line:
             raise SystemExit(f"wifi_drv_stub.elf has non-RELATIVE reloc: {line}")
 
     base_bytes = drv_elf_base.read_bytes()
@@ -570,6 +589,23 @@ def main():
     )
     print(f"[WIFI]   Generated {len(wifi_manifest)} real PIE ELF64 .NOSP WiFi drivers in {drv_dir}")
 
+    if ARCH_BITS == "32":
+        rel_dir = ROOT.parent / "release_27500"
+        if rel_dir.exists():
+            shutil.copy2(REPO_OUT / "Chrome.NOSP", rel_dir / "Chrome-x86-32bit.NOSP")
+            if (REPO_OUT / "Setup.NOSP").exists():
+                shutil.copy2(REPO_OUT / "Setup.NOSP", rel_dir / "Setup-x86-32bit.NOSP")
+        return
+
+    pkg32_dir = REPO_OUT / "packages32"
+    pkg32_dir.mkdir(parents=True, exist_ok=True)
+    src32_dir = Path(str(REPO_OUT) + "_32")
+    if src32_dir.exists():
+        for fn in ("Chrome.NOSP", "Setup.NOSP", "Terminal.NOSP"):
+            if (src32_dir / fn).exists():
+                shutil.copy2(src32_dir / fn, pkg32_dir / fn)
+    chrome32_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP"
+
     # --- Build hosted 24 FPS real NVFR + PCM clip for standalone bare-metal YouTube ---
     yt_dir = REPO_OUT / "yt"
     yt_dir.mkdir(parents=True, exist_ok=True)
@@ -600,47 +636,47 @@ def main():
     kern_dir = REPO_OUT / "kernels"
     kern_dir.mkdir(parents=True, exist_ok=True)
     kern_urls = {}
+    kern32_urls = {}
     kern_sources = {
+        "27600": Path("/var/tmp/n276_v1/novaos.elf"),
         "27500": Path("/var/tmp/n275_v2/novaos.elf"),
         "27400": Path("/var/tmp/n27400_v1/novaos.elf"),
         "27300": Path("/var/tmp/n27300_v1/novaos.elf"),
         "27200": Path("/var/tmp/n27200_v1/novaos.elf"),
         "27100": Path("/var/tmp/n27100_v1/novaos.elf"),
         "1.03.5000.2": Path("/var/tmp/n1032_v1/novaos.elf"),
-        "1.00.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10000001.bin"),
-        "1.00.0000.2": Path("/var/tmp/og_patched_kernels/novaos-10000002.bin"),
-        "1.01.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10100001.bin"),
-        "1.01.0000.2": Path("/var/tmp/og_patched_kernels/novaos-10100002.bin"),
-        "1.02.0000":   Path("/var/tmp/og_patched_kernels/novaos-1020000.bin"),
-        "1.02.1000":   Path("/var/tmp/og_patched_kernels/novaos-1021000.bin"),
-        "1.02.2000":   Path("/var/tmp/og_patched_kernels/novaos-1022000.bin"),
-        "1.02.3000":   Path("/var/tmp/og_patched_kernels/novaos-1023000.bin"),
-        "1.02.4000":   Path("/var/tmp/og_patched_kernels/novaos-1024000.bin"),
-        "1.02.5000":   Path("/var/tmp/og_patched_kernels/novaos-1025000.bin"),
-        "1.02.0000.1": Path("/var/tmp/og_patched_kernels/novaos-10200001.bin"),
-        "1.02.1000.1": Path("/var/tmp/og_patched_kernels/novaos-10210001.bin"),
-        "1.02.2000.1": Path("/var/tmp/og_patched_kernels/novaos-10220001.bin"),
-        "1.02.3000.1": Path("/var/tmp/og_patched_kernels/novaos-10230001.bin"),
-        "1.02.4000.1": Path("/var/tmp/og_patched_kernels/novaos-10240001.bin"),
-        "1.02.5000.1": Path("/var/tmp/og_patched_kernels/novaos-10250001.bin"),
-        "1.03.0000":   Path("/var/tmp/og_patched_kernels/novaos-1030000.bin"),
-        "1.03.1000":   Path("/var/tmp/og_patched_kernels/novaos-1031000.bin"),
-        "1.03.2000":   Path("/var/tmp/og_patched_kernels/novaos-1032000.bin"),
-        "1.03.3000":   Path("/var/tmp/og_patched_kernels/novaos-1033000.bin"),
-        "1.03.4000":   Path("/var/tmp/og_patched_kernels/novaos-1034000.bin"),
-        "1.03.5000":   Path("/var/tmp/og_patched_kernels/novaos-1035000.bin"),
     }
-    for btag, ksrc in kern_sources.items():
-        ext = ksrc.suffix or ".elf"
-        fname = f"novaos-{btag.replace('.', '')}{ext}"
+    multi64 = Path("/var/tmp/multi_kernels/64")
+    multi32 = Path("/var/tmp/multi_kernels/32")
+    ver_tags = [
+        "1.00.0000", "1.00.0000.1", "1.00.0000.2",
+        "1.01.0000", "1.01.0000.1", "1.01.0000.2",
+        "1.02.0000", "1.02.0000.1", "1.02.5000", "1.02.5000.1",
+        "1.03.0000", "1.03.5000", "1.03.5000.2",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600",
+    ]
+    for btag in ver_tags:
+        ksrc = multi64 / f"novaos_{btag}.elf"
+        if not ksrc.exists():
+            ksrc = kern_sources.get(btag, Path("/nonexistent"))
         if ksrc.exists() and ksrc.stat().st_size > 40000:
-            (kern_dir / fname).write_bytes(ksrc.read_bytes())
-            kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fname}"
-            print(f"[KERNEL] Packaged kernels/{fname} ({ksrc.stat().st_size} B)")
-    k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos-27500.elf")
-    k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos-10350002.elf")
+            fn = f"novaos_{btag}.elf"
+            (kern_dir / fn).write_bytes(ksrc.read_bytes())
+            kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn}"
+        ksrc32 = multi32 / f"novaos32_{btag}.elf"
+        if not ksrc32.exists() and btag == "27600":
+            ksrc32 = Path("/var/tmp/n276_32_v1/novaos32.elf")
+        if ksrc32.exists() and ksrc32.stat().st_size > 40000:
+            fn32 = f"novaos32_{btag}.elf"
+            (kern_dir / fn32).write_bytes(ksrc32.read_bytes())
+            kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn32}"
+    k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf")
+    k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf")
+    k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf")
+    k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf")
+    k103_url32 = kern32_urls.get("1.03.5000.2", k276_url32)
 
-    # --- Monthly Security Updates + Multi-Beta Selector + 1.03.5000.2 Bugfix + EOL .1 Point Releases ---
+    # --- Monthly Security Updates + Multi-Beta Selector + Beta Opt-Out .1/.2 Keep-Current + EOL ---
     from datetime import date as _date
     today = _date.today()
     def is_eol_soon(ed):
@@ -651,6 +687,51 @@ def main():
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     updates = [
+        {
+            "package_id": "UT27600-BETA7",
+            "target_build": "27500",
+            "beta_target": "27600",
+            "title": "Nova OS 2.00 Beta 7 (Build 27600): Lock Screen, Aero Blur, Themes, Partition Setup & Google Fix",
+            "security_month": "2026-12-P7",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-01-31"),
+            "eol_date": "2027-01-31",
+            "notes": "Adds Lock Screen, Aero Classic vs Aero Blur, Themes & Wallpapers, Partition Setup & Upgrade, Explorer .ISO + setup.nosp, Beta Opt-Out (.1/.2), and fixes google.com VM crash.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k276_url,
+            "kernel_url_x86": k276_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-BETA7.json",
+        },
+        {
+            "package_id": "UT27600-DOT1",
+            "target_build": "27600",
+            "title": "Nova OS 2.00 Build 27600.1 Security & Bugfix Rollup (Keep Current OS Track)",
+            "security_month": "2026-12-P7",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon("2027-01-31"),
+            "eol_date": "2027-01-31",
+            "notes": "Keep-Current-OS .1/.2 security & stability update for users who opt out of beta upgrades.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "kernel_url": k276_url,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT1.json",
+        },
+        {
+            "package_id": "UT27500-DOT1",
+            "target_build": "27500",
+            "title": "Nova OS 27500.1 Bugfix & Security Update (Keep Current OS / Google Crash Fix)",
+            "security_month": "2026-12-P7",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon("2026-12-30"),
+            "eol_date": "2026-12-30",
+            "notes": "For 27500 users who cancel beta testing or keep their current OS: receives .1/.2 fixes & google.com crash fix.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "kernel_url": k275_url,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-DOT1.json",
+        },
         {
             "package_id": "UT27500-202612-P5",
             "target_build": "27500",
@@ -766,12 +847,43 @@ def main():
             "notes": "Upgrades 1.03.5000.1 (.1 frozen) to 1.03.5000.2 bugfix + upgraded bare-metal Chrome.NOSP",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
             "kernel_url": k103_url,
+            "kernel_url_x86": k103_url32,
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P5.json",
         },
     ]
 
-    # Legacy 1.00 - 1.02.5000 -> .1 Final EOL Security Updates (adds ONLY Update option + Notifications!)
+    # Active non-locking upgrade paths from 1.00 / 1.01 / 1.02.x -> 27600 (usable BEFORE EOL date!)
+    for leg_b, eol_d in [
+        ("1.00", "2026-12-07"), ("1.00.0000", "2026-12-07"), ("1.00.5000", "2026-12-07"),
+        ("1.01", "2026-12-10"), ("1.01.0000", "2026-12-10"), ("1.01.5000", "2026-12-10"),
+        ("1.02", "2027-11-20"), ("1.02.0000", "2026-12-10"), ("1.02.1000", "2026-12-14"),
+        ("1.02.2000", "2026-12-14"), ("1.02.3000", "2026-12-15"), ("1.02.4000", "2026-12-15"),
+        ("1.02.5000", "2027-11-20"),
+    ]:
+        if _date.fromisoformat(eol_d) > today:
+            pkg_id = f"UPG27600-{leg_b.replace('.', '')}"
+            updates.append({
+                "package_id": pkg_id,
+                "target_build": leg_b,
+                "max_target": "27600",
+                "expires_on_eol": eol_d,
+                "title": f"Upgrade {leg_b} -> Nova OS 27600 + Chrome ES2023 (Supported until {eol_d})",
+                "security_month": "2026-12-P7",
+                "channel": "SR",
+                "eol_soon": is_eol_soon(eol_d),
+                "eol_date": eol_d,
+                "notes": f"Max installable version for {leg_b} is Build 27600.",
+                "nosp_filename": "Chrome.NOSP",
+                "nosp_url": chrome_url,
+                "nosp_url_x86": chrome32_url,
+                "kernel_url": k276_url,
+                "kernel_url_x86": k276_url32,
+                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            })
+
+    # Legacy 1.00 - 1.02.5000 -> .1 Final EOL Security Updates (STRICTLY gated via min_apply_date == eol_d!)
     dot1_specs = [
         ("1.00",       "1.00.0000.1", "2026-12-07", "1.00.0000.1"),
         ("1.00.0000",  "1.00.0000.1", "2026-12-07", "1.00.0000.1"),
@@ -792,15 +904,17 @@ def main():
         updates.append({
             "package_id": pkg_id,
             "target_build": src_b,
+            "min_apply_date": eol_d,
             "title": f"Final EOL Security Update {src_b} -> {dst_b} (Update + Notifications)",
             "security_month": "2026-12-EOL",
             "channel": "LTS",
             "eol_soon": is_eol_soon(eol_d),
             "eol_date": eol_d,
-            "notes": f"Appends .1 ({dst_b}) with ONLY the Update option and Notifications UI.",
+            "notes": f"Activates on {eol_d} EOL date: appends .1 ({dst_b}) with Update option and Notifications UI.",
             "nosp_filename": "",
             "nosp_url": "",
             "kernel_url": kern_urls.get(kern_tag, k103_url),
+            "kernel_url_x86": kern32_urls.get(kern_tag, k103_url32),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         })
 
@@ -876,9 +990,43 @@ def main():
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         })
 
+    installable_specs = [
+        ("1.00.0000",   "1.00.0000 (Nov 2026)",   "2026-12-07"),
+        ("1.01.0000",   "1.01.0000 (Nov 2026)",   "2026-12-10"),
+        ("1.02.0000",   "1.02.0000 (Nov 2026)",   "2026-12-10"),
+        ("1.02.5000",   "1.02.5000 (LTS Base)",   "2027-11-20"),
+        ("1.03.0000",   "1.03.0000 (Dec 2026)",   "2026-12-20"),
+        ("1.03.5000",   "1.03.5000 (1.03 LTS)",   "2027-11-21"),
+        ("1.03.5000.2", "1.03.5000.2 (Bugfix)",   "2027-12-05"),
+        ("27400",       "27400 (2.00 Beta 5)",    "2026-12-25"),
+        ("27500",       "27500 (2.00 Beta 6)",    "2026-12-30"),
+        ("27600",       "27600 (2.00 Beta 7)",    "2027-01-31"),
+    ]
+    installable_versions = []
+    for ver, lbl, eol_d in installable_specs:
+        if _date.fromisoformat(eol_d) <= today:
+            continue
+        pkg_id = f"VER-{ver}"
+        entry = {
+            "version": ver,
+            "label": lbl,
+            "eol_date": eol_d,
+            "max_target": "27600",
+            "package_id": pkg_id,
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": kern_urls.get(ver, k276_url if ver.startswith("27") else k103_url),
+            "kernel_url_x86": kern32_urls.get(ver, k276_url32 if ver.startswith("27") else k103_url32),
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+        }
+        installable_versions.append(entry)
+        (upd_dir / f"{pkg_id}.json").write_text(json.dumps(entry, indent=2))
+
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
+        "27600", "27600.1", "27600.2", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -887,7 +1035,15 @@ def main():
         "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
-    (REPO_OUT / "updates.json").write_text(json.dumps({"security_month": "2026-12-P5", "min_supported": "1.00", "supported_versions": supported_list, "updates": updates}, indent=2))
+    (REPO_OUT / "updates.json").write_text(json.dumps({
+        "security_month": "2026-12-P7",
+        "server_date": today.isoformat(),
+        "min_supported": "1.00",
+        "max_installable_build": "27600",
+        "supported_versions": supported_list,
+        "installable_versions": installable_versions,
+        "updates": updates,
+    }, indent=2))
 
     # Standalone downloadable patch bundle (KB202612-P5)
     import zipfile
@@ -906,6 +1062,8 @@ def main():
     rel_dir = ROOT.parent / "release_27500"
     if rel_dir.exists():
         shutil.copy2(REPO_OUT / "Chrome.NOSP", rel_dir / "Chrome.NOSP")
+        if (REPO_OUT / "Setup.NOSP").exists():
+            shutil.copy2(REPO_OUT / "Setup.NOSP", rel_dir / "Setup.NOSP")
         shutil.copy2(REPO_OUT / "Chrome.NOSP", rel_dir / "NovaOS-Patch-KB202612-P5-ChromeES2023.NOSP")
         shutil.copy2(patch_zip, rel_dir / "NovaOS-KB202612-P5-ChromeES2023-Patch.zip")
 
@@ -913,6 +1071,15 @@ def main():
     notifs = {
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
+            {
+                "id": "nova-27600-beta7-release",
+                "target": "all",
+                "type": "feature",
+                "title": "Nova OS 2.00 Beta 7 (27600) Released",
+                "message": "Includes Lock Screen, Aero Classic vs Aero Blur, Themes, Partition Setup, ISO Explorer + setup.nosp, Beta Opt-Out (.1/.2) & Google crash fix!",
+                "action": "update",
+                "action_label": "Update Now?",
+            },
             {
                 "id": "eol-warn-202612-100",
                 "target": "1.00,1.00.0000,1.00.5000,1.00.0000.1,0.8.5648,0.9.5167",

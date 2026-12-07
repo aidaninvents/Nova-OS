@@ -3,6 +3,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC_ROOT=/var/tmp/lh_src
 OUT="${1:-/var/tmp/lh_test3}"
+ARCH_BITS="${2:-64}"
 
 mkdir -p "$SRC_ROOT" "$OUT"
 rm -f "$OUT/cpp_stubs.o"
@@ -151,8 +152,19 @@ LH="$SRC_ROOT/litehtml"
 BR="$SRC_ROOT/browser"
 COMPAT="$ROOT/novaos_scratch/third_party/litehtml_compat"
 
-CFLAGS="-m64 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt -mno-red-zone -Os -D_GNU_SOURCE -I$LH/src/gumbo/src -I$LH/src/gumbo/include -I$LH/include"
-CXXFLAGS="-m64 -std=c++17 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt -mno-red-zone -Os -I$LH/include -I$LH/include/litehtml -I$LH/src/gumbo/src -I$LH/src/gumbo/include -I$BR"
+if [ "$ARCH_BITS" = "32" ]; then
+  INC32="/tmp/novaos_inc32"
+  mkdir -p "$INC32/gnu"
+  touch "$INC32/gnu/stubs-32.h"
+  ARCH_C="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu"
+  ARCH_CXX="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu/c++/15 -isystem /usr/include/x86_64-linux-gnu"
+else
+  ARCH_C="-m64 -mno-red-zone"
+  ARCH_CXX="-m64 -mno-red-zone"
+fi
+
+CFLAGS="$ARCH_C -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt -Os -D_GNU_SOURCE -I$LH/src/gumbo/src -I$LH/src/gumbo/include -I$LH/include"
+CXXFLAGS="$ARCH_CXX -std=c++17 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt -Os -I$LH/include -I$LH/include/litehtml -I$LH/src/gumbo/src -I$LH/src/gumbo/include -I$BR"
 
 cp -f "$ROOT/port/browser/"* "$SRC_ROOT/browser/"
 rm -f "$OUT/browser_bridge.o" "$OUT/nova_container.o" "$OUT/nova_litehtml_rt.o" "$OUT/nova_lh_c_extras.o"
@@ -175,14 +187,17 @@ for f in "$LH"/src/*.cpp "$BR"/browser_bridge.cpp "$BR"/nova_container.cpp; do
 done
 
 g++ $CXXFLAGS -c "$COMPAT/nova_litehtml_rt.cpp" -o "$OUT/nova_litehtml_rt.o"
-gcc -m64 -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
-  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -mno-red-zone -Os \
+gcc $ARCH_C -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
+  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -Os \
   -I"$ROOT/novaos_scratch/include" -I"$ROOT/novaos_scratch/third_party/duktape/compat" \
   -I"$ROOT/novaos_scratch/third_party/duktape" \
   -c "$COMPAT/nova_lh_c_extras.c" -o "$OUT/nova_lh_c_extras.o"
 
-# Extract pure container node helpers (zero exceptions / zero libc deps) from libstdc++.a
-(cd "$OUT" && ar x /usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.a tree.o list.o)
+# Extract pure container node helpers (zero exceptions / zero libc deps) from libstdc++.a (64-bit)
+# For 32-bit, nova_litehtml_rt.cpp provides those Rb_tree / List_node_base helpers directly.
+if [ "$ARCH_BITS" = "64" ]; then
+  (cd "$OUT" && ar x /usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.a tree.o list.o)
+fi
 
 echo "=== Archiving liblitehtml_nova.a ==="
 rm -f "$OUT/hook_stub."* "$OUT/nova_duk_libc.o" "$OUT/lh_probe"*
@@ -191,10 +206,10 @@ ls -lh "$OUT/liblitehtml_nova.a"
 
 echo "=== Link test (PIE + nova_duk_libc.c + stub hooks) ==="
 DK="$ROOT/novaos_scratch/third_party/duktape"
-PROBE=/var/tmp/lh_probe
+PROBE="/var/tmp/lh_probe_${ARCH_BITS}"
 mkdir -p "$PROBE"
-gcc -m64 -ffreestanding -nostdlib -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
-  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -mno-red-zone -Os \
+gcc $ARCH_C -ffreestanding -nostdlib -fno-stack-protector -fPIC -fvisibility=hidden -fno-plt \
+  -U__linux__ -U__gnu_linux__ -U__GLIBC__ -U__unix__ -U__unix -Uunix -Os \
   -I"$ROOT/novaos_scratch/include" -I"$DK/compat" -I"$DK" \
   -c "$DK/nova_duk_libc.c" -o "$PROBE/nova_duk_libc.o"
 
@@ -218,9 +233,9 @@ uint32_t *image_fetch_decode(const char *u, int32_t *w, int32_t *h) { (void)u;(v
 void set_clip_rect(int32_t x, int32_t y, int32_t w, int32_t h) { (void)x;(void)y;(void)w;(void)h; }
 void set_page_title(const char *t) { (void)t; }
 EOF
-gcc -m64 -ffreestanding -nostdlib -fPIC -fvisibility=hidden -fno-plt -c "$PROBE/hook_stub.c" -o "$PROBE/hook_stub.o"
+gcc $ARCH_C -ffreestanding -nostdlib -fPIC -fvisibility=hidden -fno-plt -c "$PROBE/hook_stub.c" -o "$PROBE/hook_stub.o"
 
-gcc -m64 -nostdlib -pie -fPIC -fvisibility=hidden \
+gcc $ARCH_C -nostdlib -pie -fPIC -fvisibility=hidden \
   -Wl,-Bsymbolic -Wl,-e,_start -Wl,-z,norelro -Wl,--gc-sections \
   "$PROBE/hook_stub.o" "$PROBE/nova_duk_libc.o" \
   -Wl,--start-group "$OUT/liblitehtml_nova.a" -Wl,--end-group \
@@ -228,6 +243,6 @@ gcc -m64 -nostdlib -pie -fPIC -fvisibility=hidden \
 
 strip --strip-unneeded "$PROBE/lh_probe.elf" -o "$PROBE/lh_probe_stripped.elf"
 ls -lh "$PROBE/lh_probe.elf" "$PROBE/lh_probe_stripped.elf"
-readelf -r "$PROBE/lh_probe_stripped.elf" | grep -v -E 'R_X86_64_RELATIVE|Relocation section|^ Offset' | head -n 30 || true
+readelf -r "$PROBE/lh_probe_stripped.elf" | grep -v -E 'R_X86_64_RELATIVE|R_386_RELATIVE|Relocation section|^ Offset' | head -n 30 || true
 readelf -d "$PROBE/lh_probe_stripped.elf" | grep -E 'TEXTREL|NEEDED' || echo "CLEAN: zero TEXTREL, zero NEEDED!"
 

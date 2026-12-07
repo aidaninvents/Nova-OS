@@ -320,6 +320,7 @@ static bool upgrade_existing_install(const NovaBootInfo *bi, int target_disk, ui
     if (!is_103_ui() && pre_276) {
         g_state.aero = true;
         g_state.aero_mode = 2;
+        g_state.lock_on_boot = true;
     }
     setup_set_build_identity(&g_state);
 
