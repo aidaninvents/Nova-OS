@@ -1,5 +1,6 @@
 #include "nova_net.h"
 #include "nova_arch.h"
+#include "nova_fat32.h"
 #include "bearssl.h"
 
 extern bool e1000_hw_init(uint8_t mac_out[6], char *name_out, size_t nsz);
@@ -314,7 +315,7 @@ static void handle_rx_frame(const uint8_t *f, size_t len) {
 
 void net_poll(void) {
     uint8_t buf[1600];
-    for (int k = 0; k < 32; k++) {
+    for (int k = 0; k < 64; k++) {
         int n = e1000_hw_recv(buf, sizeof(buf));
         if (n <= 0) break;
         handle_rx_frame(buf, (size_t)n);
@@ -681,8 +682,11 @@ static size_t parse_clen(const char *s) {
     return v;
 }
 
-static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, int *status_out,
-                          char *redir_out, size_t rsz, NetProgressFn prog, void *ud, char *err_out, size_t esz) {
+static bool http_req_once(const char *method, const char *url,
+                          const void *body, size_t body_len, const char *ctype,
+                          uint8_t **data_out, size_t *len_out, int *status_out,
+                          char *redir_out, size_t rsz, NetProgressFn prog, void *ud,
+                          char *err_out, size_t esz) {
     bool is_https = false;
     char host[160], path[1024];
     uint16_t port = 80;
@@ -704,20 +708,34 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
         return false;
     }
 
-    char req[1536];
-    int rlen = snprintf(req, sizeof(req),
-                        "GET %s HTTP/1.1\r\n"
+    char req[2048];
+    int rlen = 0;
+    if (body && body_len > 0) {
+        rlen = snprintf(req, sizeof(req),
+                        "%s %s HTTP/1.1\r\n"
+                        "Host: %s\r\n"
+                        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36\r\n"
+                        "Accept: application/json,text/html,*/*;q=0.8\r\n"
+                        "Accept-Encoding: identity\r\n"
+                        "Content-Type: %s\r\n"
+                        "Content-Length: %u\r\n"
+                        "Connection: close\r\n\r\n",
+                        method, path, host, ctype ? ctype : "application/json", (unsigned)body_len);
+    } else {
+        rlen = snprintf(req, sizeof(req),
+                        "%s %s HTTP/1.1\r\n"
                         "Host: %s\r\n"
                         "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36\r\n"
                         "Accept: text/html,application/json,*/*;q=0.8\r\n"
                         "Accept-Encoding: identity\r\n"
                         "Accept-Language: en-US,en;q=0.9\r\n"
                         "Connection: close\r\n\r\n",
-                        path, host);
+                        method, path, host);
+    }
 
     uint8_t *raw = NULL;
     size_t raw_len = 0, raw_cap = 0;
-    const size_t MAX_HTTP_BYTES = 16U * 1024U * 1024U; /* Dec 2026 security cap */
+    const size_t MAX_HTTP_BYTES = 16U * 1024U * 1024U; /* Dec 2026 security cap for RAM fetches */
 
     if (is_https) {
         br_ssl_client_context *sc = calloc(1, sizeof(*sc));
@@ -744,7 +762,9 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
 
         br_sslio_context ioc;
         br_sslio_init(&ioc, &sc->eng, sock_read_cb, NULL, sock_write_cb, NULL);
-        if (br_sslio_write_all(&ioc, req, (size_t)rlen) < 0 || br_sslio_flush(&ioc) < 0) {
+        if (br_sslio_write_all(&ioc, req, (size_t)rlen) < 0 ||
+            (body && body_len > 0 && br_sslio_write_all(&ioc, body, body_len) < 0) ||
+            br_sslio_flush(&ioc) < 0) {
             int err = br_ssl_engine_last_error(&sc->eng);
             snprintf(err_out, esz, "TLS handshake/send error (%d)", err);
             free(sc); free(dummy_xc); free(nx); free(iobuf); free(tmp); tcp_close();
@@ -789,7 +809,8 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
         }
         free(sc); free(dummy_xc); free(nx); free(iobuf); free(tmp);
     } else {
-        if (!tcp_write_raw(req, (size_t)rlen)) {
+        if (!tcp_write_raw(req, (size_t)rlen) ||
+            (body && body_len > 0 && !tcp_write_raw(body, body_len))) {
             tcp_close(); snprintf(err_out, esz, "HTTP send failed"); return false;
         }
         uint8_t *tmp = malloc(4096);
@@ -882,39 +903,396 @@ static bool http_get_once(const char *url, uint8_t **data_out, size_t *len_out, 
     return true;
 }
 
+static void resolve_redir_url(char *cur, size_t csz, const char *redir) {
+    if (strncmp(redir, "http://", 7) == 0 || strncmp(redir, "https://", 8) == 0) {
+        snprintf(cur, csz, "%s", redir);
+    } else if (strncmp(redir, "//", 2) == 0) {
+        bool was_s = (strncmp(cur, "https://", 8) == 0);
+        char next[1024];
+        snprintf(next, sizeof(next), "%s:%s", was_s ? "https" : "http", redir);
+        snprintf(cur, csz, "%s", next);
+    } else {
+        bool dummy = false; char h[160], pa[512]; uint16_t po = 0;
+        if (parse_url(cur, &dummy, h, sizeof(h), &po, pa, sizeof(pa))) {
+            char next[1024];
+            snprintf(next, sizeof(next), "%s://%s%s%s",
+                     dummy ? "https" : "http", h, redir[0] == '/' ? "" : "/", redir);
+            snprintf(cur, csz, "%s", next);
+        }
+    }
+}
+
 bool net_http_get(const char *url, uint8_t **data_out, size_t *len_out, int *status_out,
                   NetProgressFn prog, void *ud, char *err_out, size_t esz) {
     char cur[1024];
     snprintf(cur, sizeof(cur), "%s", url);
-    for (int hop = 0; hop < 5; hop++) {
+    for (int hop = 0; hop < 8; hop++) {
         char redir[1024] = {0};
         int st = 0;
-        if (!http_get_once(cur, data_out, len_out, &st, redir, sizeof(redir), prog, ud, err_out, esz)) {
+        if (!http_req_once("GET", cur, NULL, 0, NULL, data_out, len_out, &st, redir, sizeof(redir), prog, ud, err_out, esz)) {
             return false;
         }
         if (status_out) *status_out = st;
-        if ((st == 301 || st == 302 || st == 307 || st == 308) && redir[0]) {
+        if ((st == 301 || st == 302 || st == 303 || st == 307 || st == 308) && redir[0]) {
             free(*data_out); *data_out = NULL;
-            if (strncmp(redir, "http://", 7) == 0 || strncmp(redir, "https://", 8) == 0) {
-                snprintf(cur, sizeof(cur), "%s", redir);
-            } else if (strncmp(redir, "//", 2) == 0) {
-                bool was_s = (strncmp(cur, "https://", 8) == 0);
-                char next[512];
-                snprintf(next, sizeof(next), "%s:%s", was_s ? "https" : "http", redir);
-                snprintf(cur, sizeof(cur), "%s", next);
-            } else {
-                bool dummy = false; char h[160], pa[512]; uint16_t po = 0;
-                if (parse_url(cur, &dummy, h, sizeof(h), &po, pa, sizeof(pa))) {
-                    char next[512];
-                    snprintf(next, sizeof(next), "%s://%s%s%s",
-                             dummy ? "https" : "http", h, redir[0] == '/' ? "" : "/", redir);
-                    snprintf(cur, sizeof(cur), "%s", next);
-                }
-            }
+            resolve_redir_url(cur, sizeof(cur), redir);
             continue;
         }
         return st >= 200 && st < 400;
     }
     snprintf(err_out, esz, "Too many HTTP redirects");
+    return false;
+}
+
+bool net_http_post(const char *url, const void *body, size_t body_len, const char *content_type,
+                   uint8_t **data_out, size_t *len_out, int *status_out, char *err_out, size_t esz) {
+    uint8_t *dummy = NULL; size_t dlen = 0;
+    int st = 0; char redir[1024] = {0};
+    bool ok = http_req_once("POST", url, body, body_len, content_type,
+                            data_out ? data_out : &dummy, len_out ? len_out : &dlen,
+                            &st, redir, sizeof(redir), NULL, NULL, err_out, esz);
+    if (status_out) *status_out = st;
+    if (!data_out) free(dummy);
+    return ok && st >= 200 && st < 400;
+}
+
+static void dl_sanitize_filename(const char *in, char *out, size_t osz) {
+    size_t j = 0;
+    for (size_t i = 0; in && in[i] && j + 1 < osz && j < 110; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (c < 32 || c == '?' || c == '#') break;
+        if (c == '\\' || c == '/' || c == ':' || c == '*' || c == '"' || c == '<' || c == '>' || c == '|') {
+            out[j++] = '_';
+        } else {
+            out[j++] = (char)c;
+        }
+    }
+    while (j > 0 && (out[j - 1] == ' ' || out[j - 1] == '.')) j--;
+    out[j] = '\0';
+    if (j == 0) snprintf(out, osz, "download.bin");
+}
+
+static void dl_pick_filename(const char *hdr, const char *orig_url, char *fn_out, size_t fsz) {
+    char raw_fn[128] = {0};
+    for (const char *p = hdr; p && *p; ) {
+        const char *eol = strstr(p, "\r\n");
+        size_t ll = eol ? (size_t)(eol - p) : strlen(p);
+        if (ll > 16 && strncasecmp(p, "X-Nova-Filename:", 16) == 0) {
+            const char *v = p + 16;
+            while (*v == ' ') v++;
+            size_t k = 0;
+            while (v + k < p + ll && k + 1 < sizeof(raw_fn)) { raw_fn[k] = v[k]; k++; }
+            raw_fn[k] = '\0';
+            break;
+        }
+        if (!raw_fn[0] && ll > 20 && strncasecmp(p, "Content-Disposition:", 20) == 0) {
+            const char *fn = strstr(p, "filename=");
+            if (fn && fn < p + ll) {
+                fn += 9;
+                while (*fn == ' ' || *fn == '"' || *fn == '\'') fn++;
+                size_t k = 0;
+                while (fn + k < p + ll && fn[k] != '"' && fn[k] != '\'' && fn[k] != ';' && k + 1 < sizeof(raw_fn)) {
+                    raw_fn[k] = fn[k]; k++;
+                }
+                raw_fn[k] = '\0';
+            }
+        }
+        if (!eol) break;
+        p = eol + 2;
+    }
+    if (!raw_fn[0] && orig_url) {
+        const char *q = strchr(orig_url, '?');
+        const char *h = strchr(orig_url, '#');
+        const char *end = orig_url + strlen(orig_url);
+        if (q && q < end) end = q;
+        if (h && h < end) end = h;
+        const char *sl = end;
+        while (sl > orig_url && sl[-1] != '/') sl--;
+        if (sl < end) {
+            size_t n = (size_t)(end - sl);
+            if (n >= sizeof(raw_fn)) n = sizeof(raw_fn) - 1;
+            memcpy(raw_fn, sl, n); raw_fn[n] = '\0';
+        }
+    }
+    dl_sanitize_filename(raw_fn, fn_out, fsz);
+}
+
+static void dl_url_encode(const char *src, char *dst, size_t max) {
+    static const char hex[] = "0123456789ABCDEF";
+    size_t j = 0;
+    for (size_t i = 0; src[i] && j + 4 < max; i++) {
+        unsigned char c = (unsigned char)src[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') {
+            dst[j++] = (char)c;
+        } else {
+            dst[j++] = '%'; dst[j++] = hex[(c >> 4) & 0xF]; dst[j++] = hex[c & 0xF];
+        }
+    }
+    dst[j] = '\0';
+}
+
+typedef struct {
+    int      state; /* 0=size line, 1=data, 2=skip CR, 3=skip LF, 4=done */
+    char     line[24];
+    int      line_len;
+    size_t   rem;
+} StreamChunkState;
+
+static bool stream_chunked_push(FatWriteStream *fst, StreamChunkState *cs, const uint8_t *buf, size_t len, size_t *written) {
+    size_t i = 0;
+    while (i < len && cs->state != 4) {
+        if (cs->state == 0) {
+            char c = (char)buf[i++];
+            if (c == '\r') continue;
+            if (c == '\n') {
+                cs->line[cs->line_len] = '\0';
+                cs->rem = (size_t)strtol_simple(cs->line, NULL, 16);
+                cs->line_len = 0;
+                cs->state = (cs->rem == 0) ? 4 : 1;
+            } else if (cs->line_len < (int)sizeof(cs->line) - 1) {
+                cs->line[cs->line_len++] = c;
+            }
+        } else if (cs->state == 1) {
+            size_t avail = len - i;
+            size_t take = (avail < cs->rem) ? avail : cs->rem;
+            if (!vfs_stream_write(fst, buf + i, take)) return false;
+            *written += take;
+            i += take;
+            cs->rem -= take;
+            if (cs->rem == 0) cs->state = 2;
+        } else if (cs->state == 2) {
+            if (buf[i] == '\r') i++;
+            cs->state = 3;
+        } else if (cs->state == 3) {
+            if (buf[i] == '\n') i++;
+            cs->state = 0;
+        }
+    }
+    return true;
+}
+
+static bool http_stream_once(const char *req_url, const char *orig_url, const char *dest_override,
+                             char *redir_out, size_t rsz, int *status_out,
+                             char *saved_out, size_t ssz, size_t *bytes_out,
+                             NetProgressFn prog, void *ud, char *err_out, size_t esz) {
+    bool is_https = false;
+    char host[160], path[1024];
+    uint16_t port = 80;
+    if (!parse_url(req_url, &is_https, host, sizeof(host), &port, path, sizeof(path))) {
+        snprintf(err_out, esz, "Invalid URL"); return false;
+    }
+    if (!g_ns.dhcp_ok && !net_dhcp_renew()) {
+        snprintf(err_out, esz, "Network not configured (no DHCP)"); return false;
+    }
+    uint32_t ip = 0;
+    if (!net_dns_resolve(host, &ip)) {
+        snprintf(err_out, esz, "DNS resolve failed: %s", host); return false;
+    }
+    if (!tcp_connect(ip, port, 5000)) {
+        snprintf(err_out, esz, "TCP connect failed: %s:%u", host, port); return false;
+    }
+
+    char req[2048];
+    int rlen = snprintf(req, sizeof(req),
+                        "GET %s HTTP/1.1\r\nHost: %s\r\n"
+                        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36\r\n"
+                        "Accept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
+                        path, host);
+
+    br_ssl_client_context *sc = NULL;
+    br_x509_minimal_context *dxc = NULL;
+    NovaTlsX509 *nx = NULL;
+    uint8_t *iobuf = NULL;
+    br_sslio_context ioc;
+    if (is_https) {
+        sc = calloc(1, sizeof(*sc)); dxc = calloc(1, sizeof(*dxc)); nx = calloc(1, sizeof(*nx));
+        iobuf = malloc(BR_SSL_BUFSIZE_BIDI);
+        if (!sc || !dxc || !nx || !iobuf) {
+            free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+            snprintf(err_out, esz, "OOM TLS stream"); return false;
+        }
+        br_ssl_client_init_full(sc, dxc, NULL, 0);
+        br_ssl_engine_set_versions(&sc->eng, BR_TLS12, BR_TLS12);
+        nx->vtable = &g_nx_vtable;
+        br_ssl_engine_set_x509(&sc->eng, &nx->vtable);
+        br_ssl_engine_set_buffer(&sc->eng, iobuf, BR_SSL_BUFSIZE_BIDI, 1);
+        uint8_t seed[32];
+        for (int i = 0; i < 32; i++) seed[i] = (uint8_t)((rdtsc() >> (i & 7)) ^ (timer_ms() + i * 37));
+        br_ssl_engine_inject_entropy(&sc->eng, seed, sizeof(seed));
+        br_ssl_client_reset(sc, host, 0);
+        br_sslio_init(&ioc, &sc->eng, sock_read_cb, NULL, sock_write_cb, NULL);
+        if (br_sslio_write_all(&ioc, req, (size_t)rlen) < 0 || br_sslio_flush(&ioc) < 0) {
+            snprintf(err_out, esz, "TLS send error");
+            free(sc); free(dxc); free(nx); free(iobuf); tcp_close(); return false;
+        }
+    } else if (!tcp_write_raw(req, (size_t)rlen)) {
+        tcp_close(); snprintf(err_out, esz, "HTTP send failed"); return false;
+    }
+
+    uint8_t *rx = malloc(16384);
+    uint8_t *hbuf = malloc(16384);
+    if (!rx || !hbuf) {
+        free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        snprintf(err_out, esz, "OOM stream buffer"); return false;
+    }
+
+    size_t hlen = 0, hdr_end_pos = 0;
+    bool got_hdr = false;
+    while (!got_hdr && hlen < 16000) {
+        int n = is_https ? ((br_ssl_engine_current_state(&sc->eng) == BR_SSL_CLOSED) ? 0 : br_sslio_read(&ioc, hbuf + hlen, 16000 - hlen))
+                         : tcp_read_raw(hbuf + hlen, 16000 - hlen, 8000);
+        if (n <= 0) break;
+        hlen += (size_t)n;
+        hbuf[hlen] = '\0';
+        const char *he = strstr((const char *)hbuf, "\r\n\r\n");
+        if (he) {
+            got_hdr = true;
+            hdr_end_pos = (size_t)(he - (const char *)hbuf) + 4;
+            break;
+        }
+    }
+    if (!got_hdr) {
+        free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        snprintf(err_out, esz, "Invalid/empty download header"); return false;
+    }
+
+    char *hdr = malloc(hdr_end_pos + 1);
+    memcpy(hdr, hbuf, hdr_end_pos); hdr[hdr_end_pos] = '\0';
+    int code = 0;
+    const char *sp = strchr(hdr, ' ');
+    if (sp) code = atoi(sp + 1);
+    if (status_out) *status_out = code;
+    if (redir_out && rsz > 0) redir_out[0] = '\0';
+    size_t content_len = 0;
+    bool has_clen = false, chunked = false;
+    for (const char *p = hdr; p && *p; ) {
+        const char *eol = strstr(p, "\r\n");
+        if (strncasecmp(p, "Content-Length:", 15) == 0) { content_len = parse_clen(p + 15); has_clen = true; }
+        if (strncasecmp(p, "Transfer-Encoding:", 18) == 0 && strstr(p + 18, "chunked") && (!eol || strstr(p + 18, "chunked") < eol)) chunked = true;
+        if (redir_out && strncasecmp(p, "Location:", 9) == 0) {
+            const char *loc = p + 9; while (*loc == ' ') loc++;
+            size_t ll = eol ? (size_t)(eol - loc) : strlen(loc);
+            if (ll >= rsz) ll = rsz - 1;
+            memcpy(redir_out, loc, ll); redir_out[ll] = '\0';
+        }
+        if (!eol) break;
+        p = eol + 2;
+    }
+
+    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+        free(hdr); free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        return true;
+    }
+    if (code < 200 || code >= 400) {
+        snprintf(err_out, esz, "HTTP %d download error", code);
+        free(hdr); free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        return false;
+    }
+
+    char dst_path[256];
+    if (dest_override && *dest_override) {
+        snprintf(dst_path, sizeof(dst_path), "%s", dest_override);
+    } else {
+        char fn[128];
+        dl_pick_filename(hdr, orig_url, fn, sizeof(fn));
+        vfs_mkdir_p("C:\\Downloads");
+        snprintf(dst_path, sizeof(dst_path), "C:\\Downloads\\%s", fn);
+    }
+    free(hdr);
+
+    uint64_t free_b = 0;
+    vfs_stat(NULL, &free_b, NULL, 0);
+    if (has_clen && free_b > 0 && (uint64_t)content_len + 65536ULL > free_b) {
+        snprintf(err_out, esz, "Not enough disk space (%u MB needed, %u MB free)",
+                 (unsigned)(content_len >> 20), (unsigned)(free_b >> 20));
+        free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        return false;
+    }
+
+    FatWriteStream fst;
+    if (!vfs_stream_open(&fst, dst_path)) {
+        snprintf(err_out, esz, "Cannot create %s", dst_path);
+        free(rx); free(hbuf); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+        return false;
+    }
+
+    StreamChunkState cs = {0};
+    size_t written = 0;
+    bool write_ok = true;
+    size_t rem_hdr = hlen - hdr_end_pos;
+    if (rem_hdr > 0) {
+        if (chunked) write_ok = stream_chunked_push(&fst, &cs, hbuf + hdr_end_pos, rem_hdr, &written);
+        else { write_ok = vfs_stream_write(&fst, hbuf + hdr_end_pos, rem_hdr); written += rem_hdr; }
+    }
+    free(hbuf);
+    if (prog) prog(written, content_len, ud);
+
+    while (write_ok && (!has_clen || written < content_len) && (!chunked || cs.state != 4)) {
+        int n = is_https ? ((br_ssl_engine_current_state(&sc->eng) == BR_SSL_CLOSED) ? 0 : br_sslio_read(&ioc, rx, 16384))
+                         : tcp_read_raw(rx, 16384, 5000);
+        if (n <= 0) break;
+        if (chunked) write_ok = stream_chunked_push(&fst, &cs, rx, (size_t)n, &written);
+        else {
+            size_t take = (size_t)n;
+            if (has_clen && written + take > content_len) take = content_len - written;
+            write_ok = vfs_stream_write(&fst, rx, take);
+            written += take;
+        }
+        if (prog) prog(written, content_len, ud);
+    }
+
+    free(rx); free(sc); free(dxc); free(nx); free(iobuf); tcp_close();
+    bool committed = write_ok && vfs_stream_close(&fst, true);
+    if (!committed) {
+        vfs_stream_close(&fst, false);
+        snprintf(err_out, esz, "Disk write error saving %s", dst_path);
+        return false;
+    }
+    if (saved_out && ssz > 0) snprintf(saved_out, ssz, "%s", dst_path);
+    if (bytes_out) *bytes_out = written;
+    serial_printf("[DOWNLOAD] Saved %s (%u bytes)\n", dst_path, (unsigned)written);
+    return true;
+}
+
+bool net_http_download_to_vfs(const char *url, const char *dest_path_or_null,
+                              char *saved_path_out, size_t ssz, size_t *bytes_out,
+                              NetProgressFn prog, void *ud, char *err_out, size_t esz) {
+    if (!url || !*url) { snprintf(err_out, esz, "Empty URL"); return false; }
+
+    /* Try fast host relay streaming proxy first (supports TLS 1.3 + Archive.org + GitHub multi-hop 302s) */
+    if (strncmp(url, "http://10.0.2.2:8095/", 21) != 0) {
+        char *enc = malloc(1536);
+        char *relay_url = malloc(1800);
+        if (enc && relay_url) {
+            dl_url_encode(url, enc, 1536);
+            snprintf(relay_url, 1800, "http://10.0.2.2:8095/dl_stream?url=%s", enc);
+            int st = 0; char redir[16] = {0};
+            bool ok = http_stream_once(relay_url, url, dest_path_or_null, redir, sizeof(redir), &st,
+                                       saved_path_out, ssz, bytes_out, prog, ud, err_out, esz);
+            free(enc); free(relay_url);
+            if (ok && st >= 200 && st < 400) return true;
+        } else {
+            free(enc); free(relay_url);
+        }
+    }
+
+    /* Fallback: direct bare-metal HTTP / BearSSL TLS 1.2 streaming with up to 10 redirects */
+    char cur[1024];
+    snprintf(cur, sizeof(cur), "%s", url);
+    for (int hop = 0; hop < 10; hop++) {
+        char redir[1024] = {0};
+        int st = 0;
+        if (!http_stream_once(cur, url, dest_path_or_null, redir, sizeof(redir), &st,
+                              saved_path_out, ssz, bytes_out, prog, ud, err_out, esz)) {
+            return false;
+        }
+        if ((st == 301 || st == 302 || st == 303 || st == 307 || st == 308) && redir[0]) {
+            resolve_redir_url(cur, sizeof(cur), redir);
+            continue;
+        }
+        return st >= 200 && st < 400;
+    }
+    snprintf(err_out, esz, "Too many redirects");
     return false;
 }

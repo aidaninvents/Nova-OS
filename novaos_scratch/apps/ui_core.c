@@ -802,6 +802,40 @@ void ui_run_desktop(NovaBootInfo *bi) {
         if (!init_notif_done && poll_now - boot_t >= 2000) {
             init_notif_done = true;
             ui_poll_server_notifications(true);
+            if (g_state.auto_check_updates && net_state()->dhcp_ok) {
+                NovaRtcTime rt;
+                state_local_time(&g_state, &rt);
+                snprintf(g_state.last_upd_check, sizeof(g_state.last_upd_check),
+                         "%04d-%02d-%02d %02d:%02d", rt.year, rt.month, rt.day, rt.hour, rt.minute);
+                uint8_t *ud = NULL; size_t ulen = 0; int ust = 0; char uerr[64] = {0};
+                if (net_http_get("https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates.json",
+                                 &ud, &ulen, &ust, NULL, NULL, uerr, sizeof(uerr)) && ud) {
+                    const char *arr = strstr((const char *)ud, "\"updates\"");
+                    const char *cur = arr ? arr : (const char *)ud;
+                    const char *arr_end = arr ? strchr(arr, ']') : NULL;
+                    while (cur && *cur && (!arr_end || cur < arr_end)) {
+                        const char *ob = strchr(cur, '{');
+                        if (!ob || (arr_end && ob >= arr_end)) break;
+                        const char *cb = strchr(ob, '}');
+                        if (!cb || (arr_end && cb >= arr_end)) break;
+                        char tgt[32], pkg[64], sm[24], bt[24];
+                        jstr_extract(ob, cb, "target_build", tgt, sizeof(tgt));
+                        jstr_extract(ob, cb, "package_id", pkg, sizeof(pkg));
+                        jstr_extract(ob, cb, "security_month", sm, sizeof(sm));
+                        jstr_extract(ob, cb, "beta_target", bt, sizeof(bt));
+                        if (!bt[0] && strcmp(tgt, g_state.build) == 0 && pkg[0] &&
+                            (strcmp(g_state.last_update_pkg, pkg) != 0 || strcmp(g_state.security_patch, sm) != 0)) {
+                            ui_push_notification("auto-upd-ready", "Nova OS Update Ready",
+                                                 "A new .1/.2 update is available for your Nova OS build. Open Settings -> Update to install.",
+                                                 "update", "Update Now?", false, true);
+                            break;
+                        }
+                        cur = cb + 1;
+                    }
+                    free(ud);
+                }
+                state_save(&g_state);
+            }
         } else if (init_notif_done && poll_now - g_last_notif_poll >= 180000 && net_state()->dhcp_ok) {
             ui_poll_server_notifications(true);
         }

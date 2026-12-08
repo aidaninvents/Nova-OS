@@ -52,4 +52,20 @@ bool vfs_write_file(const char *path, const void *data, size_t size);
 bool vfs_delete(const char *path);
 void vfs_stat(uint64_t *total_bytes, uint64_t *free_bytes, char *vol_out, size_t vsz);
 
+typedef struct {
+    bool     active;
+    uint32_t parent_clus;
+    char     leaf[128];
+    uint32_t first_clus;
+    uint32_t last_clus;
+    uint32_t total_size;
+    uint8_t *clus_buf;
+    uint32_t clus_used;
+    uint32_t clus_bytes;
+} FatWriteStream;
+
+bool vfs_stream_open(FatWriteStream *st, const char *path);
+bool vfs_stream_write(FatWriteStream *st, const void *data, size_t len);
+bool vfs_stream_close(FatWriteStream *st, bool commit);
+
 #endif

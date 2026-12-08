@@ -10,6 +10,7 @@ struct NovaFont {
     uint32_t size_px;
     int      weight;
     bool     italic;
+    uint8_t  family_id;
 };
 
 struct ClipEntry {

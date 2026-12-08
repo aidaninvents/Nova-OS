@@ -25,7 +25,7 @@ TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2" + ("_32" if ARCH_BITS == "32" else "
 
 CATALOG_META = [
     ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27600.202612",   "Bare-metal Setup, Upgrade & Partition Wizard (ELF64)"),
-    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27600.202612p7", "BearSSL TLS 1.2 + TrueType + SVG/PNG + LiteHTML CSS3 + QuickJS ES2023 + Google fix"),
+    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27600.202612p8", "BearSSL TLS 1.2 + 11 TTF Fonts + Streaming C:\\Downloads + GitHub + Archive.org + SysReq"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
@@ -638,6 +638,7 @@ def main():
     kern_urls = {}
     kern32_urls = {}
     kern_sources = {
+        "27600.2": Path("/var/tmp/n276_v1/novaos.elf"),
         "27600": Path("/var/tmp/n276_v1/novaos.elf"),
         "27500": Path("/var/tmp/n275_v2/novaos.elf"),
         "27400": Path("/var/tmp/n27400_v1/novaos.elf"),
@@ -666,7 +667,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -691,6 +692,8 @@ def main():
     k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf")
     k2761_url = kern_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.1.elf")
     k2761_url32 = kern32_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.1.elf")
+    k2762_url = kern_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.2.elf")
+    k2762_url32 = kern32_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.2.elf")
     k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf")
     k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf")
     k103_url32 = kern32_urls.get("1.03.5000.2", k276_url32)
@@ -724,20 +727,37 @@ def main():
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-BETA7.json",
         },
         {
-            "package_id": "UT27600-DOT1",
-            "target_build": "27600",
-            "new_build": "27600.1",
-            "title": "Nova OS 2.00 Build 27600.1: archive.org JS & Shadow DOM Fix + Full Version Selector",
-            "security_month": "2026-12-P8",
+            "package_id": "UT27600-DOT2",
+            "target_build": "27600.1",
+            "new_build": "27600.2",
+            "title": "Nova OS 2.00 Build 27600.2: Simplified Settings, Revert Feedback, Streaming Downloads & 11-Font Chrome",
+            "security_month": "2026-12-P9",
             "channel": "LTS",
             "eol_soon": is_eol_soon("2027-01-31"),
             "eol_date": "2027-01-31",
-            "notes": "Fixes archive.org JavaScript required banner via bare-metal Archive/Wayback + <noscript> suppression, Shadow DOM clicks in Chromium relay, and exposes all OG + .1/.2 versions.",
+            "notes": "Adds simplified Update settings, Auto-check on startup, Keep Same OS ON by default, novaos://system-requirements, Advanced Revert with feedback server, Archive/GitHub streaming C:\\Downloads & 11 TrueType font families.",
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "nosp_url_x86": chrome32_url,
-            "kernel_url": k2761_url,
-            "kernel_url_x86": k2761_url32,
+            "kernel_url": k2762_url,
+            "kernel_url_x86": k2762_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT2.json",
+        },
+        {
+            "package_id": "UT27600-DOT1",
+            "target_build": "27600",
+            "new_build": "27600.2",
+            "title": "Nova OS 2.00 Build 27600 -> 27600.2 Rollup: Settings Redesign, Downloads, GitHub & 11 Fonts",
+            "security_month": "2026-12-P9",
+            "channel": "LTS",
+            "eol_soon": is_eol_soon("2027-01-31"),
+            "eol_date": "2027-01-31",
+            "notes": "Upgrades 27600 straight to 27600.2 including 27600.1 archive.org fixes plus streaming C:\\Downloads, GitHub, novaos://system-requirements, Advanced Revert & 11 TrueType fonts.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k2762_url,
+            "kernel_url_x86": k2762_url32,
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT1.json",
         },
         {
@@ -1047,6 +1067,7 @@ def main():
         ("27500",       "27500 (2.00 Beta 6)",        "2026-12-30", True),
         ("27600",       "27600 (2.00 Beta 7)",        "2027-01-31", True),
         ("27600.1",     "27600.1 (Beta 7 JS Fix)",    "2027-01-31", True),
+        ("27600.2",     "27600.2 (Beta 7.2 Chrome)",  "2027-01-31", True),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1057,13 +1078,13 @@ def main():
             "version": ver,
             "label": lbl,
             "eol_date": eol_d,
-            "max_target": "27600.1",
+            "max_target": "27600.2",
             "package_id": pkg_id,
             "nosp_filename": "Chrome.NOSP" if has_nosp else "",
             "nosp_url": chrome_url if has_nosp else "",
             "nosp_url_x86": chrome32_url if has_nosp else "",
-            "kernel_url": kern_urls.get(ver, k2761_url if ver.startswith("27") else k103_url),
-            "kernel_url_x86": kern32_urls.get(ver, k2761_url32 if ver.startswith("27") else k103_url32),
+            "kernel_url": kern_urls.get(ver, k2762_url if ver.startswith("27") else k103_url),
+            "kernel_url_x86": kern32_urls.get(ver, k2762_url32 if ver.startswith("27") else k103_url32),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
@@ -1072,7 +1093,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "27600.1", "27600", "27600.2", "27500.1", "27500.2",
+        "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -1082,10 +1103,14 @@ def main():
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
-        "security_month": "2026-12-P8",
+        "security_month": "2026-12-P9",
         "server_date": today.isoformat(),
         "min_supported": "1.00",
-        "max_installable_build": "27600.1",
+        "max_installable_build": "27600.2",
+        "next_version": "27600.2",
+        "min_ram": "256 MB",
+        "min_cpu": "1-Core x86 / x86_64 (SSE2)",
+        "tpm_required": "None Required",
         "supported_versions": supported_list,
         "installable_versions": installable_versions,
         "updates": updates,
@@ -1118,11 +1143,11 @@ def main():
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
             {
-                "id": "nova-27600-beta7-release",
+                "id": "nova-27600-dot2-release",
                 "target": "all",
                 "type": "feature",
-                "title": "Nova OS 2.00 Beta 7 (27600) Released",
-                "message": "Includes Lock Screen, Aero Classic vs Aero Blur, Themes, Partition Setup, ISO Explorer + setup.nosp, Beta Opt-Out (.1/.2) & Google crash fix!",
+                "title": "Nova OS 2.00 Beta 7.2 (27600.2) Released",
+                "message": "Simplified Update & Advanced Revert, feedback reporting, novaos://system-requirements, C:\\Downloads streaming, GitHub & 11-font Chrome.",
                 "action": "update",
                 "action_label": "Update Now?",
             },

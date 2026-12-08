@@ -56,6 +56,8 @@ typedef struct {
     bool     lock_on_boot;         /* Show Lock Screen on boot */
     bool     beta_opt_out;         /* User canceled beta testing -> stay on current OS .1/.2 track */
     bool     stay_current_os;      /* Prefer .1/.2 updates for current build over next Beta */
+    bool     auto_check_updates;   /* Automatically check for updates on boot */
+    char     last_upd_check[32];   /* Timestamp of last update check */
     uint32_t install_part_lba;     /* Target installed partition LBA */
     int      tz_offset_min;        /* Timezone offset in minutes from CMOS/UTC */
     int      time_manual_min;      /* Manual date/time adjustment in minutes */

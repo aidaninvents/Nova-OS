@@ -105,7 +105,9 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     st->wallpaper_id = 0;
     st->lock_on_boot = (!is_103_ui());
     st->beta_opt_out = false;
-    st->stay_current_os = false;
+    st->stay_current_os = true;
+    st->auto_check_updates = true;
+    st->last_upd_check[0] = '\0';
     st->install_part_lba = 2048;
     st->tz_offset_min = 0;
     st->time_manual_min = 0;
@@ -163,14 +165,14 @@ bool state_save(const NovaState *st) {
         "build=%s\nsec_patch=%s\nedition=%s\nactivated=%d\nkey=%s\noobe=%d\n"
         "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
         "spin=%s\ntheme=%s\naero=%d\naero_mode=%u\npreset=%u\naccent=%u\nwp_id=%u\nlock_boot=%d\n"
-        "beta_opt_out=%d\nstay_cur=%d\npart_lba=%u\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\n"
+        "beta_opt_out=%d\nstay_cur=%d\nauto_upd=%d\nlast_chk=%s\npart_lba=%u\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\n"
         "shop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
         "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
         st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
         st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
         st->boot_spinner, st->theme, st->aero ? 1 : 0, (unsigned)st->aero_mode, (unsigned)st->theme_preset,
         (unsigned)st->accent_color, (unsigned)st->wallpaper_id, st->lock_on_boot ? 1 : 0,
-        st->beta_opt_out ? 1 : 0, st->stay_current_os ? 1 : 0, (unsigned)st->install_part_lba,
+        st->beta_opt_out ? 1 : 0, st->stay_current_os ? 1 : 0, st->auto_check_updates ? 1 : 0, st->last_upd_check, (unsigned)st->install_part_lba,
         st->tz_offset_min, st->time_manual_min, st->time_24h ? 1 : 0, st->time_show_sec ? 1 : 0, st->time_show_date ? 1 : 0,
         st->appshop_revived ? 1 : 0,
         st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
@@ -238,6 +240,8 @@ bool state_load(NovaState *st) {
             else if (strcmp(k, "lock_boot") == 0) st->lock_on_boot = (atoi(v) != 0);
             else if (strcmp(k, "beta_opt_out") == 0) st->beta_opt_out = (atoi(v) != 0);
             else if (strcmp(k, "stay_cur") == 0) st->stay_current_os = (atoi(v) != 0);
+            else if (strcmp(k, "auto_upd") == 0) st->auto_check_updates = (atoi(v) != 0);
+            else if (strcmp(k, "last_chk") == 0) snprintf(st->last_upd_check, 32, "%s", v);
             else if (strcmp(k, "part_lba") == 0) st->install_part_lba = (uint32_t)atoi(v);
             else if (strcmp(k, "tz_min") == 0) st->tz_offset_min = atoi(v);
             else if (strcmp(k, "time_adj") == 0) st->time_manual_min = atoi(v);
@@ -304,6 +308,7 @@ static const TrEntry g_tr[] = {
     {"tab_time", "Time & Date", "Data e ora", "Fecha y hora", "Date et heure", "Datum & Zeit"},
     {"tab_act", "Activation", "Attivazione", "Activación", "Activation", "Aktivierung"},
     {"tab_upd", "Update", "Aggiornamento", "Actualización", "Mise à jour", "Update"},
+    {"tab_adv", "Advanced", "Avanzate", "Avanzado", "Avancé", "Erweitert"},
     {"beta_btn", "Apply for Beta Testing", "Richiedi Beta Testing", "Solicitar Beta Testing", "Rejoindre Bêta", "Für Beta anmelden"},
     {"beta_ok", "You've applied for Beta Testing! New MR/SR updates will arrive automatically.", "Hai richiesto Beta Testing! Riceverai i nuovi aggiornamenti MR/SR.", "¡Solicitaste Beta Testing! Recibirás las actualizaciones MR/SR.", "Inscrit au programme Bêta !", "Für Beta-Programm angemeldet!"},
     {"check_upd", "Check for Updates", "Controlla aggiornamenti", "Buscar actualizaciones", "Rechercher des mises à jour", "Nach Updates suchen"},
@@ -477,7 +482,8 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
-        else if (strcmp(build, "27600") == 0 || strcmp(build, "27600.1") == 0)     { ey = 2027; em = 1;  ed = 31; }
+        else if (strcmp(build, "27600") == 0 || strcmp(build, "27600.1") == 0 ||
+                 strcmp(build, "27600.2") == 0)                             { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }
         else if (strcmp(build, "27400") == 0)                                      { ey = 2026; em = 12; ed = 25; }
         else if (strcmp(build, "27300") == 0)                                      { ey = 2026; em = 12; ed = 22; }

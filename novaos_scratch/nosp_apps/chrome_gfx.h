@@ -13,11 +13,16 @@ extern void *malloc(size_t size);
 extern void *realloc(void *ptr, size_t new_size);
 extern void  free(void *ptr);
 
-/* Embedded DejaVuSans Regular & Bold (compiled from nova_ttf_fonts.c) */
-extern const unsigned char g_nova_ttf_reg[];
-extern const unsigned int  g_nova_ttf_reg_len;
-extern const unsigned char g_nova_ttf_bld[];
-extern const unsigned int  g_nova_ttf_bld_len;
+/* Embedded Multi-Family TrueType Font Suite (compiled from nova_ttf_fonts.c) */
+typedef struct {
+    const char          *name;
+    const unsigned char *reg;  unsigned int reg_len;
+    const unsigned char *bld;  unsigned int bld_len;
+    const unsigned char *itl;  unsigned int itl_len;
+    const unsigned char *bitl; unsigned int bitl_len;
+} NovaTtfFamily;
+extern const NovaTtfFamily g_nova_ttf_families[];
+extern const int           g_nova_ttf_family_count;
 
 /* Free-standing stb_truetype config */
 #define STBTT_STATIC
@@ -214,20 +219,39 @@ typedef struct {
     uint8_t *alpha;
 } CgGlyph;
 
-static stbtt_fontinfo g_ttf_reg;
-static stbtt_fontinfo g_ttf_bld;
-static bool           g_ttf_ready = false;
-static bool           g_ttf_ok = false;
-static CgGlyph        g_glyph_cache[CG_GLYPH_SLOTS];
-static uint32_t       g_glyph_clock = 1;
+#define CG_MAX_FAMS 12
+typedef struct {
+    stbtt_fontinfo info[4]; /* 0=reg, 1=bld, 2=itl, 3=bitl */
+    bool           ok[4];
+} CgFamSet;
+
+static CgFamSet g_ttf_fams[CG_MAX_FAMS];
+static bool     g_ttf_ready = false;
+static bool     g_ttf_ok = false;
+static CgGlyph  g_glyph_cache[CG_GLYPH_SLOTS];
+static uint32_t g_glyph_clock = 1;
 
 static void cg_ttf_ensure(void) {
     if (g_ttf_ready) return;
     g_ttf_ready = true;
-    int ok1 = stbtt_InitFont(&g_ttf_reg, g_nova_ttf_reg, 0);
-    int ok2 = stbtt_InitFont(&g_ttf_bld, g_nova_ttf_bld, 0);
-    g_ttf_ok = (ok1 != 0 && ok2 != 0);
+    memset(g_ttf_fams, 0, sizeof(g_ttf_fams));
     memset(g_glyph_cache, 0, sizeof(g_glyph_cache));
+    int n = g_nova_ttf_family_count;
+    if (n > CG_MAX_FAMS) n = CG_MAX_FAMS;
+    for (int f = 0; f < n; f++) {
+        const unsigned char *ptrs[4] = {
+            g_nova_ttf_families[f].reg,
+            g_nova_ttf_families[f].bld,
+            g_nova_ttf_families[f].itl,
+            g_nova_ttf_families[f].bitl
+        };
+        for (int s = 0; s < 4; s++) {
+            if (ptrs[s]) {
+                g_ttf_fams[f].ok[s] = (stbtt_InitFont(&g_ttf_fams[f].info[s], ptrs[s], 0) != 0);
+            }
+        }
+    }
+    g_ttf_ok = (n > 0 && g_ttf_fams[0].ok[0]);
 }
 
 static uint32_t cg_clamp_sz(uint32_t font_size_px) {
@@ -236,12 +260,14 @@ static uint32_t cg_clamp_sz(uint32_t font_size_px) {
     return font_size_px;
 }
 
-static const CgGlyph *cg_get_glyph(uint32_t cp, uint32_t sz, int32_t weight, int32_t italic) {
+static const CgGlyph *cg_get_glyph(uint32_t cp, uint32_t sz, int32_t weight, int32_t flags) {
     cg_ttf_ensure();
     if (!g_ttf_ok) return NULL;
     uint32_t bold = (weight >= 600) ? 1u : 0u;
-    uint32_t ital = (italic != 0) ? 1u : 0u;
-    uint64_t key = ((uint64_t)bold << 31) | ((uint64_t)ital << 30) | ((uint64_t)sz << 22) | (uint64_t)(cp & 0x3FFFFFu);
+    uint32_t ital = ((flags & 0x1) != 0) ? 1u : 0u;
+    uint32_t fam  = (uint32_t)((flags >> 4) & 0xF);
+    if ((int)fam >= g_nova_ttf_family_count || !g_ttf_fams[fam].ok[0]) fam = 0;
+    uint64_t key = ((uint64_t)fam << 32) | ((uint64_t)bold << 31) | ((uint64_t)ital << 30) | ((uint64_t)sz << 22) | (uint64_t)(cp & 0x3FFFFFu);
 
     uint32_t h = (uint32_t)((key * 2654435761ULL) & (CG_GLYPH_SLOTS - 1));
     int victim = -1;
@@ -260,19 +286,30 @@ static const CgGlyph *cg_get_glyph(uint32_t cp, uint32_t sz, int32_t weight, int
     CgGlyph *dst = &g_glyph_cache[victim];
     if (dst->alpha) { free(dst->alpha); dst->alpha = NULL; }
 
-    const stbtt_fontinfo *fi = bold ? &g_ttf_bld : &g_ttf_reg;
-    float scale = stbtt_ScaleForPixelHeight(fi, (float)sz);
-    int gid = stbtt_FindGlyphIndex(fi, (int)cp);
-    if (gid == 0 && cp > 0x7Fu) gid = stbtt_FindGlyphIndex(&g_ttf_reg, (int)cp);
-    const stbtt_fontinfo *src_fi = (stbtt_FindGlyphIndex(fi, (int)cp) != 0) ? fi : &g_ttf_reg;
+    int slot = (bold ? 1 : 0) | (ital ? 2 : 0);
+    bool synth_ital = false;
+    if (!g_ttf_fams[fam].ok[slot]) {
+        if (ital && g_ttf_fams[fam].ok[bold ? 1 : 0]) {
+            slot = bold ? 1 : 0;
+            synth_ital = true;
+        } else {
+            slot = 0;
+            if (ital) synth_ital = true;
+        }
+    }
+    const stbtt_fontinfo *fi = g_ttf_fams[fam].ok[slot] ? &g_ttf_fams[fam].info[slot] : &g_ttf_fams[0].info[0];
+    const stbtt_fontinfo *src_fi = (stbtt_FindGlyphIndex(fi, (int)cp) != 0) ? fi
+                                  : ((bold && g_ttf_fams[0].ok[1] && stbtt_FindGlyphIndex(&g_ttf_fams[0].info[1], (int)cp) != 0)
+                                     ? &g_ttf_fams[0].info[1] : &g_ttf_fams[0].info[0]);
+    float scale = stbtt_ScaleForPixelHeight(src_fi, (float)sz);
 
     int adv = 0, lsb = 0;
     stbtt_GetCodepointHMetrics(src_fi, (int)cp, &adv, &lsb);
     int w = 0, hgt = 0, xoff = 0, yoff = 0;
     unsigned char *bmp = stbtt_GetCodepointBitmap(src_fi, scale, scale, (int)cp, &w, &hgt, &xoff, &yoff);
 
-    /* Apply optional synthetic oblique shear (+12 deg) for italic CSS */
-    if (ital && bmp && w > 0 && hgt > 0) {
+    /* Apply synthetic oblique shear (+12 deg) only if family lacks a real italic font */
+    if (synth_ital && bmp && w > 0 && hgt > 0) {
         int extra = (hgt + 4) / 4;
         int sw = w + extra;
         uint8_t *sh = (uint8_t *)calloc((size_t)sw * (size_t)hgt, 1);
@@ -302,11 +339,11 @@ static const CgGlyph *cg_get_glyph(uint32_t cp, uint32_t sz, int32_t weight, int
         size_t bytes = (size_t)w * (size_t)hgt;
         dst->alpha = (uint8_t *)malloc(bytes);
         if (dst->alpha) memcpy(dst->alpha, bmp, bytes);
-        if (ital) free(bmp);
+        if (synth_ital) free(bmp);
         else stbtt_FreeBitmap(bmp, NULL);
     } else {
         if (bmp) {
-            if (ital) free(bmp);
+            if (synth_ital) free(bmp);
             else stbtt_FreeBitmap(bmp, NULL);
         }
         dst->alpha = NULL;

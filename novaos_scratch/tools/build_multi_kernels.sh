@@ -4,9 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p /var/tmp/multi_kernels/64 /var/tmp/multi_kernels/32 /var/tmp/n276_v1 /var/tmp/n276_32_v1 /var/tmp/n275_v2 /var/tmp/n1032_v1
 
-echo "[BASE] Building main 27600.1 64/32 kernels..."
-bash "$ROOT/tools/build_kernel.sh" /var/tmp/n276_v1 0 27600 7 0 "27600.1" 64 >/dev/null
-bash "$ROOT/tools/build_kernel.sh" /var/tmp/n276_32_v1 0 27600 7 0 "27600.1" 32 >/dev/null
+echo "[BASE] Building main 27600.2 64/32 kernels..."
+bash "$ROOT/tools/build_kernel.sh" /var/tmp/n276_v1 0 27600 7 0 "27600.2" 64 >/dev/null
+bash "$ROOT/tools/build_kernel.sh" /var/tmp/n276_32_v1 0 27600 7 0 "27600.2" 32 >/dev/null
 cp -u /var/tmp/n276_v1/libbearssl.a /var/tmp/n275_v2/libbearssl.a
 bash "$ROOT/tools/build_kernel.sh" /var/tmp/n275_v2 0 27500 6 0 "" 64 >/dev/null
 cp -u /var/tmp/n276_v1/libbearssl.a /var/tmp/n1032_v1/libbearssl.a
@@ -30,6 +30,7 @@ SPECS=(
   "27300:0:27300:4:0"
   "27400:0:27400:5:0"
   "27600.1:0:27600:7:0"
+  "27600.2:0:27600:7:0"
 )
 
 W64="/var/tmp/mk_work64"
@@ -40,7 +41,7 @@ cp -u /var/tmp/n276_32_v1/*.o /var/tmp/n276_32_v1/libbearssl.a "$W32/"
 
 for sp in "${SPECS[@]}"; do
   IFS=: read -r BSTR T103 BNUM BETA MIN1 <<< "$sp"
-  if [ "$BSTR" = "27600.1" ]; then
+  if [ "$BSTR" = "27600.2" ]; then
     cp /var/tmp/n276_v1/novaos.elf "/var/tmp/multi_kernels/64/novaos_${BSTR}.elf"
     cp /var/tmp/n276_32_v1/novaos32.elf "/var/tmp/multi_kernels/32/novaos32_${BSTR}.elf"
     continue
