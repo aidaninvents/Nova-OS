@@ -140,7 +140,7 @@ static bool fat_set(uint32_t clus, uint32_t val) {
     return true;
 }
 
-static uint32_t fat_alloc_clus(uint32_t prev_clus) {
+static uint32_t fat_alloc_clus_raw(uint32_t prev_clus, bool zero_init) {
     uint32_t start = (g_fs.next_free_hint >= 2 && g_fs.next_free_hint < g_fs.total_clusters + 2)
                      ? g_fs.next_free_hint : 2;
     uint8_t sbuf[512];
@@ -161,13 +161,19 @@ static uint32_t fat_alloc_clus(uint32_t prev_clus) {
                 if (!fat_set(c, 0x0FFFFFFFU)) return 0;
                 if (prev_clus >= 2) fat_set(prev_clus, c);
                 g_fs.next_free_hint = c + 1;
-                uint8_t *z = calloc(1, g_fs.clus_bytes);
-                if (z) { write_clus(c, z); free(z); }
+                if (zero_init) {
+                    uint8_t *z = calloc(1, g_fs.clus_bytes);
+                    if (z) { write_clus(c, z); free(z); }
+                }
                 return c;
             }
         }
     }
     return 0;
+}
+
+static uint32_t fat_alloc_clus(uint32_t prev_clus) {
+    return fat_alloc_clus_raw(prev_clus, true);
 }
 
 static void fat_free_chain(uint32_t clus) {
@@ -1071,6 +1077,69 @@ bool vfs_write_file(const char *path, const void *data, size_t size) {
         free(chain);
     }
     bool ok = dir_insert_entry(pclus, leaf, FAT_ATTR_ARC, first_clus, (uint32_t)size);
+    disk_flush(g_fs.disk_idx);
+    return ok;
+}
+
+bool vfs_stream_open(FatWriteStream *st, const char *path) {
+    if (!st || !g_fs.mounted) return false;
+    memset(st, 0, sizeof(*st));
+    if (!resolve_parent(path, &st->parent_clus, st->leaf) || !st->leaf[0]) return false;
+    if (vfs_exists(path)) vfs_delete(path);
+    st->clus_bytes = g_fs.clus_bytes ? g_fs.clus_bytes : 4096U;
+    st->clus_buf = malloc(st->clus_bytes);
+    if (!st->clus_buf) return false;
+    st->active = true;
+    return true;
+}
+
+bool vfs_stream_write(FatWriteStream *st, const void *data, size_t len) {
+    if (!st || !st->active || (!data && len > 0)) return false;
+    const uint8_t *src = (const uint8_t *)data;
+    size_t pos = 0;
+    while (pos < len) {
+        uint32_t avail = st->clus_bytes - st->clus_used;
+        size_t take = (len - pos < avail) ? (len - pos) : avail;
+        memcpy(st->clus_buf + st->clus_used, src + pos, take);
+        st->clus_used += (uint32_t)take;
+        st->total_size += (uint32_t)take;
+        pos += take;
+        if (st->clus_used == st->clus_bytes) {
+            uint32_t nc = fat_alloc_clus_raw(st->last_clus, false);
+            if (!nc || !write_clus(nc, st->clus_buf)) return false;
+            if (!st->first_clus) st->first_clus = nc;
+            st->last_clus = nc;
+            st->clus_used = 0;
+        }
+    }
+    return true;
+}
+
+bool vfs_stream_close(FatWriteStream *st, bool commit) {
+    if (!st || !st->active) return false;
+    bool ok = false;
+    if (commit) {
+        if (st->clus_used > 0) {
+            memset(st->clus_buf + st->clus_used, 0, st->clus_bytes - st->clus_used);
+            uint32_t nc = fat_alloc_clus_raw(st->last_clus, false);
+            if (nc && write_clus(nc, st->clus_buf)) {
+                if (!st->first_clus) st->first_clus = nc;
+                st->last_clus = nc;
+                st->clus_used = 0;
+                ok = true;
+            }
+        } else {
+            ok = true;
+        }
+        if (ok) {
+            ok = dir_insert_entry(st->parent_clus, st->leaf, FAT_ATTR_ARC, st->first_clus, st->total_size);
+        }
+    }
+    if (!ok && st->first_clus >= 2) {
+        fat_free_chain(st->first_clus);
+    }
+    if (st->clus_buf) free(st->clus_buf);
+    memset(st, 0, sizeof(*st));
     disk_flush(g_fs.disk_idx);
     return ok;
 }

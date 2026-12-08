@@ -57,6 +57,58 @@ std::string NovaContainer::resolve_url(const char* url, const char* base_url) co
 /* =========================================================================
  * Font Management
  * ========================================================================= */
+static uint8_t match_font_family(const std::string& fam_list) {
+    if (fam_list.empty()) return 0;
+    std::string lo;
+    lo.reserve(fam_list.size());
+    for (unsigned char c : fam_list) {
+        lo.push_back((c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : static_cast<char>(c));
+    }
+    size_t pos = 0;
+    while (pos < lo.size()) {
+        size_t comma = lo.find(',', pos);
+        std::string tok = (comma == std::string::npos) ? lo.substr(pos) : lo.substr(pos, comma - pos);
+        pos = (comma == std::string::npos) ? lo.size() : (comma + 1);
+        /* Strip whitespace and quotes */
+        size_t a = 0, b = tok.size();
+        while (a < b && (tok[a] == ' ' || tok[a] == '\t' || tok[a] == '"' || tok[a] == '\'')) a++;
+        while (b > a && (tok[b - 1] == ' ' || tok[b - 1] == '\t' || tok[b - 1] == '"' || tok[b - 1] == '\'')) b--;
+        std::string f = tok.substr(a, b - a);
+        if (f.empty()) continue;
+
+        if (f.find("arial narrow") != std::string::npos || f.find("condensed") != std::string::npos ||
+            f == "impact" || f == "oswald" || f == "anton" || f == "bebas neue") return 8;
+        if (f.find("light") != std::string::npos || f.find("thin") != std::string::npos ||
+            f.find("ultralight") != std::string::npos) return 10;
+        if (f == "arial" || f == "helvetica" || f == "helvetica neue" || f == "liberation sans" ||
+            f == "arimo" || f == "nimbus sans") return 1;
+        if (f == "times new roman" || f == "times" || f == "liberation serif" || f == "tinos" ||
+            f == "nimbus roman") return 2;
+        if (f == "courier new" || f == "courier" || f == "liberation mono" || f == "cousine" ||
+            f == "nimbus mono") return 3;
+        if (f == "segoe ui" || f == "calibri" || f == "carlito" || f == "trebuchet ms" ||
+            f == "open sans" || f == "system-ui" || f == "-apple-system" || f == "blinkmacsystemfont" ||
+            f == "ubuntu" || f == "lato" || f == "noto sans" || f == "source sans pro") return 4;
+        if (f == "georgia" || f == "cambria" || f == "caladea" || f == "palatino" ||
+            f == "palatino linotype" || f == "garamond" || f == "baskerville" || f == "merriweather" ||
+            f == "playfair display" || f == "lora" || f == "pt serif") return 5;
+        if (f == "roboto" || f == "inter" || f == "mona sans" || f == "hubot sans" ||
+            f == "poppins" || f == "montserrat" || f == "nunito" || f == "rubik" || f == "dm sans" ||
+            f == "work sans" || f == "mulish") return 6;
+        if (f == "consolas" || f == "dejavu sans mono" || f == "monaco" || f == "menlo" ||
+            f == "fira code" || f == "jetbrains mono" || f == "source code pro" || f == "sfmono-regular" ||
+            f == "cascadia code" || f == "cascadia mono" || f == "inconsolata" || f == "ubuntu mono" ||
+            f == "ui-monospace" || f == "monospace") return 7;
+        if (f == "dejavu serif" || f == "bookman" || f == "rockwell") return 9;
+        if (f == "novasans" || f == "dejavu sans" || f == "verdana" || f == "tahoma" ||
+            f == "geneva" || f == "lucida sans" || f == "lucida grande") return 0;
+        if (f == "serif") return 2;
+        if (f == "sans-serif") return 6;
+        if (f == "fantasy") return 8;
+    }
+    return 0;
+}
+
 litehtml::uint_ptr NovaContainer::create_font(const litehtml::font_description& descr,
                                               const litehtml::document* /*doc*/,
                                               litehtml::font_metrics* fm) {
@@ -65,21 +117,23 @@ litehtml::uint_ptr NovaContainer::create_font(const litehtml::font_description& 
 
     auto* f = static_cast<NovaFont*>(::malloc(sizeof(NovaFont)));
     if (!f) return 0;
-    f->size_px = sz;
-    f->weight  = descr.weight;
-    f->italic  = (descr.style == litehtml::font_style_italic);
+    f->size_px   = sz;
+    f->weight    = descr.weight;
+    f->italic    = (descr.style == litehtml::font_style_italic);
+    f->family_id = match_font_family(descr.family);
 
     if (fm) {
         int ascent  = static_cast<int>((sz * 93 + 50) / 100);
         int descent = static_cast<int>((sz * 24 + 50) / 100);
         if (descent < 2) descent = 2;
         int line_h  = ascent + descent;
+        int32_t flags = (f->italic ? 1 : 0) | (static_cast<int32_t>(f->family_id) << 4);
         fm->font_size   = litehtml::pixel_t(static_cast<float>(sz));
         fm->height      = litehtml::pixel_t(static_cast<float>(line_h));
         fm->ascent      = litehtml::pixel_t(ascent);
         fm->descent     = litehtml::pixel_t(descent);
         fm->x_height    = litehtml::pixel_t(static_cast<float>((sz * 55) / 100));
-        fm->ch_width    = litehtml::pixel_t(static_cast<float>(::measure_text_w("0", sz, descr.weight, f->italic ? 1 : 0)));
+        fm->ch_width    = litehtml::pixel_t(static_cast<float>(::measure_text_w("0", sz, descr.weight, flags)));
         fm->draw_spaces = true;
     }
     return reinterpret_cast<litehtml::uint_ptr>(f);
@@ -100,7 +154,7 @@ litehtml::pixel_t NovaContainer::text_width(const char* text, litehtml::uint_ptr
         const NovaFont* nf = reinterpret_cast<const NovaFont*>(hFont);
         sz = nf->size_px;
         wt = nf->weight;
-        it = nf->italic ? 1 : 0;
+        it = (nf->italic ? 1 : 0) | (static_cast<int32_t>(nf->family_id) << 4);
     }
     int32_t w = ::measure_text_w(text, sz, wt, it);
     if (w >= 0) return static_cast<litehtml::pixel_t>(static_cast<float>(w));
@@ -121,7 +175,7 @@ void NovaContainer::draw_text(litehtml::uint_ptr /*hdc*/, const char* text,
         const NovaFont* nf = reinterpret_cast<const NovaFont*>(hFont);
         sz = nf->size_px;
         wt = nf->weight;
-        it = nf->italic ? 1 : 0;
+        it = (nf->italic ? 1 : 0) | (static_cast<int32_t>(nf->family_id) << 4);
     }
     ::draw_text_w(static_cast<int32_t>(pos.x),
                   static_cast<int32_t>(pos.y),

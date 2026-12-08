@@ -69,6 +69,32 @@ static inline void nosp_write_fs_base(uint64_t base) {
 }
 
 static char g_cur_arg[256] = {0};
+static char g_pending_chrome_url[320] = {0};
+
+static void loader_cpuid_brand(char *out, size_t sz) {
+    uint32_t regs[12] = {0};
+    uint32_t max_ext = 0;
+    __asm__ volatile("cpuid" : "=a"(max_ext) : "a"(0x80000000U) : "rbx", "rcx", "rdx");
+    if (max_ext >= 0x80000004U) {
+        for (uint32_t i = 0; i < 3; i++) {
+            __asm__ volatile("cpuid"
+                             : "=a"(regs[i*4+0]), "=b"(regs[i*4+1]), "=c"(regs[i*4+2]), "=d"(regs[i*4+3])
+                             : "a"(0x80000002U + i));
+        }
+        char raw[49];
+        memcpy(raw, regs, 48);
+        raw[48] = '\0';
+        const char *p = raw;
+        while (*p == ' ') p++;
+        snprintf(out, sz, "%s", p);
+    } else {
+#ifdef __i386__
+        snprintf(out, sz, "x86 (32-bit) Processor");
+#else
+        snprintf(out, sz, "x86_64 Processor");
+#endif
+    }
+}
 
 static void *api_win_create(const char *id, const char *title, int w, int h,
                             void *ud, void *rcb, void *ecb, void *ccb) {
@@ -170,6 +196,58 @@ static int api_app_ctl(const char *cmd, const char *arg, char *out, size_t osz) 
         if (out && osz) snprintf(out, osz, "Setup wizard finished.");
         return 0;
     }
+    if (strcmp(cmd, "poll_chrome_nav") == 0) {
+        if (g_pending_chrome_url[0]) {
+            if (out && osz) snprintf(out, osz, "%s", g_pending_chrome_url);
+            g_pending_chrome_url[0] = '\0';
+            return 1;
+        }
+        if (out && osz) out[0] = '\0';
+        return 0;
+    }
+    if (strcmp(cmd, "sys_specs") == 0) {
+        char cpu[64];
+        loader_cpuid_brand(cpu, sizeof(cpu));
+        uint64_t tot = 0, fr = 0;
+        vfs_stat(&tot, &fr, NULL, 0);
+        uint64_t ram_mb = g_kboot_info.ram_bytes >> 20;
+#ifdef __i386__
+        const char *arch_s = "x86 (32-bit)";
+#else
+        const char *arch_s = "x86_64 (64-bit)";
+#endif
+        if (out && osz) {
+            snprintf(out, osz, "ram_mb=%llu|cpu=%s|arch=%s|build=%s|disk_mb=%llu|disk_free_mb=%llu|tpm=None Required",
+                     (unsigned long long)ram_mb, cpu, arch_s, g_state.build,
+                     (unsigned long long)(tot >> 20), (unsigned long long)(fr >> 20));
+        }
+        return 0;
+    }
+    if (strcmp(cmd, "download_to_file") == 0 && arg && *arg) {
+        char url_buf[512];
+        const char *nl = strchr(arg, '\n');
+        const char *dst = nl ? (nl + 1) : NULL;
+        size_t ul = nl ? (size_t)(nl - arg) : strlen(arg);
+        if (ul >= sizeof(url_buf)) ul = sizeof(url_buf) - 1;
+        memcpy(url_buf, arg, ul);
+        url_buf[ul] = '\0';
+        char saved[256] = {0}, err[128] = {0};
+        size_t bytes = 0;
+        if (net_http_download_to_vfs(url_buf, (dst && *dst) ? dst : NULL, saved, sizeof(saved), &bytes, NULL, NULL, err, sizeof(err))) {
+            char tmsg[220];
+            snprintf(tmsg, sizeof(tmsg), "Saved %s (%u KB)", saved, (unsigned)((bytes + 1023U) / 1024U));
+            ui_show_toast("Download Complete", tmsg, 5000);
+            if (out && osz) snprintf(out, osz, "OK|%s|%u", saved, (unsigned)bytes);
+            return 0;
+        }
+        if (out && osz) snprintf(out, osz, "ERR|%s", err[0] ? err : "Download failed");
+        return -1;
+    }
+    if (strcmp(cmd, "open_downloads") == 0) {
+        vfs_mkdir_p("C:\\Downloads");
+        ui_launch_app("files", "C:\\Downloads");
+        return 0;
+    }
     return -1;
 }
 
@@ -227,7 +305,13 @@ bool nosp_unpack_to_apps(const uint8_t *pkg, size_t pkg_len, char *id_out, size_
 
 bool nosp_launch_elf(const char *app_id, const char *arg) {
     NovaWin *ex = ui_find_window(app_id);
-    if (ex) { ui_focus_window(ex); return true; }
+    if (ex) {
+        if (strcmp(app_id, "chrome") == 0 && arg && *arg) {
+            snprintf(g_pending_chrome_url, sizeof(g_pending_chrome_url), "%s", arg);
+        }
+        ui_focus_window(ex);
+        return true;
+    }
 
     char path[128];
     snprintf(path, sizeof(path), "C:\\Apps\\%s.elf", app_id);

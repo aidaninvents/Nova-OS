@@ -426,6 +426,7 @@ class CdpBrowser:
         self.msg_id = 0
         self.port = 19225
         self.vw = 928
+        self.pending_dl = None
 
     def _ensure(self):
         if self.ws is not None:
@@ -467,6 +468,10 @@ class CdpBrowser:
             raise RuntimeError("CDP did not become ready")
         self.ws = SimpleWS(ws_url)
         self._cdp("Page.enable", {})
+        try:
+            self._cdp("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
+        except Exception:
+            pass
         self._cdp("Emulation.setDeviceMetricsOverride", {
             "width": self.vw, "height": 720, "deviceScaleFactor": 1, "mobile": False
         })
@@ -485,17 +490,52 @@ class CdpBrowser:
     def _cdp(self, method: str, params: dict, timeout: float = 12.0) -> dict:
         self.msg_id += 1
         mid = self.msg_id
-        self.ws.sock.settimeout(timeout)
-        self.ws.send_text(json.dumps({"id": mid, "method": method, "params": params}))
+        self.sock.settimeout(timeout)
+        self.sock.send_text(json.dumps({"id": mid, "method": method, "params": params}))
         while True:
             raw = self.ws.recv_text()
             msg = json.loads(raw)
+            if "method" in msg:
+                self._on_cdp_event(msg)
+                continue
             if msg.get("id") == mid:
                 if "error" in msg:
                     raise RuntimeError(str(msg["error"]))
                 return msg.get("result", {})
 
+    def _on_cdp_event(self, msg: dict):
+        meth = msg.get("method", "")
+        params = msg.get("params") or {}
+        if meth in ("Page.downloadWillBegin", "Browser.downloadWillBegin"):
+            u = str(params.get("url", ""))
+            fn = str(params.get("suggestedFilename", ""))
+            if u:
+                self.pending_dl = (u, fn)
+
+    def _drain_events(self, wait_sec: float = 0.25):
+        if not self.ws:
+            return
+        end_t = time.time() + wait_sec
+        while time.time() < end_t:
+            rem = max(0.02, end_t - time.time())
+            self.ws.sock.settimeout(rem)
+            try:
+                raw = self.ws.recv_text()
+                msg = json.loads(raw)
+                if "method" in msg:
+                    self._on_cdp_event(msg)
+            except Exception:
+                break
+
     def _capture_nweb(self, vw: int) -> bytes:
+        # Ensure CSS @font-face webfonts have finished loading before capturing
+        try:
+            self._cdp("Runtime.evaluate", {
+                "expression": "(async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready; return true; })()",
+                "awaitPromise": True
+            }, timeout=3.5)
+        except Exception:
+            pass
         # Query page metrics + interactive elements across document and Shadow DOM roots
         js = r"""(() => {
           const sx = window.scrollX || 0, sy = window.scrollY || 0;
@@ -614,26 +654,47 @@ class CdpBrowser:
         out += struct.pack("<I", tcnt) + tiles_blob
         return bytes(out)
 
+    def _pack_nwdl(self, dl_url: str, filename: str) -> bytes:
+        fn = (filename or "download.bin").encode("utf-8", "ignore")[:180]
+        ub = (dl_url or "").encode("utf-8", "ignore")[:800]
+        return b"NWDL" + struct.pack("<II", len(fn), len(ub)) + fn + ub
+
     def open_url(self, url: str, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure()
+            self.pending_dl = None
             self._cdp("Emulation.setDeviceMetricsOverride", {
                 "width": self.vw, "height": 720, "deviceScaleFactor": 1, "mobile": False
             })
             self._cdp("Page.navigate", {"url": url}, timeout=15)
+            self._drain_events(0.35)
+            if self.pending_dl:
+                du, dfn = self.pending_dl
+                self.pending_dl = None
+                return self._pack_nwdl(du, dfn)
             for _ in range(22):
                 time.sleep(0.14)
+                if self.pending_dl:
+                    du, dfn = self.pending_dl
+                    self.pending_dl = None
+                    return self._pack_nwdl(du, dfn)
                 rs = self._cdp("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True})
                 if rs.get("result", {}).get("value") == "complete":
                     break
             time.sleep(0.55)
+            self._drain_events(0.25)
+            if self.pending_dl:
+                du, dfn = self.pending_dl
+                self.pending_dl = None
+                return self._pack_nwdl(du, dfn)
             return self._capture_nweb(self.vw)
 
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure()
+            self.pending_dl = None
             # Keep y within 720 viewport by temporarily scrolling if needed
             self._cdp("Runtime.evaluate", {"expression": f"window.scrollTo(0, {max(0, y - 240)})"})
             time.sleep(0.05)
@@ -643,10 +704,18 @@ class CdpBrowser:
             old_url = self._cdp("Runtime.evaluate", {"expression": "location.href", "returnByValue": True}).get("result", {}).get("value")
             self._cdp("Input.dispatchMouseEvent", {"type": "mousePressed", "x": vx, "y": vy, "button": "left", "clickCount": 1})
             self._cdp("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": vx, "y": vy, "button": "left", "clickCount": 1})
-            time.sleep(0.45)
+            self._drain_events(0.55)
+            if self.pending_dl:
+                du, dfn = self.pending_dl
+                self.pending_dl = None
+                return self._pack_nwdl(du, dfn)
             new_url = self._cdp("Runtime.evaluate", {"expression": "location.href", "returnByValue": True}).get("result", {}).get("value")
             if new_url != old_url:
                 for _ in range(15):
+                    if self.pending_dl:
+                        du, dfn = self.pending_dl
+                        self.pending_dl = None
+                        return self._pack_nwdl(du, dfn)
                     rs = self._cdp("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True}).get("result", {}).get("value")
                     if rs == "complete":
                         break
@@ -731,6 +800,46 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
             self._send(200, "application/octet-stream", seg)
             return
 
+        if pr.path == "/dl_stream":
+            target = qs.get("url", [""])[0]
+            if not target.startswith(("http://", "https://")):
+                self.send_error(400, "Invalid download URL")
+                return
+            try:
+                req = urllib.request.Request(
+                    target,
+                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36"},
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    final_url = resp.geturl() or target
+                    cd = resp.headers.get("Content-Disposition", "") or ""
+                    fn = ""
+                    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\r\n]+)', cd, re.I)
+                    if m:
+                        fn = urllib.parse.unquote(m.group(1).strip())
+                    if not fn:
+                        tail = urllib.parse.urlparse(final_url).path.rstrip("/").split("/")[-1]
+                        fn = urllib.parse.unquote(tail) if tail else "download.bin"
+                    clen = resp.headers.get("Content-Length", "")
+                    ct = resp.headers.get("Content-Type", "application/octet-stream")
+                    self.send_response(200)
+                    self.send_header("Content-Type", ct)
+                    self.send_header("X-Nova-Filename", fn[:120])
+                    if clen and clen.isdigit():
+                        self.send_header("Content-Length", clen)
+                    self.end_headers()
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+            except Exception as e:
+                try:
+                    self.send_error(502, str(e)[:120])
+                except Exception:
+                    pass
+            return
+
         if pr.path == "/web_open":
             target = qs.get("url", ["https://example.com/"])[0]
             vw = int(qs.get("w", ["928"])[0])
@@ -799,6 +908,29 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                 ct = "application/json" if rel.endswith(".json") else "application/octet-stream"
                 self._send(200, ct, data)
                 return
+        self.send_error(404)
+
+    def do_POST(self):
+        pr = urllib.parse.urlparse(self.path)
+        if pr.path == "/feedback":
+            clen = int(self.headers.get("Content-Length", "0") or 0)
+            raw = self.rfile.read(min(clen, 16384)).decode("utf-8", "ignore")
+            build, user, msg = "unknown", "User", ""
+            try:
+                d = json.loads(raw) if raw.strip().startswith("{") else {}
+                build = str(d.get("build", "unknown"))
+                user = str(d.get("user", "User"))
+                msg = str(d.get("message", ""))
+            except Exception:
+                msg = raw
+            if msg.strip():
+                ts = time.strftime("%Y-%m-%d %H:%M:%S")
+                print(f"[{ts}] ({build} / {user}) User message: {msg.strip()}", flush=True)
+                log_p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "novaos_feedback.log")
+                with open(log_p, "a", encoding="utf-8") as f:
+                    f.write(f"[{ts}] build={build} user={user} | User message: {msg.strip()}\n")
+            self._send(200, "application/json", json.dumps({"ok": True}).encode())
+            return
         self.send_error(404)
 
     def _send(self, code: int, ct: str, body: bytes):
