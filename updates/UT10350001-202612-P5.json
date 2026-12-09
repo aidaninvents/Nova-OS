@@ -1,0 +1,16 @@
+{
+  "package_id": "UT10350001-202612-P5",
+  "target_build": "1.03.5000.1",
+  "title": "Bugfix Update 1.03.5000.1 -> 1.03.5000.2 + Chrome ES2023 (TrueType, SVG/PNG)",
+  "security_month": "2026-12-P5",
+  "channel": "LTS",
+  "eol_soon": false,
+  "eol_date": "2027-12-05",
+  "notes": "Upgrades 1.03.5000.1 (.1 frozen) to 1.03.5000.2 bugfix + upgraded bare-metal Chrome.NOSP",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_1.03.5000.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P5.json"
+}

@@ -1,0 +1,17 @@
+{
+  "package_id": "UT27700-BETA8",
+  "target_build": "27600.2",
+  "beta_target": "27700",
+  "title": "Nova OS 2.00 Beta 8 (Build 27700): Real Chrome Live Web, 6 GB Downloads, Wallpaper Variants & 1000+1000 Drivers",
+  "security_month": "2026-12-P10",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-02-28",
+  "notes": "Upgrades to Build 27700: real YouTube/GitHub/Google Chrome rendering (zero hardcoded pages), 6 GB streaming downloads, Nova/Red Logo wallpapers, 1000 offline + 1000 GitHub drivers (500 Ethernet + 500 Wi-Fi each).",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27700.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27700.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27700-BETA8.json"
+}

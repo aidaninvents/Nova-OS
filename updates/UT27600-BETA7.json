@@ -1,0 +1,17 @@
+{
+  "package_id": "UT27600-BETA7",
+  "target_build": "27500",
+  "beta_target": "27600",
+  "title": "Nova OS 2.00 Beta 7 (Build 27600): Lock Screen, Aero Blur, Themes, Partition Setup & Google Fix",
+  "security_month": "2026-12-P7",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-01-31",
+  "notes": "Adds Lock Screen, Aero Classic vs Aero Blur, Themes & Wallpapers, Partition Setup & Upgrade, Explorer .ISO + setup.nosp, Beta Opt-Out (.1/.2), and fixes google.com VM crash.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-BETA7.json"
+}

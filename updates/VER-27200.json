@@ -1,0 +1,13 @@
+{
+  "version": "27200",
+  "label": "27200 (2.00 Beta 3)",
+  "eol_date": "2026-12-21",
+  "max_target": "27700",
+  "package_id": "VER-27200",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27200.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27200.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/VER-27200.json"
+}

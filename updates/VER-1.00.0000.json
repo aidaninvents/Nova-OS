@@ -1,0 +1,13 @@
+{
+  "version": "1.00.0000",
+  "label": "1.00.0000 (OG Nov 2026)",
+  "eol_date": "2026-12-07",
+  "max_target": "27600.1",
+  "package_id": "VER-1.00.0000",
+  "nosp_filename": "",
+  "nosp_url": "",
+  "nosp_url_x86": "",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.00.0000.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_1.00.0000.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/VER-1.00.0000.json"
+}

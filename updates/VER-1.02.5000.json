@@ -1,0 +1,13 @@
+{
+  "version": "1.02.5000",
+  "label": "1.02.5000 (OG LTS Base)",
+  "eol_date": "2027-11-20",
+  "max_target": "27700",
+  "package_id": "VER-1.02.5000",
+  "nosp_filename": "",
+  "nosp_url": "",
+  "nosp_url_x86": "",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_1.03.5000.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/VER-1.02.5000.json"
+}

@@ -1,0 +1,16 @@
+{
+  "package_id": "EOL-DOT1-1015000",
+  "target_build": "1.01.5000",
+  "min_apply_date": "2026-12-10",
+  "title": "Final EOL Security Update 1.01.5000 -> 1.01.0000.1 (Update + Notifications)",
+  "security_month": "2026-12-EOL",
+  "channel": "LTS",
+  "eol_soon": true,
+  "eol_date": "2026-12-10",
+  "notes": "Activates on 2026-12-10 EOL date: appends .1 (1.01.0000.1) with Update option and Notifications UI.",
+  "nosp_filename": "",
+  "nosp_url": "",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.01.0000.1.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_1.01.0000.1.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/EOL-DOT1-1015000.json"
+}

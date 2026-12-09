@@ -1,0 +1,17 @@
+{
+  "package_id": "UT27600-DOT2",
+  "target_build": "27600.1",
+  "new_build": "27600.2",
+  "title": "Nova OS 2.00 Build 27600.2: Simplified Settings, Revert Feedback, Streaming Downloads & 11-Font Chrome",
+  "security_month": "2026-12-P9",
+  "channel": "LTS",
+  "eol_soon": false,
+  "eol_date": "2027-01-31",
+  "notes": "Adds simplified Update settings, Auto-check on startup, Keep Same OS ON by default, novaos://system-requirements, Advanced Revert with feedback server, Archive/GitHub streaming C:\\Downloads & 11 TrueType font families.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.2.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT2.json"
+}

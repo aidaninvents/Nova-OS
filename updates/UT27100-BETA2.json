@@ -1,0 +1,15 @@
+{
+  "package_id": "UT27100-BETA2",
+  "target_build": "27100",
+  "beta_target": "27100",
+  "title": "Nova OS 2.00 Beta 2 (Build 27100) + Chrome ES2023 + TrueType + CSS3",
+  "security_month": "2026-12-P5",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2026-12-21",
+  "notes": "Install Beta 2 (Build 27100) kernel + upgraded Chrome.NOSP (QuickJS ES2023 + TrueType + SVG/PNG)",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27100.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27100-BETA2.json"
+}
