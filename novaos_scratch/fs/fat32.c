@@ -1081,9 +1081,37 @@ bool vfs_write_file(const char *path, const void *data, size_t size) {
     return ok;
 }
 
+static bool fat_flush_stream_part(FatWriteStream *st, bool final_part) {
+    if (st->clus_used > 0) {
+        memset(st->clus_buf + st->clus_used, 0, st->clus_bytes - st->clus_used);
+        uint32_t nc = fat_alloc_clus_raw(st->last_clus, false);
+        if (!nc || !write_clus(nc, st->clus_buf)) return false;
+        if (!st->first_clus) st->first_clus = nc;
+        st->last_clus = nc;
+        st->clus_used = 0;
+    }
+    if (st->first_clus == 0 && st->part_bytes == 0 && !final_part) return true;
+    char part_leaf[144];
+    if (st->part_idx > 0 || !final_part) {
+        snprintf(part_leaf, sizeof(part_leaf), "%s.part%03u", st->leaf, st->part_idx + 1U);
+        char part_full[256];
+        snprintf(part_full, sizeof(part_full), "%s.part%03u", st->base_path, st->part_idx + 1U);
+        if (vfs_exists(part_full)) vfs_delete(part_full);
+    } else {
+        snprintf(part_leaf, sizeof(part_leaf), "%s", st->leaf);
+    }
+    bool ok = dir_insert_entry(st->parent_clus, part_leaf, FAT_ATTR_ARC, st->first_clus, (uint32_t)st->part_bytes);
+    st->first_clus = 0;
+    st->last_clus = 0;
+    st->part_bytes = 0;
+    if (ok && !final_part) st->part_idx++;
+    return ok;
+}
+
 bool vfs_stream_open(FatWriteStream *st, const char *path) {
     if (!st || !g_fs.mounted) return false;
     memset(st, 0, sizeof(*st));
+    snprintf(st->base_path, sizeof(st->base_path), "%s", path);
     if (!resolve_parent(path, &st->parent_clus, st->leaf) || !st->leaf[0]) return false;
     if (vfs_exists(path)) vfs_delete(path);
     st->clus_bytes = g_fs.clus_bytes ? g_fs.clus_bytes : 4096U;
@@ -1098,11 +1126,18 @@ bool vfs_stream_write(FatWriteStream *st, const void *data, size_t len) {
     const uint8_t *src = (const uint8_t *)data;
     size_t pos = 0;
     while (pos < len) {
+        uint64_t part_rem = 0xFFFF0000ULL - st->part_bytes;
+        if (part_rem == 0) {
+            if (!fat_flush_stream_part(st, false)) return false;
+            part_rem = 0xFFFF0000ULL;
+        }
         uint32_t avail = st->clus_bytes - st->clus_used;
         size_t take = (len - pos < avail) ? (len - pos) : avail;
+        if ((uint64_t)take > part_rem) take = (size_t)part_rem;
         memcpy(st->clus_buf + st->clus_used, src + pos, take);
         st->clus_used += (uint32_t)take;
-        st->total_size += (uint32_t)take;
+        st->total_size += (uint64_t)take;
+        st->part_bytes += (uint64_t)take;
         pos += take;
         if (st->clus_used == st->clus_bytes) {
             uint32_t nc = fat_alloc_clus_raw(st->last_clus, false);
@@ -1119,24 +1154,26 @@ bool vfs_stream_close(FatWriteStream *st, bool commit) {
     if (!st || !st->active) return false;
     bool ok = false;
     if (commit) {
-        if (st->clus_used > 0) {
-            memset(st->clus_buf + st->clus_used, 0, st->clus_bytes - st->clus_used);
-            uint32_t nc = fat_alloc_clus_raw(st->last_clus, false);
-            if (nc && write_clus(nc, st->clus_buf)) {
-                if (!st->first_clus) st->first_clus = nc;
-                st->last_clus = nc;
-                st->clus_used = 0;
-                ok = true;
-            }
-        } else {
-            ok = true;
-        }
-        if (ok) {
-            ok = dir_insert_entry(st->parent_clus, st->leaf, FAT_ATTR_ARC, st->first_clus, st->total_size);
+        bool multi = (st->part_idx > 0);
+        uint32_t parts = st->part_idx + 1U;
+        ok = fat_flush_stream_part(st, true);
+        if (ok && multi) {
+            char manifest_path[256], hdr[512];
+            snprintf(manifest_path, sizeof(manifest_path), "%s.parts", st->base_path);
+            uint32_t hi = (uint32_t)(st->total_size / 1000000000ULL);
+            uint32_t lo = (uint32_t)(st->total_size % 1000000000ULL);
+            if (hi > 0) snprintf(hdr, sizeof(hdr), "NovaOS MultiPart Archive (FAT32 >4GiB Split)\r\nBaseFile: %s\r\nParts: %u\r\nTotalBytes: %u%09u\r\n", st->leaf, parts, hi, lo);
+            else        snprintf(hdr, sizeof(hdr), "NovaOS MultiPart Archive (FAT32 >4GiB Split)\r\nBaseFile: %s\r\nParts: %u\r\nTotalBytes: %u\r\n", st->leaf, parts, lo);
+            vfs_write_file(manifest_path, hdr, strlen(hdr));
         }
     }
-    if (!ok && st->first_clus >= 2) {
-        fat_free_chain(st->first_clus);
+    if (!ok) {
+        if (st->first_clus >= 2) fat_free_chain(st->first_clus);
+        for (uint32_t pi = 0; pi < st->part_idx; pi++) {
+            char part_full[256];
+            snprintf(part_full, sizeof(part_full), "%s.part%03u", st->base_path, pi + 1U);
+            vfs_delete(part_full);
+        }
     }
     if (st->clus_buf) free(st->clus_buf);
     memset(st, 0, sizeof(*st));
@@ -1157,7 +1194,6 @@ void vfs_stat(uint64_t *total_bytes, uint64_t *free_bytes, char *vol_out, size_t
         uint8_t sbuf[512];
         uint32_t cached_sec = 0xFFFFFFFFU;
         uint32_t cap = g_fs.total_clusters + 2;
-        if (cap > 262144) cap = 262144; /* fast scan up to 1 GiB worth of clusters */
         for (uint32_t c = 2; c < cap; c++) {
             uint32_t off = c * 4U;
             uint32_t sec = (uint32_t)g_fs.part_lba + g_fs.rsvd_secs + (off / 512U);

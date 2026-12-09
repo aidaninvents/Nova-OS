@@ -232,12 +232,21 @@ static int api_app_ctl(const char *cmd, const char *arg, char *out, size_t osz) 
         memcpy(url_buf, arg, ul);
         url_buf[ul] = '\0';
         char saved[256] = {0}, err[128] = {0};
-        size_t bytes = 0;
+        uint64_t bytes = 0;
         if (net_http_download_to_vfs(url_buf, (dst && *dst) ? dst : NULL, saved, sizeof(saved), &bytes, NULL, NULL, err, sizeof(err))) {
-            char tmsg[220];
-            snprintf(tmsg, sizeof(tmsg), "Saved %s (%u KB)", saved, (unsigned)((bytes + 1023U) / 1024U));
+            char tmsg[220], bstr[32];
+            uint32_t bhi = (uint32_t)(bytes / 1000000000ULL), blo = (uint32_t)(bytes % 1000000000ULL);
+            if (bhi > 0) snprintf(bstr, sizeof(bstr), "%u%09u", bhi, blo);
+            else snprintf(bstr, sizeof(bstr), "%u", blo);
+            uint32_t kb = (uint32_t)((bytes + 1023ULL) / 1024ULL);
+            if (bytes >= (1024ULL * 1024ULL * 1024ULL)) {
+                uint32_t g10 = (uint32_t)((bytes * 10ULL) >> 30);
+                snprintf(tmsg, sizeof(tmsg), "Saved %s (%u.%u GB)", saved, g10 / 10U, g10 % 10U);
+            } else {
+                snprintf(tmsg, sizeof(tmsg), "Saved %s (%u KB)", saved, kb);
+            }
             ui_show_toast("Download Complete", tmsg, 5000);
-            if (out && osz) snprintf(out, osz, "OK|%s|%u", saved, (unsigned)bytes);
+            if (out && osz) snprintf(out, osz, "OK|%s|%s", saved, bstr);
             return 0;
         }
         if (out && osz) snprintf(out, osz, "ERR|%s", err[0] ? err : "Download failed");

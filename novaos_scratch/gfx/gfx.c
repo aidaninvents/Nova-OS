@@ -34,6 +34,8 @@ extern const uint8_t *g_wp_dark_jpg;  extern const uint32_t g_wp_dark_jpg_len;
 extern const uint8_t *g_start_light_rle; extern const uint32_t g_start_light_rle_len; extern const int g_start_light_sz;
 extern const uint8_t *g_start_dark_rle;  extern const uint32_t g_start_dark_rle_len;  extern const int g_start_dark_sz;
 extern const uint8_t *g_nova_logo_rle;   extern const uint32_t g_nova_logo_rle_len;   extern const int g_nova_logo_sz;
+extern const uint8_t *g_nova_emblem_bg_rle; extern const uint32_t g_nova_emblem_bg_rle_len; extern const int g_nova_emblem_bg_sz;
+extern const uint8_t *g_nova_wordmark_rle;  extern const uint32_t g_nova_wordmark_rle_len;  extern const int g_nova_wordmark_w; extern const int g_nova_wordmark_h;
 extern const NovaIconAsset g_icon_assets[];
 extern const int g_icon_asset_count;
 
@@ -51,6 +53,7 @@ static int g_clip_sp = 0;
 static NovaImg g_wp_l_raw = {0}, g_wp_d_raw = {0};
 static NovaImg g_wp_l_scr = {0}, g_wp_d_scr = {0};
 static NovaImg g_start_l = {0}, g_start_d = {0}, g_logo = {0};
+static NovaImg g_emblem_bg = {0}, g_wordmark = {0};
 static NovaImg g_ico56[48], g_ico28[48];
 static int g_ico_decoded = 0;
 
@@ -110,6 +113,8 @@ void gfx_init(NovaBootInfo *bi) {
         decode_rle_to_img(g_start_light_rle, g_start_light_rle_len, g_start_light_sz, g_start_light_sz, &g_start_l);
         decode_rle_to_img(g_start_dark_rle, g_start_dark_rle_len, g_start_dark_sz, g_start_dark_sz, &g_start_d);
         decode_rle_to_img(g_nova_logo_rle, g_nova_logo_rle_len, g_nova_logo_sz, g_nova_logo_sz, &g_logo);
+        decode_rle_to_img(g_nova_emblem_bg_rle, g_nova_emblem_bg_rle_len, g_nova_emblem_bg_sz, g_nova_emblem_bg_sz, &g_emblem_bg);
+        decode_rle_to_img(g_nova_wordmark_rle, g_nova_wordmark_rle_len, g_nova_wordmark_w, g_nova_wordmark_h, &g_wordmark);
         int cnt = (g_icon_asset_count > 48) ? 48 : g_icon_asset_count;
         for (int i = 0; i < cnt; i++) {
             decode_rle_to_img(g_icon_assets[i].rle56, g_icon_assets[i].sz56, 56, 56, &g_ico56[i]);
@@ -401,9 +406,21 @@ void gfx_draw_wallpaper_preset(uint8_t wp_id, bool dark, uint32_t accent) {
             } else if (wp_id == 4) { /* Sunset Silk */
                 c_tl = dark ? 0xFF2E1065U : 0xFF7C2D12U; c_tr = 0xFFEA580CU;
                 c_bl = dark ? 0xFF1E1B4BU : 0xFFDB2777U; c_br = 0xFFF59E0BU;
-            } else { /* Emerald Dusk */
+            } else if (wp_id == 5) { /* Emerald Dusk */
                 c_tl = 0xFF022C22U; c_tr = 0xFF047857U;
                 c_bl = 0xFF064E3BU; c_br = 0xFF10B981U;
+            } else if (wp_id == 6) { /* Nova Full Logo (Blue + Wordmark) */
+                c_tl = dark ? 0xFF07132AU : 0xFF0C4A6EU; c_tr = 0xFF1D4ED8U;
+                c_bl = dark ? 0xFF0B1F3EU : 0xFF0284C7U; c_br = 0xFF38BDF8U;
+            } else if (wp_id == 7) { /* Nova N Emblem (Cosmic Midnight) */
+                c_tl = 0xFF04091AU; c_tr = 0xFF1E3A8AU;
+                c_bl = 0xFF0F172AU; c_br = 0xFF0284C7U;
+            } else if (wp_id == 8) { /* Red Nova (Crimson + Wordmark) */
+                c_tl = dark ? 0xFF2A050BU : 0xFF7F1D1DU; c_tr = 0xFFDC2626U;
+                c_bl = dark ? 0xFF450A0AU : 0xFF991B1BU; c_br = 0xFFF97316U;
+            } else { /* 9: Red N Emblem (Ruby Aurora) */
+                c_tl = 0xFF1A0409U; c_tr = 0xFF991B1BU;
+                c_bl = 0xFF3B0712U; c_br = 0xFFE11D48U;
             }
             for (int py = 0; py < g_h; py++) {
                 uint32_t left = lerp_rgb(c_tl, c_bl, py, g_h);
@@ -411,18 +428,47 @@ void gfx_draw_wallpaper_preset(uint8_t wp_id, bool dark, uint32_t accent) {
                 uint32_t *row = s_wp.argb + (size_t)py * g_w;
                 for (int px = 0; px < g_w; px++) {
                     uint32_t base = lerp_rgb(left, right, px, g_w);
-                    /* Subtle aurora/bokeh wave highlight */
                     int wv = ((px / 3) ^ (py / 2)) & 31;
                     int arc = (px * 2 - py * 3);
                     if (arc < 0) arc = -arc;
                     if (arc < 160) {
                         int boost = (160 - arc) / 8 + (wv >> 2);
-                        int r = MIN(255, (int)((base >> 16) & 0xFF) + boost);
+                        int r = MIN(255, (int)((base >> 16) & 0xFF) + boost + ((wp_id >= 8) ? 10 : 0));
                         int g = MIN(255, (int)((base >> 8) & 0xFF) + boost);
-                        int b = MIN(255, (int)(base & 0xFF) + boost + 4);
+                        int b = MIN(255, (int)(base & 0xFF) + boost + ((wp_id >= 8) ? 0 : 4));
                         base = 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
                     }
+                    if (wp_id >= 6) {
+                        int dx = px - (g_w / 2), dy = py - (g_h / 2 - 12);
+                        int d2 = dx * dx + dy * dy;
+                        if (d2 < 320 * 320) {
+                            int glow = (320 * 320 - d2) / 3600;
+                            int r = MIN(255, (int)((base >> 16) & 0xFF) + ((wp_id >= 8) ? glow + 8 : glow / 3));
+                            int g = MIN(255, (int)((base >> 8) & 0xFF) + ((wp_id >= 8) ? glow / 4 : (glow * 2) / 3));
+                            int b = MIN(255, (int)(base & 0xFF) + ((wp_id >= 8) ? glow / 4 : glow + 8));
+                            base = 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+                        }
+                    }
                     row[px] = base;
+                }
+            }
+            const NovaImg *ov = NULL;
+            if ((wp_id == 6 || wp_id == 8) && g_wordmark.argb) ov = &g_wordmark;
+            else if ((wp_id == 7 || wp_id == 9) && g_emblem_bg.argb) ov = &g_emblem_bg;
+            if (ov && ov->argb) {
+                int ox = (g_w - ov->w) / 2;
+                int oy = (g_h - ov->h) / 2 - 16;
+                for (int sy = 0; sy < ov->h; sy++) {
+                    int dy = oy + sy;
+                    if (dy < 0 || dy >= g_h) continue;
+                    for (int sx = 0; sx < ov->w; sx++) {
+                        int dx = ox + sx;
+                        if (dx < 0 || dx >= g_w) continue;
+                        uint32_t sp = ov->argb[(size_t)sy * ov->w + sx];
+                        if ((sp >> 24) == 0) continue;
+                        uint32_t *dp = &s_wp.argb[(size_t)dy * g_w + dx];
+                        *dp = alpha_blend(*dp, sp);
+                    }
                 }
             }
         }

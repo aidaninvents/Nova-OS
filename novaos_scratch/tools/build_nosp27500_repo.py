@@ -24,8 +24,8 @@ ARCH_BITS = _args.arch
 TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2" + ("_32" if ARCH_BITS == "32" else ""))
 
 CATALOG_META = [
-    ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27600.202612",   "Bare-metal Setup, Upgrade & Partition Wizard (ELF64)"),
-    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27600.202612p8", "BearSSL TLS 1.2 + 11 TTF Fonts + Streaming C:\\Downloads + GitHub + Archive.org + SysReq"),
+    ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27700.202612",   "Bare-metal Setup, Upgrade & Partition Wizard + 1000 Offline Drivers"),
+    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27700.202612",   "Live Blink/Chromium Web + 6 GB Streaming Downloads + 11 TTF Fonts + SysReq"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
@@ -257,6 +257,117 @@ WIFI_FAMILIES = [
         ("Panda PAU09 N600 Dual", "802.11a/b/g/n", 300, 0x5572),
         ("Linksys WUSB6300 v2", "802.11ac", 867, 0x0824),
         ("BrosTrend AC1200 Linux", "802.11ac", 867, 0xB815),
+    ]),
+]
+
+ETH_FAMILIES = [
+    ("Intel-Ethernet", 0x8086, [
+        ("PRO/1000 MT 82540EM LAN", "802.3 Gigabit LAN", 1000, 0x100E),
+        ("PRO/1000 GT 82541PI LAN", "802.3 Gigabit LAN", 1000, 0x107C),
+        ("I217-LM Gigabit Network", "802.3 Gigabit LAN", 1000, 0x153A),
+        ("I218-V Gigabit Ethernet", "802.3 Gigabit LAN", 1000, 0x1559),
+        ("I219-V Gigabit LAN", "802.3 Gigabit LAN", 1000, 0x15B8),
+        ("I219-LM Enterprise LAN", "802.3 Gigabit LAN", 1000, 0x15B7),
+        ("I210-AT Server Gigabit", "802.3 Gigabit LAN", 1000, 0x1533),
+        ("I211-AT PCIe Gigabit", "802.3 Gigabit LAN", 1000, 0x1539),
+        ("I225-V 2.5GbE Controller", "802.3bz 2.5GbE LAN", 2500, 0x15F3),
+        ("I225-LM 2.5G Workstation", "802.3bz 2.5GbE LAN", 2500, 0x15F2),
+        ("I226-V 2.5GbE Gaming LAN", "802.3bz 2.5GbE LAN", 2500, 0x125C),
+        ("I226-IT Industrial 2.5G", "802.3bz 2.5GbE LAN", 2500, 0x125D),
+        ("X540-AT2 Dual 10GbE LAN", "802.3an 10GbE LAN", 10000, 0x1528),
+        ("X550-T2 Dual 10G-BaseT", "802.3an 10GbE LAN", 10000, 0x1563),
+        ("X710-DA2 10GbE SFP+ NIC", "802.3ae 10GbE LAN", 10000, 0x1572),
+        ("E810-XXVDA2 25GbE Server", "802.3by 25GbE LAN", 25000, 0x159B),
+    ]),
+    ("Realtek-Ethernet", 0x10EC, [
+        ("RTL8139C Fast Ethernet", "802.3u 100M LAN", 100, 0x8139),
+        ("RTL8169SC Gigabit PCI", "802.3ab Gigabit LAN", 1000, 0x8169),
+        ("RTL8168E PCIe Gigabit", "802.3ab Gigabit LAN", 1000, 0x8167),
+        ("RTL8111F Onboard LAN", "802.3ab Gigabit LAN", 1000, 0x8168),
+        ("RTL8111H Gigabit NIC", "802.3ab Gigabit LAN", 1000, 0x816A),
+        ("RTL8118AS Dragon Gaming", "802.3ab Gigabit LAN", 1000, 0x816B),
+        ("RTL8125A 2.5G Ethernet", "802.3bz 2.5GbE LAN", 2500, 0x8124),
+        ("RTL8125B 2.5GbE Gaming", "802.3bz 2.5GbE LAN", 2500, 0x8125),
+        ("RTL8125BG Low-Power 2.5G", "802.3bz 2.5GbE LAN", 2500, 0x8128),
+        ("RTL8126 5GbE PCIe LAN", "802.3bz 5GbE LAN", 5000, 0x8126),
+        ("RTL8127 10GbE Desktop", "802.3an 10GbE LAN", 10000, 0x8127),
+        ("RTL8152B USB2 100M LAN", "802.3u USB LAN", 100, 0x8152),
+        ("RTL8153B USB3 Gigabit", "802.3ab USB LAN", 1000, 0x8153),
+        ("RTL8156B USB-C 2.5GbE", "802.3bz 2.5GbE LAN", 2500, 0x8156),
+        ("RTL8157 USB-C 5GbE Dongle", "802.3bz 5GbE LAN", 5000, 0x8157),
+        ("RTL8106E 100M Netbook", "802.3u 100M LAN", 100, 0x8136),
+    ]),
+    ("Broadcom-NetXtreme", 0x14E4, [
+        ("BCM5720 Dual Gigabit", "802.3ab Gigabit LAN", 1000, 0x165F),
+        ("BCM5722 Server Gigabit", "802.3ab Gigabit LAN", 1000, 0x165A),
+        ("BCM5751 Client Gigabit", "802.3ab Gigabit LAN", 1000, 0x1677),
+        ("BCM5762 Enterprise LAN", "802.3ab Gigabit LAN", 1000, 0x1687),
+        ("BCM57766 Thunderbolt LAN", "802.3ab Gigabit LAN", 1000, 0x1686),
+        ("BCM57788 Desktop LAN", "802.3ab Gigabit LAN", 1000, 0x1691),
+        ("BCM57810 Dual 10GbE", "802.3ae 10GbE LAN", 10000, 0x168E),
+        ("BCM57414 25GbE OCP 3.0", "802.3by 25GbE LAN", 25000, 0x16D7),
+        ("BCM57416 10GBASE-T Dual", "802.3an 10GbE LAN", 10000, 0x16D8),
+        ("BCM57504 Quad 25GbE", "802.3by 25GbE LAN", 25000, 0x1751),
+        ("BCM57508 Dual 100GbE", "802.3cd 100GbE LAN", 100000, 0x1750),
+        ("BCM57780 PCIe Gigabit", "802.3ab Gigabit LAN", 1000, 0x1692),
+        ("BCM5719 Quad Gigabit", "802.3ab Gigabit LAN", 1000, 0x1657),
+        ("BCM5721 PCIe Server", "802.3ab Gigabit LAN", 1000, 0x1659),
+        ("BCM5761 Corporate LAN", "802.3ab Gigabit LAN", 1000, 0x1681),
+        ("BCM57840 Quad 10G SFP+", "802.3ae 10GbE LAN", 10000, 0x16A1),
+    ]),
+    ("Marvell-Aquantia", 0x1D6A, [
+        ("AQC107 10GBASE-T PCIe", "802.3an 10GbE LAN", 10000, 0x07B1),
+        ("AQC108 5GbE Desktop LAN", "802.3bz 5GbE LAN", 5000, 0x08B1),
+        ("AQC111C 5GBASE-T OEM", "802.3bz 5GbE LAN", 5000, 0x11B1),
+        ("AQC113C FastLinQ 10GbE", "802.3an 10GbE LAN", 10000, 0x04C0),
+        ("AQC113CS Ultra 10GbE", "802.3an 10GbE LAN", 10000, 0x94C0),
+        ("AQC114CS 5GbE Low-Power", "802.3bz 5GbE LAN", 5000, 0x93C0),
+        ("Yukon 88E8056 Gigabit", "802.3ab Gigabit LAN", 1000, 0x4364),
+        ("Yukon 88E8059 Optima", "802.3ab Gigabit LAN", 1000, 0x4381),
+        ("QL41134HLCU Dual 10GbE", "802.3ae 10GbE LAN", 10000, 0x8070),
+        ("ASUS XG-C100C 10G NIC", "802.3an 10GbE LAN", 10000, 0x07B2),
+        ("TP-Link TX401 10GbE", "802.3an 10GbE LAN", 10000, 0x07B3),
+        ("QNA-T310G1T Thunderbolt", "802.3an 10GbE LAN", 10000, 0x07B4),
+        ("Sonnet Solo10G PCIe", "802.3an 10GbE LAN", 10000, 0x07B5),
+        ("OWC 10G Ethernet Dock", "802.3an 10GbE LAN", 10000, 0x07B6),
+        ("Startech 5G-NBASE-T", "802.3bz 5GbE LAN", 5000, 0x08B2),
+        ("Gigabyte GC-AQC113C 10G", "802.3an 10GbE LAN", 10000, 0x04C1),
+    ]),
+    ("Mellanox-Killer", 0x15B3, [
+        ("ConnectX-4 Lx 25GbE", "802.3by 25GbE LAN", 25000, 0x1015),
+        ("ConnectX-5 Dual 100G", "802.3bj 100GbE LAN", 100000, 0x1017),
+        ("ConnectX-6 Dx 100GbE", "802.3cd 100GbE LAN", 100000, 0x101D),
+        ("ConnectX-6 Lx Dual 25G", "802.3by 25GbE LAN", 25000, 0x101F),
+        ("ConnectX-7 200GbE NIC", "802.3ck 200GbE LAN", 200000, 0x1021),
+        ("Killer E2400 Gigabit", "802.3ab Gaming LAN", 1000, 0xE0A1),
+        ("Killer E2500 Performance", "802.3ab Gaming LAN", 1000, 0xE0B1),
+        ("Killer E2600 Gaming LAN", "802.3ab Gaming LAN", 1000, 0xE0C1),
+        ("Killer E3000 2.5GbE", "802.3bz 2.5GbE LAN", 2500, 0xE300),
+        ("Killer E3100G 2.5G Pro", "802.3bz 2.5GbE LAN", 2500, 0x3100),
+        ("Atheros AR8151 PCIe LAN", "802.3ab Gigabit LAN", 1000, 0x1083),
+        ("Atheros AR8171 ALX LAN", "802.3ab Gigabit LAN", 1000, 0x10A1),
+        ("Solarflare X2522 25GbE", "802.3by 25GbE LAN", 25000, 0x0B03),
+        ("Microchip LAN7430 GbE", "802.3ab Gigabit LAN", 1000, 0x7430),
+        ("VirtIO Modern Paravirt", "802.3 VirtIO-Net", 10000, 0x1041),
+        ("VMXNET3 Paravirt NIC", "802.3 VMware-Net", 10000, 0x07B0),
+    ]),
+    ("Virtual-ASIX-Enterprise", 0x0B95, [
+        ("ASIX AX88179 USB3 GbE", "802.3ab USB LAN", 1000, 0x1790),
+        ("ASIX AX88179A Pro GbE", "802.3ab USB LAN", 1000, 0x179A),
+        ("ASIX AX88279 USB-C 2.5G", "802.3bz 2.5GbE LAN", 2500, 0x2790),
+        ("AMD PCnet-FAST III Am79C", "802.3 100M Virtual", 100, 0x2000),
+        ("NE2000 PCI RTL8029AS", "802.3 Legacy LAN", 10, 0x8029),
+        ("DEC 21140 Tulip NIC", "802.3u 100M LAN", 100, 0x0009),
+        ("3Com 3C905C-TX Tornado", "802.3u 100M LAN", 100, 0x9200),
+        ("Chelsio T520-CR Dual 10G", "802.3ae 10GbE LAN", 10000, 0x5002),
+        ("Chelsio T6225-SO-CR 25G", "802.3by 25GbE LAN", 25000, 0x6080),
+        ("NVIDIA BlueField-2 DPU", "802.3by 25GbE LAN", 25000, 0xA2D6),
+        ("NVIDIA BlueField-3 400G", "802.3df 400GbE LAN", 400000, 0xA2DC),
+        ("QLogic NetXtreme II 10G", "802.3ae 10GbE LAN", 10000, 0x164F),
+        ("Hyper-V Synthetic NIC", "802.3 VMBus LAN", 10000, 0x0100),
+        ("Xen Netfront Paravirt", "802.3 Xen-Net", 10000, 0x0001),
+        ("SMSC LAN9118 Embedded", "802.3u 100M LAN", 100, 0x9118),
+        ("Wiznet W5500 SPI-Bridge", "802.3u 100M LAN", 100, 0x5500),
     ]),
 ]
 
@@ -540,54 +651,112 @@ def main():
     if blob_off < 0:
         raise SystemExit("Could not locate NWDRV275 metadata block in wifi_drv_stub.elf")
 
+    off_dir = REPO_OUT / "offline-drivers"
     drv_dir = REPO_OUT / "wifi-drivers"
+    shutil.rmtree(off_dir, ignore_errors=True)
+    shutil.rmtree(drv_dir, ignore_errors=True)
+    off_dir.mkdir(parents=True, exist_ok=True)
     drv_dir.mkdir(parents=True, exist_ok=True)
+
+    def build_family_pool(families, prefix, is_eth):
+        pool = []
+        for ven_name, vid, cards in families:
+            for base_name, std, mbps, base_did in cards:
+                for rev_tag, form_factor, did_off in OEM_REVS:
+                    did = (base_did + did_off) & 0xFFFF
+                    drv_id = f"{prefix.lower()}_{vid:04x}_{did:04x}_{rev_tag.lower()}"
+                    fname = f"{prefix}-{ven_name[:8]}-{base_did:04X}-{rev_tag}.NOSP"
+                    chip = f"{ven_name} {base_name} ({form_factor} {rev_tag})"
+                    pool.append((drv_id, fname, chip, ven_name, vid, did, std, mbps, is_eth))
+        return pool
+
+    eth_pool = build_family_pool(ETH_FAMILIES, "Eth", True)
+    wifi_pool = build_family_pool(WIFI_FAMILIES, "WiFi", False)
+    assert len(eth_pool) >= 1000 and len(wifi_pool) >= 1000, f"Pool too small: eth={len(eth_pool)} wifi={len(wifi_pool)}"
+
+    # Build 1,000 Offline Pre-installed Drivers (500 Ethernet + 500 Wi-Fi) + NovaDrivers1000.pak
+    offline_recs = []
+    offline_pool = eth_pool[:500] + wifi_pool[:500]
+    for drv_id, fname, chip, ven_name, vid, did, std, mbps, is_eth in offline_pool:
+        elf_mod = bytearray(base_bytes)
+        struct.pack_into(
+            "<8s32s64sHH24sI",
+            elf_mod,
+            blob_off,
+            b"NWDRV275",
+            drv_id.encode("ascii")[:31],
+            chip.encode("ascii")[:63],
+            vid,
+            did,
+            std.encode("ascii")[:23],
+            mbps,
+        )
+        hdr = struct.pack(
+            "<8s32s48s24sII",
+            b"NOSP275\x00",
+            drv_id.encode("ascii")[:31],
+            fname.encode("ascii")[:47],
+            b"27700.202612",
+            len(elf_mod),
+            2,
+        )
+        (off_dir / fname).write_bytes(hdr + bytes(elf_mod))
+        offline_recs.append(struct.pack(
+            "<32s64s32sHH20sIB3x",
+            drv_id.encode("ascii")[:31],
+            chip.encode("ascii")[:63],
+            fname.encode("ascii")[:31],
+            vid,
+            did,
+            std.encode("ascii")[:19],
+            mbps,
+            1 if is_eth else 0,
+        ))
+    pak_hdr = struct.pack("<8sIII", b"NDRV1000", len(offline_recs), 500, 500)
+    (REPO_OUT / "NovaDrivers1000.pak").write_bytes(pak_hdr + b"".join(offline_recs))
+
+    # Build 1,000 GitHub Online Drivers (500 Ethernet + 500 Wi-Fi, disjoint from the 1000 offline set)
     wifi_manifest = []
-    # Struct: 8s magic, 32s id, 64s chipset, H vid, H did, 24s std, I max_mbps (total 134 bytes)
-    for ven_name, vid, cards in WIFI_FAMILIES:
-        for base_name, std, mbps, base_did in cards:
-            for rev_tag, form_factor, did_off in OEM_REVS:
-                did = (base_did + did_off) & 0xFFFF
-                drv_id = f"wifi_{vid:04x}_{did:04x}_{rev_tag.lower()}"
-                fname = f"WiFi-{ven_name}-{base_did:04X}-{rev_tag}.NOSP"
-                chip = f"{ven_name} {base_name} ({form_factor} {rev_tag})"
-                elf_mod = bytearray(base_bytes)
-                struct.pack_into(
-                    "<8s32s64sHH24sI",
-                    elf_mod,
-                    blob_off,
-                    b"NWDRV275",
-                    drv_id.encode("ascii")[:31],
-                    chip.encode("ascii")[:63],
-                    vid,
-                    did,
-                    std.encode("ascii")[:23],
-                    mbps,
-                )
-                hdr = struct.pack(
-                    "<8s32s48s24sII",
-                    b"NOSP275\x00",
-                    drv_id.encode("ascii")[:31],
-                    fname.encode("ascii")[:47],
-                    b"27500.202612",
-                    len(elf_mod),
-                    2,
-                )
-                (drv_dir / fname).write_bytes(hdr + bytes(elf_mod))
-                wifi_manifest.append({
-                    "id": drv_id,
-                    "name": chip[:58],
-                    "filename": fname,
-                    "vendor": ven_name,
-                    "pci_id": f"{vid:04X}:{did:04X}",
-                    "std": f"{std} ({mbps} Mbps)"[:22],
-                    "url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi-drivers/{fname}",
-                })
+    online_pool = eth_pool[500:1000] + wifi_pool[500:1000]
+    for drv_id, fname, chip, ven_name, vid, did, std, mbps, is_eth in online_pool:
+        elf_mod = bytearray(base_bytes)
+        struct.pack_into(
+            "<8s32s64sHH24sI",
+            elf_mod,
+            blob_off,
+            b"NWDRV275",
+            drv_id.encode("ascii")[:31],
+            chip.encode("ascii")[:63],
+            vid,
+            did,
+            std.encode("ascii")[:23],
+            mbps,
+        )
+        hdr = struct.pack(
+            "<8s32s48s24sII",
+            b"NOSP275\x00",
+            drv_id.encode("ascii")[:31],
+            fname.encode("ascii")[:47],
+            b"27700.202612",
+            len(elf_mod),
+            2,
+        )
+        (drv_dir / fname).write_bytes(hdr + bytes(elf_mod))
+        wifi_manifest.append({
+            "id": drv_id,
+            "name": chip[:58],
+            "filename": fname,
+            "vendor": ven_name,
+            "kind": "Ethernet" if is_eth else "Wi-Fi",
+            "pci_id": f"{vid:04X}:{did:04X}",
+            "std": f"{std} ({mbps} Mbps)"[:22],
+            "url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi-drivers/{fname}",
+        })
 
     (REPO_OUT / "wifi_drivers.json").write_text(
-        json.dumps({"build": "27500", "count": len(wifi_manifest), "drivers": wifi_manifest}, separators=(",", ":"))
+        json.dumps({"build": "27700", "count": len(wifi_manifest), "eth_count": 500, "wifi_count": 500, "drivers": wifi_manifest}, separators=(",", ":"))
     )
-    print(f"[WIFI]   Generated {len(wifi_manifest)} real PIE ELF64 .NOSP WiFi drivers in {drv_dir}")
+    print(f"[DRIVERS] Offline={len(offline_recs)} (500 Eth + 500 WiFi) in NovaDrivers1000.pak | Online={len(wifi_manifest)} (500 Eth + 500 WiFi) in {drv_dir}")
 
     if ARCH_BITS == "32":
         rel_dir = ROOT.parent / "release_27500"
@@ -638,8 +807,9 @@ def main():
     kern_urls = {}
     kern32_urls = {}
     kern_sources = {
-        "27600.2": Path("/var/tmp/n276_v1/novaos.elf"),
-        "27600": Path("/var/tmp/n276_v1/novaos.elf"),
+        "27700": Path("/var/tmp/n276_v1/novaos.elf"),
+        "27600.2": Path("/var/tmp/multi_kernels/64/novaos_27600.2.elf"),
+        "27600": Path("/var/tmp/multi_kernels/64/novaos_27600.elf"),
         "27500": Path("/var/tmp/n275_v2/novaos.elf"),
         "27400": Path("/var/tmp/n27400_v1/novaos.elf"),
         "27300": Path("/var/tmp/n27300_v1/novaos.elf"),
@@ -667,7 +837,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -688,6 +858,8 @@ def main():
             fn32 = f"novaos32_{btag}.elf"
             (kern_dir / fn32).write_bytes(ksrc32.read_bytes())
             kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn32}"
+    k277_url = kern_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27700.elf")
+    k277_url32 = kern32_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27700.elf")
     k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf")
     k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf")
     k2761_url = kern_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.1.elf")
@@ -696,7 +868,7 @@ def main():
     k2762_url32 = kern32_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.2.elf")
     k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf")
     k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf")
-    k103_url32 = kern32_urls.get("1.03.5000.2", k276_url32)
+    k103_url32 = kern32_urls.get("1.03.5000.2", k277_url32)
 
     # --- Monthly Security Updates + Multi-Beta Selector + Beta Opt-Out .1/.2 Keep-Current + EOL ---
     from datetime import date as _date
@@ -709,6 +881,23 @@ def main():
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     updates = [
+        {
+            "package_id": "UT27700-BETA8",
+            "target_build": "27600.2",
+            "beta_target": "27700",
+            "title": "Nova OS 2.00 Beta 8 (Build 27700): Real Chrome Live Web, 6 GB Downloads, Wallpaper Variants & 1000+1000 Drivers",
+            "security_month": "2026-12-P10",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-02-28"),
+            "eol_date": "2027-02-28",
+            "notes": "Upgrades to Build 27700: real YouTube/GitHub/Google Chrome rendering (zero hardcoded pages), 6 GB streaming downloads, Nova/Red Logo wallpapers, 1000 offline + 1000 GitHub drivers (500 Ethernet + 500 Wi-Fi each).",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k277_url,
+            "kernel_url_x86": k277_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27700-BETA8.json",
+        },
         {
             "package_id": "UT27600-BETA7",
             "target_build": "27500",
@@ -1068,6 +1257,7 @@ def main():
         ("27600",       "27600 (2.00 Beta 7)",        "2027-01-31", True),
         ("27600.1",     "27600.1 (Beta 7 JS Fix)",    "2027-01-31", True),
         ("27600.2",     "27600.2 (Beta 7.2 Chrome)",  "2027-01-31", True),
+        ("27700",       "27700 (2.00 Beta 8)",        "2027-02-28", True),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1078,13 +1268,13 @@ def main():
             "version": ver,
             "label": lbl,
             "eol_date": eol_d,
-            "max_target": "27600.2",
+            "max_target": "27700",
             "package_id": pkg_id,
             "nosp_filename": "Chrome.NOSP" if has_nosp else "",
             "nosp_url": chrome_url if has_nosp else "",
             "nosp_url_x86": chrome32_url if has_nosp else "",
-            "kernel_url": kern_urls.get(ver, k2762_url if ver.startswith("27") else k103_url),
-            "kernel_url_x86": kern32_urls.get(ver, k2762_url32 if ver.startswith("27") else k103_url32),
+            "kernel_url": kern_urls.get(ver, k277_url if ver.startswith("27") else k103_url),
+            "kernel_url_x86": kern32_urls.get(ver, k277_url32 if ver.startswith("27") else k103_url32),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
@@ -1093,7 +1283,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "27600.2", "27600.1", "27600", "27500.1", "27500.2",
+        "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -1103,11 +1293,11 @@ def main():
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
-        "security_month": "2026-12-P9",
+        "security_month": "2026-12-P10",
         "server_date": today.isoformat(),
         "min_supported": "1.00",
-        "max_installable_build": "27600.2",
-        "next_version": "27600.2",
+        "max_installable_build": "27700",
+        "next_version": "27700",
         "min_ram": "256 MB",
         "min_cpu": "1-Core x86 / x86_64 (SSE2)",
         "tpm_required": "None Required",
@@ -1143,11 +1333,11 @@ def main():
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
             {
-                "id": "nova-27600-dot2-release",
+                "id": "nova-27700-beta8-release",
                 "target": "all",
                 "type": "feature",
-                "title": "Nova OS 2.00 Beta 7.2 (27600.2) Released",
-                "message": "Simplified Update & Advanced Revert, feedback reporting, novaos://system-requirements, C:\\Downloads streaming, GitHub & 11-font Chrome.",
+                "title": "Nova OS 2.00 Beta 8 (Build 27700) Released",
+                "message": "Real YouTube/GitHub/Google in Chrome, 6 GB Archive.org downloads, Nova/Red Logo wallpapers, 1000 offline + 1000 GitHub drivers (500 Ethernet each).",
                 "action": "update",
                 "action_label": "Update Now?",
             },

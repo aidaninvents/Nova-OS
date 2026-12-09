@@ -482,6 +482,8 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strcmp(build, "27700") == 0 || strcmp(build, "27700.1") == 0 ||
+                 strcmp(build, "27700.2") == 0)                             { ey = 2027; em = 2;  ed = 28; }
         else if (strcmp(build, "27600") == 0 || strcmp(build, "27600.1") == 0 ||
                  strcmp(build, "27600.2") == 0)                             { ey = 2027; em = 1;  ed = 31; }
         else if (strcmp(build, "27500") == 0)                                      { ey = 2026; em = 12; ed = 30; }

@@ -22,6 +22,7 @@ typedef struct {
     char     standard[24];
     uint32_t max_mbps;
     bool     active;
+    bool     is_ethernet;
 } NovaWifiDrv;
 
 typedef struct {
@@ -36,6 +37,8 @@ void wifi_init(void);
 bool wifi_has_hw_radio(void);
 int  wifi_scan_hw(NovaNetHw *out, int max_n);
 int  wifi_list_drivers(NovaWifiDrv *out, int max_n);
+int  wifi_offline_driver_count(int *eth_out, int *wifi_out);
+int  wifi_list_offline_pack(NovaWifiDrv *out, int max_n, int filter_mode, const char *q, int offset, int *total_matches_out);
 bool wifi_install_driver_nosp(const uint8_t *pkg, size_t plen, const char *filename,
                               char *id_out, size_t isz, char *err, size_t esz);
 int  wifi_scan_ssids(NovaWifiNet *out, int max_n);

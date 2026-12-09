@@ -159,13 +159,25 @@ def build_assets():
     # Start buttons & Nova N logo
     for sname, fname, sz in (("start_light", "start_btn_light.png", 36),
                              ("start_dark", "start_btn_dark.png", 36),
-                             ("nova_logo", "nova_n_transparent.png", 56)):
+                             ("nova_logo", "nova_n_transparent.png", 56),
+                             ("nova_emblem_bg", "nova_n_transparent.png", 220)):
         im = Image.open(ASSETS_DIR / fname).convert("RGBA").resize((sz, sz), Image.Resampling.LANCZOS)
         rle = rle_encode_argb(im)
         emit_c_bytes(out, f"g_{sname}_rle_data", rle)
         out.write(f"const uint8_t *g_{sname}_rle = g_{sname}_rle_data;\n")
         out.write(f"const uint32_t g_{sname}_rle_len = {len(rle)};\n")
         out.write(f"const int g_{sname}_sz = {sz};\n\n")
+
+    wm_src = Image.open(ASSETS_DIR / "nova_wordmark.png").convert("RGBA")
+    wm_w = 460
+    wm_h = max(40, int(round(wm_src.height * (wm_w / wm_src.width))))
+    wm_im = wm_src.resize((wm_w, wm_h), Image.Resampling.LANCZOS)
+    wm_rle = rle_encode_argb(wm_im)
+    emit_c_bytes(out, "g_nova_wordmark_rle_data", wm_rle)
+    out.write("const uint8_t *g_nova_wordmark_rle = g_nova_wordmark_rle_data;\n")
+    out.write(f"const uint32_t g_nova_wordmark_rle_len = {len(wm_rle)};\n")
+    out.write(f"const int g_nova_wordmark_w = {wm_w};\n")
+    out.write(f"const int g_nova_wordmark_h = {wm_h};\n\n")
 
     # 39 SVG icons -> 56x56 & 28x28 RLE ARGB
     entries = []

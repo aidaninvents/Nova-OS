@@ -4,6 +4,8 @@
 #include "nova_net.h"
 #include "nova_nosp.h"
 #include "nova_state.h"
+#include "nova_iso.h"
+#include "nova_media.h"
 
 /* Metadata block embedded in compiled WiFi driver ELF64 payloads */
 typedef struct __attribute__((packed)) {
@@ -119,6 +121,116 @@ static bool extract_drv_blob(const uint8_t *elf, size_t len, NovaWifiDrv *drv) {
     return false;
 }
 
+/* Packed offline 1000-driver store (C:\Drivers\NovaDrivers1000.pak or DVD \drivers\NovaDrivers1000.pak) */
+typedef struct __attribute__((packed)) {
+    char     magic[8];      /* "NDRV1000" */
+    uint32_t count;
+    uint32_t eth_count;
+    uint32_t wifi_count;
+} NovaDrvPackHdr;
+
+typedef struct __attribute__((packed)) {
+    char     id[32];
+    char     chipset[64];
+    char     filename[32];
+    uint16_t vendor_id;
+    uint16_t device_id;
+    char     standard[20];
+    uint32_t max_mbps;
+    uint8_t  is_ethernet;
+    uint8_t  pad[3];
+} NovaDrvPackRec;
+
+static NovaWifiDrv *g_pack_drvs = NULL;
+static int g_pack_cnt = 0;
+static int g_pack_eth = 0;
+static int g_pack_wifi = 0;
+static bool g_pack_loaded = false;
+
+static bool ci_substr(const char *hay, const char *ndl) {
+    if (!ndl || !*ndl) return true;
+    if (!hay) return false;
+    size_t nl = strlen(ndl);
+    for (const char *p = hay; *p; p++) {
+        if (strncasecmp(p, ndl, nl) == 0) return true;
+    }
+    return false;
+}
+
+static void ensure_offline_pack_loaded(void) {
+    if (g_pack_loaded && g_pack_cnt > 0) return;
+    g_pack_loaded = true;
+    uint8_t *buf = NULL; size_t sz = 0;
+    if (fat32_is_mounted()) {
+        vfs_read_file("C:\\Drivers\\NovaDrivers1000.pak", &buf, &sz);
+    }
+    if (!buf) {
+        if (iso_is_mounted()) iso_mount_read_file("/drivers/NovaDrivers1000.pak", &buf, &sz);
+        else media_read_file(MEDIA_DVD, "\\drivers\\NovaDrivers1000.pak", &buf, &sz);
+    }
+    if (!buf || sz < sizeof(NovaDrvPackHdr) || memcmp(buf, "NDRV1000", 8) != 0) {
+        free(buf);
+        return;
+    }
+    const NovaDrvPackHdr *ph = (const NovaDrvPackHdr *)buf;
+    uint32_t n = ph->count;
+    size_t avail = (sz - sizeof(NovaDrvPackHdr)) / sizeof(NovaDrvPackRec);
+    if ((size_t)n > avail) n = (uint32_t)avail;
+    if (n > 2000) n = 2000;
+    if (n == 0) { free(buf); return; }
+    free(g_pack_drvs);
+    g_pack_drvs = calloc(n, sizeof(NovaWifiDrv));
+    if (!g_pack_drvs) { free(buf); return; }
+    const NovaDrvPackRec *recs = (const NovaDrvPackRec *)(buf + sizeof(NovaDrvPackHdr));
+    g_pack_cnt = (int)n;
+    g_pack_eth = 0;
+    g_pack_wifi = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        NovaWifiDrv *d = &g_pack_drvs[i];
+        memcpy(d->id, recs[i].id, 31); d->id[31] = '\0';
+        memcpy(d->chipset, recs[i].chipset, 63); d->chipset[63] = '\0';
+        memcpy(d->filename, recs[i].filename, 31); d->filename[31] = '\0';
+        d->vendor_id = recs[i].vendor_id;
+        d->device_id = recs[i].device_id;
+        memcpy(d->standard, recs[i].standard, 19); d->standard[19] = '\0';
+        d->max_mbps = recs[i].max_mbps;
+        d->is_ethernet = (recs[i].is_ethernet != 0);
+        if (d->is_ethernet) g_pack_eth++; else g_pack_wifi++;
+    }
+    free(buf);
+}
+
+int wifi_offline_driver_count(int *eth_out, int *wifi_out) {
+    ensure_offline_pack_loaded();
+    if (eth_out) *eth_out = g_pack_eth;
+    if (wifi_out) *wifi_out = g_pack_wifi;
+    return g_pack_cnt;
+}
+
+int wifi_list_offline_pack(NovaWifiDrv *out, int max_n, int filter_mode, const char *q, int offset, int *total_matches_out) {
+    ensure_offline_pack_loaded();
+    int matched = 0, copied = 0;
+    for (int i = 0; i < g_pack_cnt; i++) {
+        const NovaWifiDrv *d = &g_pack_drvs[i];
+        if (filter_mode == 1 && !d->is_ethernet) continue;
+        if (filter_mode == 2 && d->is_ethernet) continue;
+        if (q && *q) {
+            char pci[12];
+            snprintf(pci, sizeof(pci), "%04x:%04x", d->vendor_id, d->device_id);
+            if (!ci_substr(d->chipset, q) && !ci_substr(d->filename, q) &&
+                !ci_substr(d->standard, q) && !ci_substr(pci, q)) continue;
+        }
+        if (matched >= offset && copied < max_n) {
+            out[copied] = *d;
+            out[copied].active = (strstr(g_state.active_wifi_drv, d->chipset) != NULL);
+            copied++;
+        }
+        matched++;
+    }
+    if (total_matches_out) *total_matches_out = matched;
+    return copied;
+}
+
 int wifi_list_drivers(NovaWifiDrv *out, int max_n) {
     int cnt = 0;
     /* Built-in baseline e1000 / Virtual Wi-Fi bridge entry */
@@ -131,32 +243,41 @@ int wifi_list_drivers(NovaWifiDrv *out, int max_n) {
         d->vendor_id = 0x8086; d->device_id = 0x100E;
         snprintf(d->standard, sizeof(d->standard), "802.3 Gigabit LAN");
         d->max_mbps = 1000;
+        d->is_ethernet = true;
         d->active = net_state()->nic_found;
     }
 
-    if (!fat32_is_mounted()) return cnt;
-    VfsEntry ents[48];
-    int n = vfs_list_dir("C:\\Drivers", ents, 48);
-    for (int i = 0; i < n && cnt < max_n; i++) {
-        if (ents[i].is_dir) continue;
-        size_t nl = strlen(ents[i].name);
-        if (nl < 5 || strcasecmp(ents[i].name + nl - 4, ".elf") != 0) continue;
-        char path[160];
-        snprintf(path, sizeof(path), "C:\\Drivers\\%s", ents[i].name);
-        uint8_t *raw = NULL; size_t sz = 0;
-        if (!vfs_read_file(path, &raw, &sz)) continue;
-        NovaWifiDrv *d = &out[cnt];
-        memset(d, 0, sizeof(*d));
-        snprintf(d->filename, sizeof(d->filename), "%s", ents[i].name);
-        if (!extract_drv_blob(raw, sz, d)) {
-            snprintf(d->id, sizeof(d->id), "%s", ents[i].name);
-            snprintf(d->chipset, sizeof(d->chipset), "ELF64 Wireless Driver Module");
-            snprintf(d->standard, sizeof(d->standard), "802.11ac/ax");
-            d->max_mbps = 867;
+    if (fat32_is_mounted()) {
+        VfsEntry ents[48];
+        int n = vfs_list_dir("C:\\Drivers", ents, 48);
+        for (int i = 0; i < n && cnt < max_n; i++) {
+            if (ents[i].is_dir) continue;
+            size_t nl = strlen(ents[i].name);
+            if (nl < 5 || strcasecmp(ents[i].name + nl - 4, ".elf") != 0) continue;
+            char path[160];
+            snprintf(path, sizeof(path), "C:\\Drivers\\%s", ents[i].name);
+            uint8_t *raw = NULL; size_t sz = 0;
+            if (!vfs_read_file(path, &raw, &sz)) continue;
+            NovaWifiDrv *d = &out[cnt];
+            memset(d, 0, sizeof(*d));
+            snprintf(d->filename, sizeof(d->filename), "%s", ents[i].name);
+            if (!extract_drv_blob(raw, sz, d)) {
+                snprintf(d->id, sizeof(d->id), "%s", ents[i].name);
+                snprintf(d->chipset, sizeof(d->chipset), "ELF64 Wireless Driver Module");
+                snprintf(d->standard, sizeof(d->standard), "802.11ac/ax");
+                d->max_mbps = 867;
+            }
+            d->is_ethernet = (strstr(d->standard, "802.3") != NULL || strstr(d->chipset, "Ethernet") != NULL);
+            d->active = (strstr(g_state.active_wifi_drv, d->chipset) != NULL);
+            cnt++;
+            free(raw);
         }
-        d->active = (strstr(g_state.active_wifi_drv, d->chipset) != NULL);
+    }
+    ensure_offline_pack_loaded();
+    for (int i = 0; i < g_pack_cnt && cnt < max_n; i++) {
+        out[cnt] = g_pack_drvs[i];
+        out[cnt].active = (strstr(g_state.active_wifi_drv, out[cnt].chipset) != NULL);
         cnt++;
-        free(raw);
     }
     return cnt;
 }

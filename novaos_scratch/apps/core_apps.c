@@ -483,11 +483,11 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
             } else if (fc->prompt_dl && fc->in_box.len > 0) {
                 snprintf(fc->status, sizeof(fc->status), "Downloading %s -> C:\\Downloads...", fc->in_box.buf);
                 char saved[256] = {0}, err[128] = {0};
-                size_t bytes = 0;
+                uint64_t bytes = 0;
                 if (net_http_download_to_vfs(fc->in_box.buf, NULL, saved, sizeof(saved), &bytes, NULL, NULL, err, sizeof(err))) {
                     fc->mode = 0; snprintf(fc->cur_dir, 256, "C:\\Downloads");
                     fc->prompt_dl = false; files_reload(fc);
-                    snprintf(fc->status, sizeof(fc->status), "Downloaded %s (%u KB)", saved, (unsigned)((bytes + 1023U) / 1024U));
+                    snprintf(fc->status, sizeof(fc->status), "Downloaded %s (%u MB)", saved, (unsigned)((bytes + 1048575ULL) >> 20));
                 } else {
                     snprintf(fc->status, sizeof(fc->status), "Download failed: %s", err);
                 }
@@ -551,11 +551,13 @@ typedef struct {
     char pci_id[16];
     char std_band[24];
     char url[256];
+    bool is_ethernet;
 } RemoteWifiDrv;
 
 typedef struct {
-    int            tab; /* 0=WiFi Networks, 1=WiFi Drivers (.NOSP), 2=Diagnostics */
-    int            drv_src; /* 0=GitHub (~2112), 1=DVD Drive, 2=USB Drive, 3=Floppy Drive */
+    int            tab; /* 0=WiFi Networks, 1=Drivers (.NOSP), 2=Diagnostics */
+    int            drv_src; /* 0=Installed Offline (1000), 1=GitHub (+1000), 2=DVD Drive, 3=USB Drive, 4=Floppy Drive */
+    int            drv_filter; /* 0=All, 1=Ethernet (50%), 2=Wi-Fi (50%) */
     UiInput        host;
     UiInput        drv_search;
     char           log[512];
@@ -564,6 +566,9 @@ typedef struct {
     int            hw_cnt;
     NovaWifiDrv    inst_drvs[16];
     int            inst_cnt;
+    int            off_total;
+    int            off_eth;
+    int            off_wifi;
     NovaWifiNet    ssids[8];
     int            ssid_cnt;
     RemoteWifiDrv *repo_drvs;
@@ -600,6 +605,7 @@ static void wifi_refresh_log(WifiCtx *wc) {
     net_fmt_ip(ns->netmask, ms, sizeof(ms));
     wc->hw_cnt   = wifi_scan_hw(wc->hw, 8);
     wc->inst_cnt = wifi_list_drivers(wc->inst_drvs, 16);
+    wc->off_total = wifi_offline_driver_count(&wc->off_eth, &wc->off_wifi);
     wc->ssid_cnt = wifi_scan_ssids(wc->ssids, 8);
     snprintf(wc->log, sizeof(wc->log),
              "Adapter: %s\nActive Driver: %s\nMAC: %02x:%02x:%02x:%02x:%02x:%02x  Link: %s\nIPv4: %s  Mask: %s\nGateway: %s  DNS: %s",
@@ -610,10 +616,10 @@ static void wifi_refresh_log(WifiCtx *wc) {
 }
 
 static void wifi_fetch_repo_drivers(WifiCtx *wc) {
-    if (!wc->repo_drvs) wc->repo_drvs = calloc(2400, sizeof(RemoteWifiDrv));
+    if (!wc->repo_drvs) wc->repo_drvs = calloc(1200, sizeof(RemoteWifiDrv));
     if (!wc->repo_drvs) return;
     wc->repo_cnt = 0;
-    snprintf(wc->drv_status, sizeof(wc->drv_status), "Fetching 2000+ WiFi drivers from GitHub...");
+    snprintf(wc->drv_status, sizeof(wc->drv_status), "Fetching 1000 Ethernet & Wi-Fi drivers from GitHub...");
     const char *urls[2] = {
         "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi_drivers.json",
         "http://10.0.2.2:8095/wifi_drivers.json"
@@ -624,31 +630,39 @@ static void wifi_fetch_repo_drivers(WifiCtx *wc) {
         free(dat); dat = NULL;
     }
     if (!dat) {
-        snprintf(wc->drv_status, sizeof(wc->drv_status), "Driver repo offline (%s)", err);
+        snprintf(wc->drv_status, sizeof(wc->drv_status), "Driver repo offline (%s) - 1000 offline drivers active!", err);
         return;
     }
     const char *cur = (const char *)dat;
     const char *arr = strstr(cur, "\"drivers\"");
     if (arr) cur = arr;
-    while (wc->repo_cnt < 2400) {
+    int gh_eth = 0, gh_wifi = 0;
+    while (wc->repo_cnt < 1200) {
         const char *ob = strchr(cur, '{');
         if (!ob) break;
         const char *cb = strchr(ob, '}');
         if (!cb) break;
         RemoteWifiDrv *d = &wc->repo_drvs[wc->repo_cnt];
         memset(d, 0, sizeof(*d));
+        char kbuf[24] = {0};
         wifi_jstr(ob, cb, "id", d->id, sizeof(d->id));
         wifi_jstr(ob, cb, "name", d->name, sizeof(d->name));
         wifi_jstr(ob, cb, "filename", d->filename, sizeof(d->filename));
         wifi_jstr(ob, cb, "vendor", d->vendor, sizeof(d->vendor));
         wifi_jstr(ob, cb, "pci_id", d->pci_id, sizeof(d->pci_id));
         wifi_jstr(ob, cb, "std", d->std_band, sizeof(d->std_band));
+        wifi_jstr(ob, cb, "kind", kbuf, sizeof(kbuf));
         wifi_jstr(ob, cb, "url", d->url, sizeof(d->url));
-        if (d->id[0] && d->url[0]) wc->repo_cnt++;
+        d->is_ethernet = (strcasecmp(kbuf, "Ethernet") == 0 || strstr(d->std_band, "802.3") != NULL);
+        if (d->id[0] && d->url[0]) {
+            wc->repo_cnt++;
+            if (d->is_ethernet) gh_eth++; else gh_wifi++;
+        }
         cur = cb + 1;
     }
     free(dat);
-    snprintf(wc->drv_status, sizeof(wc->drv_status), "Loaded %d WiFi .NOSP drivers from GitHub nosp-repo-27500", wc->repo_cnt);
+    snprintf(wc->drv_status, sizeof(wc->drv_status),
+             "Loaded %d drivers from GitHub (%d Ethernet + %d Wi-Fi)", wc->repo_cnt, gh_eth, gh_wifi);
     serial_printf("[WIFI] %s\n", wc->drv_status);
 }
 
@@ -663,36 +677,43 @@ static void wifi_scan_media_drivers(WifiCtx *wc, int src) {
     wc->drv_scroll = 0;
     wc->media_gen = media_generation();
     if (src == 0) {
-        if (wc->repo_cnt == 0 && net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
-        else snprintf(wc->drv_status, sizeof(wc->drv_status), "Source: GitHub nosp-repo-27500 (%d WiFi .NOSP drivers)", wc->repo_cnt);
+        wc->off_total = wifi_offline_driver_count(&wc->off_eth, &wc->off_wifi);
+        snprintf(wc->drv_status, sizeof(wc->drv_status),
+                 "Offline Pre-installed Pack: %d drivers (%d Ethernet + %d Wi-Fi, no internet needed)",
+                 wc->off_total, wc->off_eth, wc->off_wifi);
         return;
     }
-    if (!wc->media_drvs) wc->media_drvs = calloc(2400, sizeof(NovaMediaFile));
+    if (src == 1) {
+        if (wc->repo_cnt == 0 && net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
+        else snprintf(wc->drv_status, sizeof(wc->drv_status), "GitHub nosp-repo-27500: %d online drivers (500 Ethernet + 500 Wi-Fi)", wc->repo_cnt);
+        return;
+    }
+    if (!wc->media_drvs) wc->media_drvs = calloc(1200, sizeof(NovaMediaFile));
     if (!wc->media_drvs) return;
     media_init();
-    NovaMediaKind mk = (src == 1) ? MEDIA_DVD : (src == 2 ? MEDIA_USB : MEDIA_FLOPPY);
-    const char *mname = (src == 1) ? "DVD Drive (D:)" : (src == 2 ? "USB Drive (U:)" : "Floppy Drive (A:)");
-    NovaMediaFile *tmp = calloc(2400, sizeof(NovaMediaFile));
+    NovaMediaKind mk = (src == 2) ? MEDIA_DVD : (src == 3 ? MEDIA_USB : MEDIA_FLOPPY);
+    const char *mname = (src == 2) ? "DVD Drive (D:)" : (src == 3 ? "USB Drive (U:)" : "Floppy Drive (A:)");
+    NovaMediaFile *tmp = calloc(1200, sizeof(NovaMediaFile));
     if (!tmp) return;
     int n = 0;
-    if (src == 1 || src == 2) {
-        int nd = media_list_dir(mk, "/drivers", tmp, 2400);
-        for (int i = 0; i < nd && wc->media_cnt < 2400; i++) {
+    if (src == 2 || src == 3) {
+        int nd = media_list_dir(mk, "/drivers", tmp, 1200);
+        for (int i = 0; i < nd && wc->media_cnt < 1200; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
-        n = media_list_dir(mk, "/", tmp, 2400);
-        for (int i = 0; i < n && wc->media_cnt < 2400; i++) {
+        n = media_list_dir(mk, "/", tmp, 1200);
+        for (int i = 0; i < n && wc->media_cnt < 1200; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
     } else {
-        n = media_list_dir(mk, "/", tmp, 2400);
-        for (int i = 0; i < n && wc->media_cnt < 2400; i++) {
+        n = media_list_dir(mk, "/", tmp, 1200);
+        for (int i = 0; i < n && wc->media_cnt < 1200; i++) {
             if (!tmp[i].is_dir && is_nosp_ext(tmp[i].name)) wc->media_drvs[wc->media_cnt++] = tmp[i];
         }
     }
     free(tmp);
     if (wc->media_cnt > 0) {
-        snprintf(wc->drv_status, sizeof(wc->drv_status), "Found %d .NOSP WiFi driver(s) on %s", wc->media_cnt, mname);
+        snprintf(wc->drv_status, sizeof(wc->drv_status), "Found %d .NOSP drivers on %s", wc->media_cnt, mname);
     } else {
         snprintf(wc->drv_status, sizeof(wc->drv_status), "No .NOSP drivers found on %s (insert media or attach ISO/disk)", mname);
     }
@@ -707,7 +728,9 @@ static bool media_drv_matches(const NovaMediaFile *mf, const UiInput *q) {
     return false;
 }
 
-static bool drv_matches(const RemoteWifiDrv *d, const UiInput *q) {
+static bool drv_matches(const RemoteWifiDrv *d, int filter_mode, const UiInput *q) {
+    if (filter_mode == 1 && !d->is_ethernet) return false;
+    if (filter_mode == 2 && d->is_ethernet) return false;
     if (q->len <= 0) return true;
     for (int k = 0; d->name[k]; k++)
         if (strncasecmp(d->name + k, q->buf, (size_t)q->len) == 0) return true;
@@ -725,10 +748,10 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
     uint32_t sub = 0xFF64748BU;
     int mx = 0, my = 0, mb = 0; input_get_mouse(&mx, &my, &mb);
 
-    gfx_draw_text(FONT_22_BLD, bx + 18, by + 12, fg, "WiFi & Network Manager");
-    ui_draw_button(bx + 18,  by + 52, 138, 32, "WiFi Networks", wc->tab == 0, dark, mx, my);
-    ui_draw_button(bx + 164, by + 52, 176, 32, "WiFi Drivers (.NOSP)", wc->tab == 1, dark, mx, my);
-    ui_draw_button(bx + 348, by + 52, 138, 32, "Diagnostics / Ping", wc->tab == 2, dark, mx, my);
+    gfx_draw_text(FONT_22_BLD, bx + 18, by + 12, fg, "WiFi & Ethernet Manager");
+    ui_draw_button(bx + 18,  by + 52, 138, 32, "Networks", wc->tab == 0, dark, mx, my);
+    ui_draw_button(bx + 164, by + 52, 196, 32, "Drivers (1000 + GitHub)", wc->tab == 1, dark, mx, my);
+    ui_draw_button(bx + 368, by + 52, 138, 32, "Diagnostics / Ping", wc->tab == 2, dark, mx, my);
 
     if (wc->tab == 0) {
         const NovaNetState *ns = net_state();
@@ -776,40 +799,45 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
             sy += 48;
         }
     } else if (wc->tab == 1) {
-        char hw_hdr[128];
+        char hw_hdr[144];
         if (wc->hw_cnt > 0) {
-            snprintf(hw_hdr, sizeof(hw_hdr), "PCI Adapter: %s (%s)  |  Installed .NOSP Drivers: %d",
-                     wc->hw[0].device_name, wc->hw[0].bus_slot, wc->inst_cnt);
+            snprintf(hw_hdr, sizeof(hw_hdr), "PCI: %s  |  Pre-installed: %d (%d Eth + %d WiFi)  |  GitHub: +1000",
+                     wc->hw[0].device_name, wc->off_total, wc->off_eth, wc->off_wifi);
         } else {
-            snprintf(hw_hdr, sizeof(hw_hdr), "No PCI Network Card detected | Installed .NOSP Drivers: %d", wc->inst_cnt);
+            snprintf(hw_hdr, sizeof(hw_hdr), "Pre-installed Offline Drivers: %d (%d Eth + %d WiFi)  |  GitHub Catalog: +1000",
+                     wc->off_total, wc->off_eth, wc->off_wifi);
         }
         gfx_draw_text(FONT_12_REG, bx + 18, by + 92, fg, hw_hdr);
 
-        /* Source Selector: Select from GitHub, DVD, USB, or Floppy Drive */
-        ui_draw_button(bx + 18,  by + 112, 134, 28, "GitHub (2112+)", wc->drv_src == 0, dark, mx, my);
-        ui_draw_button(bx + 158, by + 112, 108, 28, "DVD Drive",      wc->drv_src == 1, dark, mx, my);
-        ui_draw_button(bx + 272, by + 112, 108, 28, "USB Drive",      wc->drv_src == 2, dark, mx, my);
-        ui_draw_button(bx + 386, by + 112, 118, 28, "Floppy Drive",   wc->drv_src == 3, dark, mx, my);
+        /* Source Selector: Installed Offline (1000), GitHub (+1000), DVD, USB, Floppy */
+        ui_draw_button(bx + 18,  by + 112, 126, 28, "Installed (1000)", wc->drv_src == 0, dark, mx, my);
+        ui_draw_button(bx + 148, by + 112, 118, 28, "GitHub (+1000)",   wc->drv_src == 1, dark, mx, my);
+        ui_draw_button(bx + 270, by + 112, 74,  28, "DVD",              wc->drv_src == 2, dark, mx, my);
+        ui_draw_button(bx + 348, by + 112, 68,  28, "USB",              wc->drv_src == 3, dark, mx, my);
+        ui_draw_button(bx + 420, by + 112, 74,  28, "Floppy",           wc->drv_src == 4, dark, mx, my);
+        ui_draw_button(bx + bw - 216, by + 112, 54, 28, "All",  wc->drv_filter == 0, dark, mx, my);
+        ui_draw_button(bx + bw - 158, by + 112, 74, 28, "Eth",  wc->drv_filter == 1, dark, mx, my);
+        ui_draw_button(bx + bw - 80,  by + 112, 64, 28, "WiFi", wc->drv_filter == 2, dark, mx, my);
 
         ui_draw_input(&wc->drv_search, bx + 18, by + 146, bw - 260, 30, dark);
         ui_draw_button(bx + bw - 234, by + 146, 30, 30, "^", false, dark, mx, my);
         ui_draw_button(bx + bw - 198, by + 146, 30, 30, "v", false, dark, mx, my);
         ui_draw_button(bx + bw - 160, by + 146, 142, 30,
-                       wc->drv_src == 0 ? "Refresh GitHub" : "Rescan Media", true, dark, mx, my);
+                       wc->drv_src == 1 ? "Fetch GitHub" : (wc->drv_src == 0 ? "Refresh Offline" : "Rescan Media"), true, dark, mx, my);
         gfx_draw_text(FONT_12_REG, bx + 18, by + 182,
-                      ((wc->drv_src == 0 && wc->repo_cnt > 0) || (wc->drv_src > 0 && wc->media_cnt > 0)) ? 0xFF16A34AU : sub,
-                      wc->drv_status[0] ? wc->drv_status : "Select source: GitHub (2112+), DVD Drive, USB Drive, or Floppy Drive.");
+                      ((wc->drv_src == 0 && wc->off_total > 0) || (wc->drv_src == 1 && wc->repo_cnt > 0) || (wc->drv_src >= 2 && wc->media_cnt > 0)) ? 0xFF16A34AU : sub,
+                      wc->drv_status[0] ? wc->drv_status : "1000 Offline Drivers pre-installed (500 Eth + 500 WiFi) • +1000 more on GitHub.");
 
-        if (wc->drv_src > 0 && wc->media_gen != media_generation()) {
+        if (wc->drv_src >= 2 && wc->media_gen != media_generation()) {
             wifi_scan_media_drivers(wc, wc->drv_src);
         }
         int ly = by + 202, vis = 0;
         gfx_clip_push(bx + 12, ly, bw - 24, bh - (ly - by) - 8);
-        if (wc->drv_src > 0) {
+        if (wc->drv_src >= 2) {
             if (wc->media_cnt == 0) {
                 gfx_fill_round_rect(bx + 18, ly, bw - 36, 44, 8, dark ? 0xFF1E293BU : 0xFFF1F5F9U);
                 gfx_draw_text(FONT_12_REG, bx + 28, ly + 14, sub,
-                              "No .NOSP WiFi drivers found on selected drive. Attach driver media and click Rescan Media.");
+                              "No .NOSP drivers found on selected drive. Attach driver media and click Rescan Media.");
             }
             for (int i = 0; i < wc->media_cnt; i++) {
                 const NovaMediaFile *mf = &wc->media_drvs[i];
@@ -821,7 +849,7 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
                 char sl[128];
                 snprintf(sl, sizeof(sl), "%s (%u KB)  •  Source: %s", mf->path,
                          (unsigned)((mf->size + 1023U) / 1024U),
-                         wc->drv_src == 1 ? "DVD (D:)" : (wc->drv_src == 2 ? "USB (U:)" : "Floppy (A:)"));
+                         wc->drv_src == 2 ? "DVD (D:)" : (wc->drv_src == 3 ? "USB (U:)" : "Floppy (A:)"));
                 gfx_clip_push(bx + 26, ry + 3, bw - 165, 34);
                 gfx_draw_text(FONT_12_REG, bx + 26, ry + 5, fg, mf->name);
                 gfx_draw_text(FONT_12_REG, bx + 26, ry + 21, sub, sl);
@@ -829,26 +857,46 @@ static void wifi_render(NovaWin *w, int bx, int by, int bw, int bh) {
                 ui_draw_button(bx + bw - 126, ry + 6, 98, 28, "Install .NOSP", true, dark, mx, my);
                 vis++;
             }
-        } else if (wc->repo_cnt == 0) {
-            for (int i = 0; i < wc->inst_cnt; i++) {
-                int ry = ly + i * 44;
-                if (ry > by + bh - 20) break;
-                gfx_fill_round_rect(bx + 18, ry, bw - 36, 38, 8, dark ? 0xFF1E293BU : 0xFFF1F5F9U);
-                char dl[128];
-                snprintf(dl, sizeof(dl), "%s  [%04x:%04x • %s • %u Mbps]", wc->inst_drvs[i].chipset,
-                         wc->inst_drvs[i].vendor_id, wc->inst_drvs[i].device_id, wc->inst_drvs[i].standard, wc->inst_drvs[i].max_mbps);
-                gfx_draw_text(FONT_12_REG, bx + 28, ry + 11, fg, dl);
+        } else if (wc->drv_src == 0) {
+            NovaWifiDrv page_drvs[12];
+            int total_m = 0;
+            int got = wifi_list_offline_pack(page_drvs, 12, wc->drv_filter, wc->drv_search.buf, wc->drv_scroll, &total_m);
+            if (got == 0) {
+                for (int i = 0; i < wc->inst_cnt; i++) {
+                    int ry = ly + i * 44;
+                    if (ry > by + bh - 20) break;
+                    gfx_fill_round_rect(bx + 18, ry, bw - 36, 38, 8, dark ? 0xFF1E293BU : 0xFFF1F5F9U);
+                    char dl[128];
+                    snprintf(dl, sizeof(dl), "%s  [%04x:%04x • %s • %u Mbps]", wc->inst_drvs[i].chipset,
+                             wc->inst_drvs[i].vendor_id, wc->inst_drvs[i].device_id, wc->inst_drvs[i].standard, wc->inst_drvs[i].max_mbps);
+                    gfx_draw_text(FONT_12_REG, bx + 28, ry + 11, fg, dl);
+                }
+            } else {
+                for (int i = 0; i < got; i++) {
+                    int ry = ly + i * 46;
+                    if (ry > by + bh - 20) break;
+                    const NovaWifiDrv *d = &page_drvs[i];
+                    gfx_fill_round_rect(bx + 18, ry, bw - 36, 40, 8, dark ? 0xFF1E293BU : 0xFFF8FAFCU);
+                    char tl[96], sl[112];
+                    snprintf(tl, sizeof(tl), "[%s] %s", d->is_ethernet ? "Ethernet" : "Wi-Fi", d->chipset);
+                    snprintf(sl, sizeof(sl), "%s  •  PCI %04x:%04x  •  %s (%u Mbps)", d->filename, d->vendor_id, d->device_id, d->standard, d->max_mbps);
+                    gfx_clip_push(bx + 26, ry + 3, bw - 165, 34);
+                    gfx_draw_text(FONT_12_REG, bx + 26, ry + 5, fg, tl);
+                    gfx_draw_text(FONT_12_REG, bx + 26, ry + 21, sub, sl);
+                    gfx_clip_pop();
+                    ui_draw_button(bx + bw - 126, ry + 6, 98, 28, d->active ? "Active" : "Load Offline", !d->active, dark, mx, my);
+                }
             }
         } else {
             for (int i = 0; i < wc->repo_cnt; i++) {
                 const RemoteWifiDrv *d = &wc->repo_drvs[i];
-                if (!drv_matches(d, &wc->drv_search)) continue;
+                if (!drv_matches(d, wc->drv_filter, &wc->drv_search)) continue;
                 if (vis < wc->drv_scroll) { vis++; continue; }
                 int ry = ly + (vis - wc->drv_scroll) * 46;
                 if (ry > by + bh - 20) break;
                 gfx_fill_round_rect(bx + 18, ry, bw - 36, 40, 8, dark ? 0xFF1E293BU : 0xFFF8FAFCU);
                 char tl[96], sl[96];
-                snprintf(tl, sizeof(tl), "%s (%s)", d->name, d->filename);
+                snprintf(tl, sizeof(tl), "[%s] %s (%s)", d->is_ethernet ? "Ethernet" : "Wi-Fi", d->name, d->filename);
                 snprintf(sl, sizeof(sl), "PCI %s  •  %s  •  %s", d->pci_id, d->vendor, d->std_band);
                 gfx_clip_push(bx + 26, ry + 3, bw - 165, 34);
                 gfx_draw_text(FONT_12_REG, bx + 26, ry + 5, fg, tl);
@@ -893,18 +941,17 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
     if (pt_in_rect(ev->mx, ev->my, bx + 18, by + 52, 138, 32)) { wc->tab = 0; return; }
-    if (pt_in_rect(ev->mx, ev->my, bx + 164, by + 52, 176, 32)) {
+    if (pt_in_rect(ev->mx, ev->my, bx + 164, by + 52, 196, 32)) {
         wc->tab = 1;
-        if (wc->repo_cnt == 0 && wc->media_cnt == 0) {
-            if (net_state()->dhcp_ok) wifi_fetch_repo_drivers(wc);
-            if (wc->repo_cnt == 0) {
-                wifi_scan_media_drivers(wc, 1);
-                if (wc->media_cnt == 0) wifi_scan_media_drivers(wc, 2);
-            }
+        wc->off_total = wifi_offline_driver_count(&wc->off_eth, &wc->off_wifi);
+        if (wc->drv_src == 0) {
+            snprintf(wc->drv_status, sizeof(wc->drv_status),
+                     "Offline Pre-installed Pack: %d drivers (%d Ethernet + %d Wi-Fi, no internet needed)",
+                     wc->off_total, wc->off_eth, wc->off_wifi);
         }
         return;
     }
-    if (pt_in_rect(ev->mx, ev->my, bx + 348, by + 52, 138, 32)) { wc->tab = 2; wifi_refresh_log(wc); return; }
+    if (pt_in_rect(ev->mx, ev->my, bx + 368, by + 52, 138, 32)) { wc->tab = 2; wifi_refresh_log(wc); return; }
 
     if (wc->tab == 0) {
         int sy = by + 164;
@@ -918,23 +965,27 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
             sy += 48;
         }
     } else if (wc->tab == 1) {
-        if (pt_in_rect(ev->mx, ev->my, bx + 18,  by + 112, 134, 28)) { wifi_scan_media_drivers(wc, 0); return; }
-        if (pt_in_rect(ev->mx, ev->my, bx + 158, by + 112, 108, 28)) { wifi_scan_media_drivers(wc, 1); return; }
-        if (pt_in_rect(ev->mx, ev->my, bx + 272, by + 112, 108, 28)) { wifi_scan_media_drivers(wc, 2); return; }
-        if (pt_in_rect(ev->mx, ev->my, bx + 386, by + 112, 118, 28)) { wifi_scan_media_drivers(wc, 3); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + 18,  by + 112, 126, 28)) { wifi_scan_media_drivers(wc, 0); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + 148, by + 112, 118, 28)) { wifi_scan_media_drivers(wc, 1); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + 270, by + 112, 74,  28)) { wifi_scan_media_drivers(wc, 2); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + 348, by + 112, 68,  28)) { wifi_scan_media_drivers(wc, 3); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + 420, by + 112, 74,  28)) { wifi_scan_media_drivers(wc, 4); return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + bw - 216, by + 112, 54, 28)) { wc->drv_filter = 0; wc->drv_scroll = 0; return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + bw - 158, by + 112, 74, 28)) { wc->drv_filter = 1; wc->drv_scroll = 0; return; }
+        if (pt_in_rect(ev->mx, ev->my, bx + bw - 80,  by + 112, 64, 28)) { wc->drv_filter = 2; wc->drv_scroll = 0; return; }
 
         wc->drv_search.focused = pt_in_rect(ev->mx, ev->my, bx + 18, by + 146, bw - 260, 30);
         if (pt_in_rect(ev->mx, ev->my, bx + bw - 234, by + 146, 30, 30)) { if (wc->drv_scroll > 0) wc->drv_scroll--; return; }
         if (pt_in_rect(ev->mx, ev->my, bx + bw - 198, by + 146, 30, 30)) { wc->drv_scroll += 5; return; }
         if (pt_in_rect(ev->mx, ev->my, bx + bw - 160, by + 146, 142, 30)) {
-            if (wc->drv_src == 0) wifi_fetch_repo_drivers(wc);
+            if (wc->drv_src == 1) wifi_fetch_repo_drivers(wc);
             else wifi_scan_media_drivers(wc, wc->drv_src);
             return;
         }
 
         int ly = by + 202, vis = 0;
-        if (wc->drv_src > 0) {
-            NovaMediaKind mk = (wc->drv_src == 1) ? MEDIA_DVD : (wc->drv_src == 2 ? MEDIA_USB : MEDIA_FLOPPY);
+        if (wc->drv_src >= 2) {
+            NovaMediaKind mk = (wc->drv_src == 2) ? MEDIA_DVD : (wc->drv_src == 3 ? MEDIA_USB : MEDIA_FLOPPY);
             for (int i = 0; i < wc->media_cnt; i++) {
                 const NovaMediaFile *mf = &wc->media_drvs[i];
                 if (!media_drv_matches(mf, &wc->drv_search)) continue;
@@ -949,7 +1000,7 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
                     }
                     if (wifi_install_driver_nosp(pkg, plen, mf->name, did, sizeof(did), err, sizeof(err))) {
                         snprintf(wc->drv_status, sizeof(wc->drv_status), "Installed %s from %s -> C:\\Drivers\\%s.elf",
-                                 mf->name, wc->drv_src == 1 ? "DVD" : (wc->drv_src == 2 ? "USB" : "Floppy"), did);
+                                 mf->name, wc->drv_src == 2 ? "DVD" : (wc->drv_src == 3 ? "USB" : "Floppy"), did);
                         wc->inst_cnt = wifi_list_drivers(wc->inst_drvs, 16);
                     } else {
                         snprintf(wc->drv_status, sizeof(wc->drv_status), "Install error: %s", err);
@@ -961,9 +1012,27 @@ static void wifi_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, 
             }
             return;
         }
+        if (wc->drv_src == 0) {
+            NovaWifiDrv page_drvs[12];
+            int total_m = 0;
+            int got = wifi_list_offline_pack(page_drvs, 12, wc->drv_filter, wc->drv_search.buf, wc->drv_scroll, &total_m);
+            for (int i = 0; i < got; i++) {
+                int ry = ly + i * 46;
+                if (ry > by + bh - 20) break;
+                if (pt_in_rect(ev->mx, ev->my, bx + bw - 126, ry + 6, 98, 28)) {
+                    snprintf(g_state.active_wifi_drv, sizeof(g_state.active_wifi_drv), "%s", page_drvs[i].chipset);
+                    state_save(&g_state);
+                    snprintf(wc->drv_status, sizeof(wc->drv_status), "Activated Offline %s Driver: %s (%04x:%04x)",
+                             page_drvs[i].is_ethernet ? "Ethernet" : "Wi-Fi", page_drvs[i].chipset,
+                             page_drvs[i].vendor_id, page_drvs[i].device_id);
+                    return;
+                }
+            }
+            return;
+        }
         for (int i = 0; i < wc->repo_cnt; i++) {
             const RemoteWifiDrv *d = &wc->repo_drvs[i];
-            if (!drv_matches(d, &wc->drv_search)) continue;
+            if (!drv_matches(d, wc->drv_filter, &wc->drv_search)) continue;
             if (vis < wc->drv_scroll) { vis++; continue; }
             int ry = ly + (vis - wc->drv_scroll) * 46;
             if (ry > by + bh - 20) break;
@@ -1075,7 +1144,7 @@ typedef struct {
 } SettingsCtx;
 
 static void settings_seed_default_vers(SettingsCtx *sc) {
-    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; bool has_nosp; } defs[35] = {
+    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; bool has_nosp; } defs[36] = {
         {"1.00.0000",   "1.00.0000 (OG Nov 2026)",   "2026-12-07", "VER-1.00.0000",   false},
         {"1.00.0000.1", "1.00.0000.1 (.1 Notif EOL)","2027-01-31", "VER-1.00.0000.1", true},
         {"1.00.0000.2", "1.00.0000.2 (.2 Fix)",      "2027-01-31", "VER-1.00.0000.2", true},
@@ -1110,16 +1179,17 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
         {"27500",       "27500 (2.00 Beta 6)",       "2026-12-30", "VER-27500",       true},
         {"27600",       "27600 (2.00 Beta 7)",       "2027-01-31", "VER-27600",       true},
         {"27600.1",     "27600.1 (Beta 7 JS Fix)",   "2027-01-31", "VER-27600.1",     true},
-        {"27600.2",     "27600.2 (.2 Simpl Settings)","2027-01-31", "VER-27600.2",    true}
+        {"27600.2",     "27600.2 (.2 Simpl Settings)","2027-01-31", "VER-27600.2",    true},
+        {"27700",       "27700 (2.00 Beta 8)",       "2027-02-28", "VER-27700",       true}
     };
-    sc->ver_raw_cnt = 35;
-    for (int i = 0; i < 35; i++) {
+    sc->ver_raw_cnt = 36;
+    for (int i = 0; i < 36; i++) {
         UpdVerOpt *o = &sc->ver_raw[i];
         memset(o, 0, sizeof(*o));
         snprintf(o->version, sizeof(o->version), "%s", defs[i].ver);
         snprintf(o->label, sizeof(o->label), "%s", defs[i].lbl);
         snprintf(o->eol_date, sizeof(o->eol_date), "%s", defs[i].eol);
-        snprintf(o->max_target, sizeof(o->max_target), "27600.2");
+        snprintf(o->max_target, sizeof(o->max_target), "27700");
         snprintf(o->pkg_id, sizeof(o->pkg_id), "%s", defs[i].pkg);
         snprintf(o->dl_url, sizeof(o->dl_url),
                  "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/%s.json", defs[i].pkg);
@@ -1134,8 +1204,8 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
                      "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
         }
     }
-    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600.2");
-    if (!sc->req_next_ver[0]) snprintf(sc->req_next_ver, sizeof(sc->req_next_ver), "27600.2");
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27700");
+    if (!sc->req_next_ver[0]) snprintf(sc->req_next_ver, sizeof(sc->req_next_ver), "27700");
     if (!sc->req_min_ram[0]) snprintf(sc->req_min_ram, sizeof(sc->req_min_ram), "256 MB");
     if (!sc->req_min_cpu[0]) snprintf(sc->req_min_cpu, sizeof(sc->req_min_cpu), "1.0 GHz x86 / x86_64");
     if (!sc->req_tpm[0]) snprintf(sc->req_tpm, sizeof(sc->req_tpm), "None Required");
@@ -1170,7 +1240,7 @@ static void settings_stage_ver_opt(SettingsCtx *sc, int idx) {
     const UpdVerOpt *o = &sc->ver_opts[idx];
     snprintf(sc->upd_pkg_name, sizeof(sc->upd_pkg_name), "%s", o->pkg_id[0] ? o->pkg_id : o->version);
     snprintf(sc->upd_sec_title, sizeof(sc->upd_sec_title), "Install %s (EOL %s, Max %s)",
-             o->label[0] ? o->label : o->version, o->eol_date, o->max_target[0] ? o->max_target : "27600.1");
+             o->label[0] ? o->label : o->version, o->eol_date, o->max_target[0] ? o->max_target : "27700");
     snprintf(sc->upd_pkg_url, sizeof(sc->upd_pkg_url), "%s", o->dl_url);
 #ifdef __i386__
     snprintf(sc->upd_nosp_url, sizeof(sc->upd_nosp_url), "%s", o->nurl_x86[0] ? o->nurl_x86 : o->nurl);
@@ -1195,9 +1265,10 @@ static const struct { const char *lbl; int delta_min; } TIME_ADJ_BTNS[6] = {
     {"+1 Min", 1}, {"+1 Hr", 60}, {"+1 Day", 1440}
 };
 
-static const char *BETA_TARGET_BUILDS[7] = { "", "27600", "27500", "27400", "27300", "27200", "27100" };
-static const char *BETA_TARGET_LABELS[7] = {
+static const char *BETA_TARGET_BUILDS[8] = { "", "27700", "27600", "27500", "27400", "27300", "27200", "27100" };
+static const char *BETA_TARGET_LABELS[8] = {
     "Beta Target: Auto (Latest)",
+    "Target: Beta 8 (27700)",
     "Target: Beta 7 (27600)",
     "Target: Beta 6 (27500)",
     "Target: Beta 5 (27400)",
@@ -1208,8 +1279,9 @@ static const char *BETA_TARGET_LABELS[7] = {
 static const uint32_t ACCENT_SWATCHES[7] = {
     0xFF0078D4U, 0xFF38BDF8U, 0xFF06B6D4U, 0xFF10B981U, 0xFFF97316U, 0xFF8B5CF6U, 0xFFE11D48U
 };
-static const char *WALL_NAMES[6] = {
-    "0: Scenic", "1: Aurora", "2: Nebula", "3: Frutiger", "4: Sunset", "5: Emerald"
+static const char *WALL_NAMES[10] = {
+    "0: Scenic", "1: Aurora", "2: Nebula", "3: Frutiger", "4: Sunset",
+    "5: Emerald", "6: Nova Logo", "7: Nova N", "8: Red Nova", "9: Red N"
 };
 static const char *PRESET_SHORT[7] = {
     "  Sky Blue", "  Midnight", "  Frutiger", "  Emerald", "  Sunset", "  Violet", "  Obsidian"
@@ -1311,10 +1383,10 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             }
         }
 
-        gfx_draw_text(FONT_12_REG, px, py + 202, 0xFF64748BU, "Wallpaper Preset:");
-        for (int k = 0; k < 6; k++) {
-            int col = k % 3, row = k / 3;
-            ui_draw_button(px + col * 176, py + 222 + row * 36, 168, 30, WALL_NAMES[k],
+        gfx_draw_text(FONT_12_REG, px, py + 202, 0xFF64748BU, "Wallpaper & Nova Logo Backdrop:");
+        for (int k = 0; k < 10; k++) {
+            int col = k % 5, row = k / 5;
+            ui_draw_button(px + col * 108, py + 222 + row * 36, 102, 30, WALL_NAMES[k],
                            g_state.wallpaper_id == k, dark, mx, my);
         }
 
@@ -1379,7 +1451,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
                  g_state.last_upd_check[0] ? g_state.last_upd_check : "Never (click Check for Updates)");
         snprintf(build_line, sizeof(build_line), "Installed: %s (%s)  |  Server Max: %s",
                  g_state.build, g_state.security_patch[0] ? g_state.security_patch : "2026-12",
-                 sc->upd_max_build[0] ? sc->upd_max_build : "27600.2");
+                 sc->upd_max_build[0] ? sc->upd_max_build : "27700");
         gfx_clip_push(px + 210, py + 38, pw - 210, 42);
         gfx_draw_text(FONT_12_REG, px + 210, py + 41, fg, chk_line);
         gfx_draw_text(FONT_12_REG, px + 210, py + 60, 0xFF64748BU, build_line);
@@ -1418,7 +1490,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         cpuid_brand(cpu_now, sizeof(cpu_now));
         uint64_t ram_mb = g_kboot_info.ram_bytes >> 20;
         snprintf(req_hdr, sizeof(req_hdr), "System Requirements for Next Update (%s)",
-                 sc->req_next_ver[0] ? sc->req_next_ver : "27600.2");
+                 sc->req_next_ver[0] ? sc->req_next_ver : "27700");
         int min_ram_val = atoi(sc->req_min_ram[0] ? sc->req_min_ram : "256");
         bool ram_ok = (ram_mb >= (uint64_t)(min_ram_val > 0 ? min_ram_val : 256));
         snprintf(req_l1, sizeof(req_l1), "Min RAM: %s (This PC: %llu MB)  |  TPM: %s",
@@ -1445,7 +1517,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             ui_draw_button(px + 160, py + 64, 178, 32,
                            g_state.beta_opt_out ? "Rejoin Beta Testing" : "Cancel Beta Testing",
                            g_state.beta_opt_out, dark, mx, my);
-            ui_draw_button(px + 346, py + 64, pw - 346, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 7], false, dark, mx, my);
+            ui_draw_button(px + 346, py + 64, pw - 346, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 8], false, dark, mx, my);
 
             ui_draw_button(px, py + 106, 200, 32, "Apply DVD/USB Patch", false, dark, mx, my);
             ui_draw_button(px + 210, py + 106, 230, 32, "View PC Requirements (Chrome)", false, dark, mx, my);
@@ -1456,7 +1528,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             gfx_draw_text(FONT_12_REG, px + 16, py + 194, 0xFF64748BU,
                           "Need an earlier build? You can roll back to any still-supported version");
             gfx_draw_text(FONT_12_REG, px + 16, py + 212, 0xFF64748BU,
-                          "(authentic 1.00 - 1.03 OG ISOs, .1/.2 security releases, or Beta 1 - Beta 7.2).");
+                          "(authentic 1.00 - 1.03 OG ISOs, .1/.2 security releases, or Beta 1 - Beta 8).");
             ui_draw_button(px + 16, py + 248, 230, 38, "Revert to Older Versions", true, dark, mx, my);
             if (sc->upd_msg[0]) {
                 gfx_clip_push(px, py + 324, pw, 48);
@@ -1552,7 +1624,7 @@ static void settings_check_updates(SettingsCtx *sc) {
     const char *top_end = strstr((const char *)dat, "\"updates\"");
     if (!top_end) top_end = (const char *)dat + len;
     wifi_jstr((const char *)dat, top_end, "max_installable_build", sc->upd_max_build, sizeof(sc->upd_max_build));
-    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27600.2");
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27700");
     wifi_jstr((const char *)dat, top_end, "next_version", sc->req_next_ver, sizeof(sc->req_next_ver));
     wifi_jstr((const char *)dat, top_end, "min_ram", sc->req_min_ram, sizeof(sc->req_min_ram));
     wifi_jstr((const char *)dat, top_end, "min_cpu", sc->req_min_cpu, sizeof(sc->req_min_cpu));
@@ -1595,11 +1667,12 @@ static void settings_check_updates(SettingsCtx *sc) {
 
     const char *want_beta = NULL;
     if (!g_state.beta_opt_out && !g_state.stay_current_os) {
-        if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 7) {
+        if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 8) {
             want_beta = BETA_TARGET_BUILDS[sc->upd_beta_idx];
         } else if (g_state.beta_enrolled || strcmp(g_state.update_channel, "SR") == 0) {
-            if (is_103_ui() || strcmp(g_state.build, "27500") == 0 ||
-                strncmp(g_state.build, "1.0", 3) == 0) want_beta = "27600";
+            if (is_103_ui() || strcmp(g_state.build, "27600") == 0 ||
+                strcmp(g_state.build, "27600.1") == 0 || strcmp(g_state.build, "27600.2") == 0 ||
+                strcmp(g_state.build, "27500") == 0 || strncmp(g_state.build, "1.0", 3) == 0) want_beta = "27700";
         }
     }
 
@@ -1946,9 +2019,9 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                     return;
                 }
             }
-            for (int k = 0; k < 6; k++) {
-                int col = k % 3, row = k / 3;
-                if (pt_in_rect(ev->mx, ev->my, px + col * 176, py + 222 + row * 36, 168, 30)) {
+            for (int k = 0; k < 10; k++) {
+                int col = k % 5, row = k / 5;
+                if (pt_in_rect(ev->mx, ev->my, px + col * 108, py + 222 + row * 36, 102, 30)) {
                     g_state.wallpaper_id = (uint8_t)k;
                     state_save(&g_state);
                     return;
@@ -2044,7 +2117,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                 state_save(&g_state);
                 settings_check_updates(sc);
             } else if (pt_in_rect(ev->mx, ev->my, px + 346, py + 64, pw - 346, 32)) {
-                sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 7;
+                sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 8;
                 if (sc->upd_beta_idx > 0) {
                     g_state.beta_enrolled = true; g_state.beta_opt_out = false; g_state.stay_current_os = false;
                     snprintf(g_state.update_channel, 8, "SR");
@@ -2297,7 +2370,7 @@ static void store_render(NovaWin *w, int bx, int by, int bw, int bh) {
     if (sc->cat == 1) {
         for (int i = 0; i < sc->drv_cnt && sc->drvs; i++) {
             const RemoteWifiDrv *d = &sc->drvs[i];
-            if (!drv_matches(d, &sc->search)) continue;
+            if (!drv_matches(d, 0, &sc->search)) continue;
             if (vis < sc->scroll) { vis++; continue; }
             int ry = ly + (vis - sc->scroll) * 52;
             if (ry > by + bh - 30) break;
@@ -2393,7 +2466,7 @@ static void store_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
     if (sc->cat == 1) {
         for (int i = 0; i < sc->drv_cnt && sc->drvs; i++) {
             const RemoteWifiDrv *d = &sc->drvs[i];
-            if (!drv_matches(d, &sc->search)) continue;
+            if (!drv_matches(d, 0, &sc->search)) continue;
             if (vis < sc->scroll) { vis++; continue; }
             int ry = ly + (vis - sc->scroll) * 52;
             if (ry > by + bh - 30) break;

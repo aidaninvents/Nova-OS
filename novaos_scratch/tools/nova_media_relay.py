@@ -447,7 +447,11 @@ class CdpBrowser:
         self.proc = subprocess.Popen([
             exe, "--headless=new", "--disable-gpu", "--no-sandbox",
             "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
-            "--disable-background-networking", f"--remote-debugging-port={self.port}",
+            "--disable-background-networking", "--enable-javascript",
+            "--disable-blink-features=AutomationControlled",
+            "--window-size=928,720",
+            "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            f"--remote-debugging-port={self.port}",
             f"--user-data-dir={prof}", "about:blank"
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -478,11 +482,15 @@ class CdpBrowser:
 
     def _reset(self):
         if self.ws:
-            self.ws.close()
+            try:
+                self.ws.close()
+            except Exception:
+                pass
             self.ws = None
         if self.proc:
             try:
-                self.proc.terminate()
+                self.proc.kill()
+                self.proc.wait(timeout=2)
             except Exception:
                 pass
             self.proc = None
@@ -490,8 +498,8 @@ class CdpBrowser:
     def _cdp(self, method: str, params: dict, timeout: float = 12.0) -> dict:
         self.msg_id += 1
         mid = self.msg_id
-        self.sock.settimeout(timeout)
-        self.sock.send_text(json.dumps({"id": mid, "method": method, "params": params}))
+        self.ws.sock.settimeout(timeout)
+        self.ws.send_text(json.dumps({"id": mid, "method": method, "params": params}))
         while True:
             raw = self.ws.recv_text()
             msg = json.loads(raw)
@@ -533,13 +541,13 @@ class CdpBrowser:
             self._cdp("Runtime.evaluate", {
                 "expression": "(async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready; return true; })()",
                 "awaitPromise": True
-            }, timeout=3.5)
+            }, timeout=1.2)
         except Exception:
             pass
         # Query page metrics + interactive elements across document and Shadow DOM roots
         js = r"""(() => {
           const sx = window.scrollX || 0, sy = window.scrollY || 0;
-          const docH = Math.min(2400, Math.max(document.documentElement.scrollHeight || 720, document.body ? document.body.scrollHeight : 720, 600));
+          const docH = Math.min(1800, Math.max(document.documentElement.scrollHeight || 720, document.body ? document.body.scrollHeight : 720, 600));
           const hits = [];
           const seen = new Set();
           const SEL = 'a[href], button, input:not([type=hidden]), textarea, select, [role=button], [role=link], [type=submit]';
@@ -606,29 +614,39 @@ class CdpBrowser:
 
         tiles = []
         try:
-            from PIL import Image  # native Windows Pillow if available
-            shot = self._cdp("Page.captureScreenshot", {
-                "format": "jpeg", "quality": 85,
-                "clip": {"x": 0, "y": 0, "width": page_w, "height": page_h, "scale": 1},
-                "captureBeyondViewport": True
-            }, timeout=12)
-            im = Image.open(io.BytesIO(base64.b64decode(shot["data"]))).convert("RGB")
-            rw, rh = im.size
+            from PIL import Image  # native Windows Pillow
+            rw, rh = page_w, min(1440, page_h)
+            self._cdp("Runtime.evaluate", {"expression": "window.scrollTo(0, 0)"})
+            time.sleep(0.06)
+            s0 = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 85}, timeout=12)
+            im0 = Image.open(io.BytesIO(base64.b64decode(s0["data"]))).convert("RGB")
+            rw = im0.width
+            slices = [(0, im0)]
+            if rh > im0.height:
+                off = im0.height
+                self._cdp("Runtime.evaluate", {"expression": f"window.scrollTo(0, {off})"})
+                time.sleep(0.06)
+                sy2 = int(self._cdp("Runtime.evaluate", {"expression": "window.scrollY || 0", "returnByValue": True}).get("result", {}).get("value") or 0)
+                s1 = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 85}, timeout=12)
+                im1 = Image.open(io.BytesIO(base64.b64decode(s1["data"]))).convert("RGB")
+                self._cdp("Runtime.evaluate", {"expression": "window.scrollTo(0, 0)"})
+                if sy2 > 0:
+                    slices.append((sy2, im1))
+            full_h = max(y0 + im_i.height for y0, im_i in slices)
+            canvas = Image.new("RGB", (rw, full_h), (255, 255, 255))
+            for y0, im_i in slices:
+                canvas.paste(im_i, (0, y0))
+            rh = full_h
             for ty in range(0, rh, 400):
                 bh = min(400, rh - ty)
                 b = io.BytesIO()
-                im.crop((0, ty, rw, ty + bh)).save(b, "JPEG", quality=84)
+                canvas.crop((0, ty, rw, ty + bh)).save(b, "JPEG", quality=84)
                 tiles.append((ty, bh, b.getvalue()))
         except Exception:
-            rw, rh = page_w, page_h
-            for ty in range(0, rh, 400):
-                bh = min(400, rh - ty)
-                shot = self._cdp("Page.captureScreenshot", {
-                    "format": "jpeg", "quality": 84,
-                    "clip": {"x": 0, "y": ty, "width": rw, "height": bh, "scale": 1},
-                    "captureBeyondViewport": True
-                }, timeout=12)
-                tiles.append((ty, bh, base64.b64decode(shot["data"])))
+            rw, rh = page_w, 720
+            self._cdp("Runtime.evaluate", {"expression": "window.scrollTo(0, 0)"})
+            shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 84}, timeout=12)
+            tiles.append((0, 720, base64.b64decode(shot["data"])))
 
         tcnt = len(tiles)
         tiles_blob = b"".join(struct.pack("<III", ty, bh, len(jb)) + jb for ty, bh, jb in tiles)
@@ -667,14 +685,18 @@ class CdpBrowser:
             self._cdp("Emulation.setDeviceMetricsOverride", {
                 "width": self.vw, "height": 720, "deviceScaleFactor": 1, "mobile": False
             })
-            self._cdp("Page.navigate", {"url": url}, timeout=15)
+            try:
+                self._cdp("Page.stopLoading", {}, timeout=2)
+            except Exception:
+                pass
+            self._cdp("Page.navigate", {"url": url}, timeout=20)
             self._drain_events(0.35)
             if self.pending_dl:
                 du, dfn = self.pending_dl
                 self.pending_dl = None
                 return self._pack_nwdl(du, dfn)
-            for _ in range(22):
-                time.sleep(0.14)
+            for _ in range(18):
+                time.sleep(0.12)
                 if self.pending_dl:
                     du, dfn = self.pending_dl
                     self.pending_dl = None
@@ -682,8 +704,8 @@ class CdpBrowser:
                 rs = self._cdp("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True})
                 if rs.get("result", {}).get("value") == "complete":
                     break
-            time.sleep(0.55)
-            self._drain_events(0.25)
+            time.sleep(0.30)
+            self._drain_events(0.15)
             if self.pending_dl:
                 du, dfn = self.pending_dl
                 self.pending_dl = None
@@ -806,11 +828,18 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                 self.send_error(400, "Invalid download URL")
                 return
             try:
+                import http.cookiejar
+                cj = http.cookiejar.CookieJar()
+                opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
                 req = urllib.request.Request(
                     target,
-                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0 Safari/537.36"},
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "Accept": "*/*",
+                        "Accept-Encoding": "identity",
+                    },
                 )
-                with urllib.request.urlopen(req, timeout=30) as resp:
+                with opener.open(req, timeout=60) as resp:
                     final_url = resp.geturl() or target
                     cd = resp.headers.get("Content-Disposition", "") or ""
                     fn = ""
@@ -829,7 +858,7 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                         self.send_header("Content-Length", clen)
                     self.end_headers()
                     while True:
-                        chunk = resp.read(65536)
+                        chunk = resp.read(262144)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
@@ -843,22 +872,33 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
         if pr.path == "/web_open":
             target = qs.get("url", ["https://example.com/"])[0]
             vw = int(qs.get("w", ["928"])[0])
-            try:
-                blob = _CDP.open_url(target, vw=vw)
-                self._send(200, "application/octet-stream", blob)
-            except Exception as e:
-                self.send_error(502, str(e))
+            for attempt in range(2):
+                try:
+                    blob = _CDP.open_url(target, vw=vw)
+                    self._send(200, "application/octet-stream", blob)
+                    return
+                except Exception as e:
+                    with _CDP.lock:
+                        _CDP._reset()
+                    if attempt == 1:
+                        self.send_error(502, str(e))
             return
 
         if pr.path == "/web_click":
             x = int(qs.get("x", ["0"])[0])
             y = int(qs.get("y", ["0"])[0])
             vw = int(qs.get("w", ["928"])[0])
-            try:
-                blob = _CDP.click(x, y, vw=vw)
-                self._send(200, "application/octet-stream", blob)
-            except Exception as e:
-                self.send_error(502, str(e))
+            for attempt in range(2):
+                try:
+                    blob = _CDP.click(x, y, vw=vw)
+                    self._send(200, "application/octet-stream", blob)
+                    return
+                except Exception as e:
+                    with _CDP.lock:
+                        _CDP._reset()
+                    if attempt == 1:
+                        self.send_error(502, str(e))
+            return
             return
 
         if pr.path == "/web_type":
@@ -945,6 +985,13 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    def _prewarm():
+        try:
+            with _CDP.lock:
+                _CDP._ensure()
+        except Exception:
+            pass
+    threading.Thread(target=_prewarm, daemon=True).start()
     srv = http.server.ThreadingHTTPServer(("0.0.0.0", 8095), RelayHandler)
     print(f"NovaOS Media & Web Relay listening on http://0.0.0.0:8095 (USE_WSL={USE_WSL}, browser={_find_browser_exe()})")
     srv.serve_forever()
