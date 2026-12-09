@@ -137,13 +137,34 @@ static int setup_preload_apps(bool in_os_mode, StagedNospApp *out, int max_n) {
             }
         }
     }
+    /* Pre-load offline 1000-driver bundle (500 Ethernet + 500 Wi-Fi) so install/upgrade works 100% offline */
+    if (cnt < max_n) {
+        uint8_t *dp = NULL; size_t dl = 0;
+        bool ok = use_iso ? iso_mount_read_file("/drivers/NovaDrivers1000.pak", &dp, &dl)
+                          : media_read_file(MEDIA_DVD, "\\drivers\\NovaDrivers1000.pak", &dp, &dl);
+        if (ok && dp && dl > 16) {
+            snprintf(out[cnt].name, sizeof(out[cnt].name), "NovaDrivers1000.pak");
+            out[cnt].data = dp;
+            out[cnt].len = dl;
+            cnt++;
+        } else {
+            free(dp);
+        }
+    }
     return cnt;
 }
 
 static void setup_commit_apps(StagedNospApp *apps, int cnt) {
     vfs_mkdir_p("C:\\Packages");
+    vfs_mkdir_p("C:\\Drivers");
     vfs_mkdir_p("C:\\Apps");
     for (int i = 0; i < cnt; i++) {
+        if (strcasecmp(apps[i].name, "NovaDrivers1000.pak") == 0) {
+            vfs_write_file("C:\\Drivers\\NovaDrivers1000.pak", apps[i].data, apps[i].len);
+            free(apps[i].data);
+            apps[i].data = NULL;
+            continue;
+        }
         char pdst[160], aid[32] = {0}, err[96] = {0};
         snprintf(pdst, sizeof(pdst), "C:\\Packages\\%s", apps[i].name);
         vfs_write_file(pdst, apps[i].data, apps[i].len);

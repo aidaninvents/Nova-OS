@@ -23,7 +23,7 @@ const NovaNetState *net_state(void);
 bool net_dns_resolve(const char *host, uint32_t *ip_out);
 bool net_ping(uint32_t ip, int *rtt_ms_out);
 
-typedef void (*NetProgressFn)(size_t done, size_t total, void *ud);
+typedef void (*NetProgressFn)(uint64_t done, uint64_t total, void *ud);
 
 /* HTTP & HTTPS (BearSSL) client with redirect following */
 bool net_http_get(const char *url, uint8_t **data_out, size_t *len_out, int *status_out,
@@ -31,7 +31,7 @@ bool net_http_get(const char *url, uint8_t **data_out, size_t *len_out, int *sta
 bool net_http_post(const char *url, const void *body, size_t body_len, const char *content_type,
                    uint8_t **data_out, size_t *len_out, int *status_out, char *err_out, size_t esz);
 bool net_http_download_to_vfs(const char *url, const char *dest_path_or_null,
-                              char *saved_path_out, size_t ssz, size_t *bytes_out,
+                              char *saved_path_out, size_t ssz, uint64_t *bytes_out,
                               NetProgressFn prog, void *ud, char *err_out, size_t esz);
 
 void net_fmt_ip(uint32_t ip, char *out, size_t sz);

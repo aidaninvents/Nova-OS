@@ -6,21 +6,17 @@ Single Letter logo:
 
 # Nova OS
 
-**Nova OS** (as of **December 7, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64/ELF32 applications.
+**Nova OS** (as of **December 8, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64/ELF32 applications.
 
-## What's New (December 2026 • Beta 7.2 Build 27600.2 — 64-bit & 32-bit)
-- **Build `27600.2` — Simplified Settings, PC Feedback Server, `novaos://system-requirements`, Streaming Downloads, GitHub & 11-Font Chrome**:
-  - **Simplified `Settings → Update` + `Settings → Advanced`**:
-    - `Update` tab features **`Check for Updates`** as the primary action, live **`Last checked`** timestamp, persistent **`Auto-check on Startup`** toggle (`C:\SYSTEM\STATE.INI` + boot update scan), **`Keep Same OS (.1/.2)`** ON by default across reboots, an inline next-version requirements summary box, and a top-right **`Check PC Requirements`** button launching Chrome to **`novaos://system-requirements`**.
-    - **`novaos://system-requirements`** fetches live `next_version`, `min_ram`, `min_cpu`, and `tpm_required` (`None Required`) from `updates.json` (auto-updating with every release) and compares them against real detected hardware specs (`PASS`/`WARN`).
-    - `Advanced` tab hosts Beta/Channel/Offline Patch controls plus **`Revert to Older Versions`**, prompting `"Are you sure you want to revert?"` with an optional feedback field (empty OK) that POSTs `User message: <text>` to the PC feedback server (`tools/nova_feedback_server.py` on port `8096`) before showing all still-supported older builds (`1.00.0000.1+`, OG ISOs, Betas, excluding EOL releases).
-  - **Streaming Downloads (`C:\Downloads\`), GitHub & 11 TrueType Font Families (`Chrome.NOSP`)**:
-    - Implemented cluster-streaming FAT32 file writes (`FatWriteStream`) and `net_http_download_to_vfs` so **any downloadable file** (Archive.org ISOs/archives, GitHub release assets/source ZIPs, `.NOSP`, `.ZIP`, `.EXE`, `.IMG`, `.PDF`) downloads directly into **`C:\Downloads\`** without running out of RAM, in both Live Chromium CDP (`NWDL` + `/dl_stream`) and bare-metal TLS modes.
-    - Added native **`github.com`** repo & release asset browsing (`My GitHub` bookmark) and Archive.org `/metadata/<id>` `"files"` download listings.
-    - Bundled **11 TrueType font families** (38 TTF faces covering `Arial`/`Helvetica`, `Times New Roman`, `Georgia`/`Cambria`, `Courier New`, `Consolas`, `Segoe UI`/`Calibri`, `Roboto`/`Inter`, `DejaVu Sans/Serif/Mono`, and `Impact`) with CSS `font-family` matching in LiteHTML (`nova_container.cpp`) and `document.fonts.ready` synchronization in Live Chromium Relay.
-- **Build `27600.1` — `archive.org` JavaScript Fix, Shadow DOM Relay & Full Version Catalog**:
-  - **Fixes `archive.org` "JavaScript is required" error**: Bare-metal `Nova Chrome` strips `<noscript>`/`<template>` warnings when `JS: ON`, adds Web API/ES2023 module shims (`fetch`, `URL`, `customElements`, `MutationObserver`, `localStorage`, `Headers`), and natively queries Internet Archive JSON/Wayback APIs over BearSSL TLS when `<app-root>` SPA shells load. Live Chromium Relay (`Web: Live`) now traverses WebComponent `shadowRoot` trees recursively so all `archive.org` links and textboxes are interactive.
-  - **All `.1` / `.2` / OG Versions in `Settings → Update`**: Expanded **"Select version that you would like to install"** to all **34** server builds (`1.00.0000`, `1.00.0000.1`, `1.00.0000.2`, `1.01.0000`, `1.01.0000.1`, `1.01.0000.2`, `1.02.0000..1.02.5000` & `.1`, `1.03.0000..1.03.5000`, `1.03.5000.1`, `1.03.5000.2`, `27000..27600.1`). Base/OG releases install their **authentic original binaries** (`KERNEL.BIN` + `NOVAFS.BIN` from official OG ISOs via ELF64 trampoline), while `.1` and `.2` versions install updated `.1`/`.2` kernels and `Chrome.NOSP`.
+## What's New (December 2026 • Beta 8 Build 27700 — 64-bit & 32-bit)
+- **Zero Hardcoded Websites in Chrome — Real Live Blink/JS Web (`Web: Live`)**:
+  - Removed all fake/hardcoded HTML site synthesis so **every external website** (real **YouTube**, real **GitHub**, **Google Search**, **Archive.org**, etc.) renders directly with exact element layout and real JavaScript enabled (fixing `"Please turn on JavaScript"` when searching). Only internal OS URLs (`novaos://system-requirements`, `novaos://downloads`, `chrome://css`, `chrome://js`) are built-in.
+- **64-Bit >4 GB / 6 GB Streaming Downloads (`archive.org` & General)**:
+  - Fixed immediate 6 GB download failures caused by `vfs_stat`'s 1 GiB free-space cap and 32-bit `size_t` truncation; upgraded `net_http_download_to_vfs` and `FatWriteStream` to 64-bit `uint64_t` sizes with automatic FAT32 >4 GiB multi-part splitting (`.part001`, `.part002` + `.parts`).
+- **New Nova Logo & Red Wallpaper Variants + Personalization (`Settings → Personalization`)**:
+  - Added **10 selectable wallpapers** including **Nova Logo** (blue + full wordmark), **Nova N** (midnight + emblem), **Red Nova** (crimson wave + wordmark), and **Red N** (ruby wave + emblem), across both Lock Screen and Desktop.
+- **1,000 Offline Pre-installed Drivers + 1,000 More on GitHub (50% Ethernet)**:
+  - Build `27700` installs **1,000 offline drivers (`500` Ethernet + `500` Wi-Fi)** via `C:\Drivers\NovaDrivers1000.pak` during Setup & Upgrade (no internet needed), with **1,000 additional disjoint drivers (`500` Ethernet + `500` Wi-Fi)** hosted on GitHub (`nosp-repo-27500`).
 - **Dual 64-bit (`x64`) & 32-bit (`x86`) Bare-Metal Editions**:
   - Dedicated 64-bit (`x86_64` `ELF64`) and 32-bit (`i686` `ELF32` protected mode) kernels, unified Stage2 `ELF32`/`ELF64` disk loader (`boot/stage2_elf.c`), and full native PIE `ELF32`/`ELF64` `.NOSP` app suite (including `Chrome.NOSP` with LiteHTML + QuickJS ES2023 + BearSSL on both architectures).
 - **Lock Screen on Boot, Aero Classic vs. Aero Blur & Personalization (`Settings → Personalization`)**:
@@ -100,8 +96,7 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 - Nova OS 2.00 Beta 5 Build 27400
 - **Nova OS 2.00 Beta 6 Build 27500** *(Polaris 6 — MultiLang/EN/ES/IT)*
 - **Nova OS 2.00 Beta 7 Build 27600** *(x64 64-bit & x86 32-bit — MultiLang/EN/ES/IT: Lock Screen, Aero Blur, Partition Setup, ISO Explorer + `setup.nosp`, Google HTML5 fix)*
-- **Nova OS 2.00 Beta 7.1 Build 27600.1** *(Fixes `archive.org` JS/Shadow DOM rendering + full OTA version selector with authentic OG vs `.1`/`.2` installs)*
-- **Nova OS 2.00 Beta 7.2 Build 27600.2** *(x64 & x86-32bit — Simplified Settings + Advanced Revert w/ PC Feedback Server `8096`, `novaos://system-requirements`, streaming `C:\Downloads\`, GitHub release support & 11-family TTF Web Font suite)*
+- **Nova OS 2.00 Beta 8 Build 27700** *(x64 64-bit & x86 32-bit — Real Live Web Chrome, 6 GB >4 GiB Downloads, Nova/Red Logo Wallpapers, 1,000 Offline + 1,000 GitHub Drivers [50% Ethernet])*
 
 ---
 
@@ -153,5 +148,5 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 | 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (14d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
 | 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (17d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
 | 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (22d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
-| **2.00.27600** | **Nova OS 2.00 Beta 7 (64-bit & 32-bit)** | **Polaris 7** | **Dec 6, 2026** | **Dec 31, 2026** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (23d left) | **Jan 31, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
-| **2.00.27600.2** | **Nova OS 2.00 Beta 7.2 (64-bit & 32-bit)** | **Polaris 7.2** | **Dec 7, 2026** | **Jan 31, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (54d left) | **Jan 31, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
+| 2.00.27600 | Nova OS 2.00 Beta 7 (64-bit & 32-bit) | Polaris 7 | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (54d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
+| **2.00.27700** | **Nova OS 2.00 Beta 8 (64-bit & 32-bit)** | **Polaris 8** | **Dec 8, 2026** | **Feb 28, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (82d left) | **Feb 28, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (82d left) |

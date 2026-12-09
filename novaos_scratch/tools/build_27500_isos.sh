@@ -14,9 +14,9 @@ export TMPDIR="${TMPDIR:-/var/tmp/mk_tmp}"
 mkdir -p "$OUT" "$OUT32" "$OUT275" "$OUT103" "$REL_DIR" "$TMPDIR"
 
 if [ "$SKIP_COMPILE" != "1" ]; then
-echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (27600.2, Betas 27100..27500 & 1.03.5000.2) ==="
-bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27600 7 0 "27600.2" 64
-bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27600 7 0 "27600.2" 32
+echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (27700 Beta 8, Betas 27100..27600 & 1.03.5000.2) ==="
+bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27700 8 0 "" 64
+bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27700 8 0 "" 32
 cp -u "$OUT/libbearssl.a" "$OUT275/libbearssl.a"
 bash "$ROOT/tools/build_kernel.sh" "$OUT275" 0 27500 6
 cp -u "$OUT/libbearssl.a" "$OUT103/libbearssl.a"
@@ -100,7 +100,10 @@ make_iso() {
     mkdir -p "$stage/boot/grub" "$stage/drivers" "$stage/patches" "$stage/apps"
     cp "$OUT/novaos.elf" "$stage/boot/novaos.elf"
     cp "$OUT/bootpack.bin" "$stage/boot/bootpack.bin"
-    if [ -d "/var/tmp/nosp_repo_27500_p2/wifi-drivers" ]; then
+    if [ -d "/var/tmp/nosp_repo_27500_p2/offline-drivers" ]; then
+        find /var/tmp/nosp_repo_27500_p2/offline-drivers -maxdepth 1 -name '*.NOSP' -exec cp -t "$stage/drivers/" {} +
+        [ -f "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" ] && cp "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" "$stage/drivers/NovaDrivers1000.pak"
+    elif [ -d "/var/tmp/nosp_repo_27500_p2/wifi-drivers" ]; then
         find /var/tmp/nosp_repo_27500_p2/wifi-drivers -maxdepth 1 -name '*.NOSP' -exec cp -t "$stage/drivers/" {} +
     elif [ -d "$REL_DIR/sample_wifi_nosp" ]; then
         cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$stage/drivers/" 2>/dev/null || true
@@ -115,7 +118,7 @@ make_iso() {
             [ -f "$patch_src/$appn" ] && cp "$patch_src/$appn" "$stage/apps/$appn"
         done
         [ -f "$patch_src/Setup.NOSP" ] && cp "$patch_src/Setup.NOSP" "$stage/setup.nosp"
-        cp "$patch_src/updates/UT27600-BETA7.json" "$stage/patches/UT27600-BETA7.json" 2>/dev/null || true
+        cp "$patch_src/updates/UT27700-BETA8.json" "$stage/patches/UT27700-BETA8.json" 2>/dev/null || true
     fi
 
     if [ "$mode" = "MultiLang" ]; then
@@ -126,23 +129,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - English (US)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - Francais (FR)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -158,14 +161,14 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2) - $mode" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
 EOF
     fi
 
-    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27600"
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27700"
     rm -rf "$stage"
     ls -lh "$REL_DIR/$iso_name"
 }
@@ -178,7 +181,10 @@ make_iso_32() {
     mkdir -p "$stage/boot/grub" "$stage/drivers" "$stage/patches" "$stage/apps"
     cp "$OUT32/novaos32.elf" "$stage/boot/novaos.elf"
     cp "$OUT32/bootpack.bin" "$stage/boot/bootpack.bin"
-    if [ -d "/var/tmp/nosp_repo_27500_p2/wifi-drivers" ]; then
+    if [ -d "/var/tmp/nosp_repo_27500_p2/offline-drivers" ]; then
+        find /var/tmp/nosp_repo_27500_p2/offline-drivers -maxdepth 1 -name '*.NOSP' -exec cp -t "$stage/drivers/" {} +
+        [ -f "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" ] && cp "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" "$stage/drivers/NovaDrivers1000.pak"
+    elif [ -d "/var/tmp/nosp_repo_27500_p2/wifi-drivers" ]; then
         find /var/tmp/nosp_repo_27500_p2/wifi-drivers -maxdepth 1 -name '*.NOSP' -exec cp -t "$stage/drivers/" {} +
     elif [ -d "$REL_DIR/sample_wifi_nosp" ]; then
         cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$stage/drivers/" 2>/dev/null || true
@@ -200,23 +206,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - English (US)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - Francais (FR)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -232,32 +238,32 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 7.2 (Build 27600.2, 32-bit x86) - $mode" {
+menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
 EOF
     fi
 
-    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27600_32"
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27700_32"
     rm -rf "$stage"
     ls -lh "$REL_DIR/$iso_name"
 }
 
-echo "=== 4. Building Pure Bare-Metal Build 27600.2 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
+echo "=== 4. Building Pure Bare-Metal Build 27700 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
 if [ "$ISO_BATCH" = "all" ] || [ "$ISO_BATCH" = "en" ]; then
-    make_iso "NovaOS-2.00-Beta7-27600.2-x64-EN.iso" "EN"
-    make_iso_32 "NovaOS-2.00-Beta7-27600.2-x86-32bit-EN.iso" "EN"
+    make_iso "NovaOS-2.00-Beta8-27700-x64-EN.iso" "EN"
+    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-EN.iso" "EN"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x64_lang" ]; then
-    make_iso "NovaOS-2.00-Beta7-27600.2-x64-MultiLang.iso" "MultiLang"
-    make_iso "NovaOS-2.00-Beta7-27600.2-x64-ES.iso" "ES"
-    make_iso "NovaOS-2.00-Beta7-27600.2-x64-IT.iso" "IT"
+    make_iso "NovaOS-2.00-Beta8-27700-x64-MultiLang.iso" "MultiLang"
+    make_iso "NovaOS-2.00-Beta8-27700-x64-ES.iso" "ES"
+    make_iso "NovaOS-2.00-Beta8-27700-x64-IT.iso" "IT"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x86_lang" ]; then
-    make_iso_32 "NovaOS-2.00-Beta7-27600.2-x86-32bit-MultiLang.iso" "MultiLang"
-    make_iso_32 "NovaOS-2.00-Beta7-27600.2-x86-32bit-ES.iso" "ES"
-    make_iso_32 "NovaOS-2.00-Beta7-27600.2-x86-32bit-IT.iso" "IT"
+    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-MultiLang.iso" "MultiLang"
+    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-ES.iso" "ES"
+    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-IT.iso" "IT"
 fi
 
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "lts" ]; then
@@ -421,6 +427,7 @@ if [ -d "$REL_DIR/sample_wifi_nosp" ] || [ -d "$WIFI_REPO_DIR" ]; then
     elif [ -d "$REL_DIR/sample_wifi_nosp" ]; then
         cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$DRV_STAGE/drivers/"
     fi
+    [ -f "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" ] && cp "/var/tmp/nosp_repo_27500_p2/NovaDrivers1000.pak" "$DRV_STAGE/" 2>/dev/null || true
     [ -d "$REL_DIR/sample_wifi_nosp" ] && cp "$REL_DIR/sample_wifi_nosp/"*.NOSP "$DRV_STAGE/" 2>/dev/null || true
     xorriso -as mkisofs -iso-level 3 -V "NOVA_WIFI_DRV" -o "$REL_DIR/NovaOS-WiFi-Drivers-Pack.iso" "$DRV_STAGE" >/dev/null 2>&1
     rm -rf "$DRV_STAGE"

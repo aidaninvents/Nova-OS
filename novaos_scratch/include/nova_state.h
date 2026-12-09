@@ -9,11 +9,11 @@
 #endif
 
 #ifndef NOVA_BUILD_NUM
-#define NOVA_BUILD_NUM 27600
+#define NOVA_BUILD_NUM 27700
 #endif
 
 #ifndef NOVA_BETA_NUM
-#define NOVA_BETA_NUM 7
+#define NOVA_BETA_NUM 8
 #endif
 
 #ifndef NOVA_MINIMAL_DOT1

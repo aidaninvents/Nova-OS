@@ -56,9 +56,12 @@ typedef struct {
     bool     active;
     uint32_t parent_clus;
     char     leaf[128];
+    char     base_path[220];
     uint32_t first_clus;
     uint32_t last_clus;
-    uint32_t total_size;
+    uint64_t total_size;
+    uint64_t part_bytes;
+    uint32_t part_idx;
     uint8_t *clus_buf;
     uint32_t clus_used;
     uint32_t clus_bytes;

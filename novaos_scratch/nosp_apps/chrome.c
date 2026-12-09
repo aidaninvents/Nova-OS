@@ -515,7 +515,7 @@ static bool web_open_live(ChromeApp *app, const char *url) {
     s_cat(ep, eu, sizeof(ep));
     s_cat(ep, "&w=928", sizeof(ep));
     if (web_fetch_relay(app, ep)) { g_relay_dead_until = 0; return true; }
-    g_relay_dead_until = now + 20000ULL;
+    g_relay_dead_until = now + 3000ULL;
     return false;
 }
 
@@ -1633,8 +1633,20 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
     } else if (s_starts_ci(target, "http://") || s_starts_ci(target, "https://")) {
         s_copy(url, target, sizeof(url));
     } else {
-        s_copy(url, "https://", sizeof(url));
-        s_cat(url, target, sizeof(url));
+        bool has_space = false, has_dot = false;
+        for (size_t i = 0; target[i]; i++) {
+            if (target[i] == ' ' || target[i] == '\t') has_space = true;
+            if (target[i] == '.') has_dot = true;
+        }
+        if (has_space || (!has_dot && !s_starts_ci(target, "localhost"))) {
+            char eq[240];
+            url_encode(target, eq, sizeof(eq));
+            s_copy(url, "https://www.google.com/search?q=", sizeof(url));
+            s_cat(url, eq, sizeof(url));
+        } else {
+            s_copy(url, "https://", sizeof(url));
+            s_cat(url, target, sizeof(url));
+        }
     }
 
     if (chrome_looks_like_download_url(url)) {
@@ -1766,341 +1778,6 @@ static bool extract_query_param(const char *url, const char *key, char *out, siz
     return false;
 }
 
-static bool chrome_synthesize_archive_org(ChromeApp *app, char **html_io, size_t *len_io) {
-    if (!app || !app->js_enabled || !html_io || !*html_io || !g_api || !g_api->http_get_fn) return false;
-    if (!s_find_ci(app->url, "archive.org")) return false;
-    bool is_dl_dir = (s_find_ci(app->url, "archive.org/download/") != NULL && !chrome_looks_like_download_url(app->url));
-    bool is_spa_shell = (is_dl_dir ||
-                         s_find_ci(*html_io, "<app-root>") != NULL ||
-                         s_find_ci(*html_io, "Javascript is required") != NULL ||
-                         s_find_ci(app->url, "archive.org/search") != NULL ||
-                         s_find_ci(app->url, "archive.org/wayback-search") != NULL ||
-                         s_find_ci(app->url, "archive.org/details/") != NULL);
-    if (!is_spa_shell) return false;
-
-    const size_t CAP = 98304;
-    char *doc = (char *)g_api->malloc_fn(CAP);
-    if (!doc) return false;
-    doc[0] = '\0';
-
-    sb_append(doc, CAP,
-        "<!DOCTYPE html><html><head><title>Internet Archive - Nova Chrome JS Runtime</title><style>"
-        "body{margin:0;padding:16px;font-family:NovaSans,sans-serif;background:#f4f4f4;color:#222;}"
-        ".ia-top{background:#222;color:#fff;padding:12px 16px;border-radius:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}"
-        ".ia-brand{font-size:18px;font-weight:bold;color:#fff;}"
-        ".ia-nav a{color:#93c5fd;margin-left:12px;font-size:13px;text-decoration:none;}"
-        ".ia-hero{background:#5c5c5c;color:#fff;padding:16px;border-radius:10px;margin-bottom:14px;}"
-        ".ia-wb{background:#fffbeb;color:#111;border-radius:8px;padding:10px 14px;margin-top:8px;}"
-        ".ia-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}"
-        ".ia-card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;}"
-        ".ia-card h3{margin:0 0 6px 0;font-size:15px;color:#1d4ed8;}"
-        ".ia-meta{font-size:12px;color:#475569;margin-bottom:6px;}"
-        "a{color:#2563eb;font-weight:bold;}"
-        "</style></head><body>"
-        "<div class='ia-top'><span class='ia-brand'>INTERNET ARCHIVE</span>"
-        "<span class='ia-nav'><a href='https://archive.org/'>Home</a>"
-        "<a href='https://archive.org/search?query=retro+software'>Software</a>"
-        "<a href='https://archive.org/search?query=mediatype%3Amovies'>Movies</a>"
-        "<a href='https://archive.org/search?query=mediatype%3Atexts'>Texts</a>"
-        "<a href='https://archive.org/search?query=mediatype%3Aaudio'>Audio</a></span></div>");
-
-    /* Form support (rendered in toolbar textbox bar + inline HTML5) */
-    sb_append(doc, CAP,
-        "<div class='ia-hero'><h2>Search the history of more than 1 trillion web pages &amp; digital collections</h2>"
-        "<div class='ia-wb'><b>Archive Search / Wayback Machine:</b> Type keywords or URL in the Textbox bar above and click Submit Query.</div>"
-        "<form action='https://archive.org/search'><input name='query' placeholder='Search Internet Archive or URL (e.g. dosbox, doom, books)...'/><button type='submit'>Search</button></form></div>");
-
-    /* Check if item details page or download directory */
-    const char *det = s_find_ci(app->url, "archive.org/details/");
-    int det_off = 20;
-    if (!det) { det = s_find_ci(app->url, "archive.org/download/"); det_off = 21; }
-    char qstr[192] = {0};
-    extract_query_param(app->url, "query", qstr, sizeof(qstr));
-    if (!qstr[0]) extract_query_param(app->url, "q", qstr, sizeof(qstr));
-
-    if (det) {
-        det += det_off;
-        char item_id[128]; size_t il = 0;
-        while (det[il] && det[il] != '/' && det[il] != '?' && det[il] != '#' && il + 1 < sizeof(item_id)) {
-            item_id[il] = det[il]; il++;
-        }
-        item_id[il] = '\0';
-        char murl[256];
-        s_copy(murl, "https://archive.org/metadata/", sizeof(murl));
-        s_cat(murl, item_id, sizeof(murl));
-        uint8_t *jb = NULL; size_t jl = 0; int jst = 0; char jerr[64] = {0};
-        if (g_api->http_get_fn(murl, &jb, &jl, &jst, jerr, sizeof(jerr)) && jb) {
-            char *js = (char *)g_api->malloc_fn(jl + 1);
-            if (js) {
-                m_cpy(js, jb, jl); js[jl] = '\0';
-                char title[192] = {0}, creator[128] = {0}, date[64] = {0}, mtype[64] = {0};
-                extract_json_str_after(js, NULL, "\"title\"", title, sizeof(title));
-                extract_json_str_after(js, NULL, "\"creator\"", creator, sizeof(creator));
-                extract_json_str_after(js, NULL, "\"date\"", date, sizeof(date));
-                extract_json_str_after(js, NULL, "\"mediatype\"", mtype, sizeof(mtype));
-                sb_append(doc, CAP, "<div class='ia-card'><h2>");
-                html_escape_cat(doc, CAP, title[0] ? title : item_id);
-                sb_append(doc, CAP, "</h2><p class='ia-meta'>Identifier: ");
-                html_escape_cat(doc, CAP, item_id);
-                if (creator[0]) { sb_append(doc, CAP, " &bull; Creator: "); html_escape_cat(doc, CAP, creator); }
-                if (mtype[0]) { sb_append(doc, CAP, " &bull; Type: "); html_escape_cat(doc, CAP, mtype); }
-                if (date[0]) { sb_append(doc, CAP, " &bull; Date: "); html_escape_cat(doc, CAP, date); }
-                sb_append(doc, CAP, "</p><img width='160' src='https://archive.org/services/img/");
-                html_escape_cat(doc, CAP, item_id);
-                sb_append(doc, CAP, "'/><h3>Downloadable Files (Click any file to save to C:\\Downloads\\)</h3><ul>");
-                const char *fcur = s_find(js, "\"files\"");
-                int fcnt = 0;
-                if (fcur) {
-                    const char *fend = s_find(fcur, "]");
-                    while (fcur && (!fend || fcur < fend) && fcnt < 24) {
-                        const char *fk = s_find(fcur, "\"name\"");
-                        if (!fk || (fend && fk >= fend)) break;
-                        const char *foe = s_find(fk, "}");
-                        char fname[160] = {0}, ffmt[64] = {0}, fsz[32] = {0};
-                        extract_json_str_after(fk, foe, "\"name\"", fname, sizeof(fname));
-                        extract_json_str_after(fk, foe, "\"format\"", ffmt, sizeof(ffmt));
-                        extract_json_str_after(fk, foe, "\"size\"", fsz, sizeof(fsz));
-                        if (fname[0] && fname[0] != '_' && !s_find_ci(fname, "_meta.xml") && !s_find_ci(fname, "_files.xml")) {
-                            sb_append(doc, CAP, "<li><a href='https://archive.org/download/");
-                            html_escape_cat(doc, CAP, item_id);
-                            sb_append(doc, CAP, "/");
-                            html_escape_cat(doc, CAP, fname);
-                            sb_append(doc, CAP, "'>");
-                            html_escape_cat(doc, CAP, fname);
-                            sb_append(doc, CAP, "</a>");
-                            if (ffmt[0] || fsz[0]) {
-                                sb_append(doc, CAP, " <span class='ia-meta'>(");
-                                if (ffmt[0]) html_escape_cat(doc, CAP, ffmt);
-                                if (fsz[0]) { sb_append(doc, CAP, " &bull; "); html_escape_cat(doc, CAP, fsz); sb_append(doc, CAP, " bytes"); }
-                                sb_append(doc, CAP, ")</span>");
-                            }
-                            sb_append(doc, CAP, "</li>");
-                            fcnt++;
-                        }
-                        fcur = foe ? (foe + 1) : NULL;
-                    }
-                }
-                if (fcnt == 0) sb_append(doc, CAP, "<li>No public downloadable files parsed from metadata.</li>");
-                sb_append(doc, CAP, "</ul><p><a href='https://archive.org/download/");
-                html_escape_cat(doc, CAP, item_id);
-                sb_append(doc, CAP, "/'>Browse Item Directory</a> &nbsp;|&nbsp; <a href='novaos://downloads'>Open Downloads Folder</a> &nbsp;|&nbsp; <a href='https://archive.org/'>Back to Internet Archive Home</a></p></div>");
-                g_api->free_fn(js);
-            }
-            g_api->free_fn(jb);
-        }
-    } else {
-        /* If user typed a URL/domain cleanly, also query Wayback Machine availability! */
-        if (qstr[0] && s_find(qstr, ".")) {
-            char eq[192], wurl[320];
-            url_encode(qstr, eq, sizeof(eq));
-            s_copy(wurl, "https://archive.org/wayback/available?url=", sizeof(wurl));
-            s_cat(wurl, eq, sizeof(wurl));
-            uint8_t *wb = NULL; size_t wl = 0; int wst = 0; char werr[64] = {0};
-            if (g_api->http_get_fn(wurl, &wb, &wl, &wst, werr, sizeof(werr)) && wb) {
-                char *ws = (char *)g_api->malloc_fn(wl + 1);
-                if (ws) {
-                    m_cpy(ws, wb, wl); ws[wl] = '\0';
-                    char snap[256] = {0}, ts[32] = {0};
-                    extract_json_str_after(ws, NULL, "\"url\"", snap, sizeof(snap));
-                    extract_json_str_after(ws, NULL, "\"timestamp\"", ts, sizeof(ts));
-                    if (snap[0]) {
-                        sb_append(doc, CAP, "<div class='ia-card'><h3>Wayback Machine Snapshot Found</h3><p class='ia-meta'>Timestamp: ");
-                        html_escape_cat(doc, CAP, ts);
-                        sb_append(doc, CAP, "</p><p><a href='");
-                        html_escape_cat(doc, CAP, snap);
-                        sb_append(doc, CAP, "'>Open Archived Snapshot</a></p></div><br/>");
-                    }
-                    g_api->free_fn(ws);
-                }
-                g_api->free_fn(wb);
-            }
-        }
-        char api[384], eq[192];
-        if (qstr[0]) {
-            url_encode(qstr, eq, sizeof(eq));
-            s_copy(api, "https://archive.org/advancedsearch.php?q=", sizeof(api));
-            s_cat(api, eq, sizeof(api));
-            s_cat(api, "&fl[]=identifier,title,mediatype,creator&sort[]=downloads+desc&rows=12&output=json", sizeof(api));
-        } else {
-            s_copy(api, "https://archive.org/advancedsearch.php?q=mediatype:(texts+OR+movies+OR+software)&fl[]=identifier,title,mediatype,creator&sort[]=downloads+desc&rows=12&output=json", sizeof(api));
-        }
-        uint8_t *jb = NULL; size_t jl = 0; int jst = 0; char jerr[64] = {0};
-        if (g_api->http_get_fn(api, &jb, &jl, &jst, jerr, sizeof(jerr)) && jb) {
-            char *js = (char *)g_api->malloc_fn(jl + 1);
-            if (js) {
-                m_cpy(js, jb, jl); js[jl] = '\0';
-                sb_append(doc, CAP, qstr[0] ? "<h2>Search Results</h2><div class='ia-grid'>" : "<h2>Featured &amp; Popular Collections</h2><div class='ia-grid'>");
-                const char *cur = s_find(js, "\"docs\"");
-                if (!cur) cur = js;
-                int cnt = 0;
-                while (cur && cnt < 12) {
-                    const char *id_k = s_find(cur, "\"identifier\"");
-                    if (!id_k) break;
-                    const char *obj_end = s_find(id_k, "}");
-                    char id[96] = {0}, ttl[160] = {0}, mt[48] = {0}, cr[96] = {0};
-                    extract_json_str_after(id_k, obj_end, "\"identifier\"", id, sizeof(id));
-                    extract_json_str_after(id_k, obj_end, "\"title\"", ttl, sizeof(ttl));
-                    extract_json_str_after(id_k, obj_end, "\"mediatype\"", mt, sizeof(mt));
-                    extract_json_str_after(id_k, obj_end, "\"creator\"", cr, sizeof(cr));
-                    if (id[0]) {
-                        sb_append(doc, CAP, "<div class='ia-card'><h3><a href='https://archive.org/details/");
-                        html_escape_cat(doc, CAP, id);
-                        sb_append(doc, CAP, "'>");
-                        html_escape_cat(doc, CAP, ttl[0] ? ttl : id);
-                        sb_append(doc, CAP, "</a></h3><p class='ia-meta'>");
-                        if (mt[0]) { html_escape_cat(doc, CAP, mt); sb_append(doc, CAP, " &bull; "); }
-                        html_escape_cat(doc, CAP, cr[0] ? cr : id);
-                        sb_append(doc, CAP, "</p></div>");
-                        cnt++;
-                    }
-                    cur = obj_end ? (obj_end + 1) : NULL;
-                }
-                sb_append(doc, CAP, "</div>");
-                g_api->free_fn(js);
-            }
-            g_api->free_fn(jb);
-        }
-    }
-    sb_append(doc, CAP, "</body></html>");
-    g_api->free_fn(*html_io);
-    *html_io = doc;
-    *len_io = s_len(doc);
-    app->js_exec_cnt++;
-    return true;
-}
-
-static bool chrome_synthesize_github(ChromeApp *app, char **html_io, size_t *len_io) {
-    if (!app || !html_io || !g_api || !g_api->http_get_fn) return false;
-    const char *gh = s_find_ci(app->url, "github.com/");
-    if (!gh) return false;
-    const char *p = gh + 11;
-    char owner[80] = {0}, repo[80] = {0};
-    size_t ol = 0, rl = 0;
-    while (p[ol] && p[ol] != '/' && p[ol] != '?' && p[ol] != '#' && ol + 1 < sizeof(owner)) { owner[ol] = p[ol]; ol++; }
-    owner[ol] = '\0';
-    if (!owner[0]) return false;
-    if (p[ol] == '/') {
-        const char *rp = p + ol + 1;
-        while (rp[rl] && rp[rl] != '/' && rp[rl] != '?' && rp[rl] != '#' && rl + 1 < sizeof(repo)) { repo[rl] = rp[rl]; rl++; }
-        repo[rl] = '\0';
-    }
-    const size_t CAP = 65536;
-    char *doc = (char *)g_api->malloc_fn(CAP);
-    if (!doc) return false;
-    doc[0] = '\0';
-    sb_append(doc, CAP,
-        "<!DOCTYPE html><html><head><title>GitHub - Nova Chrome</title><style>"
-        "body{margin:0;padding:16px;font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#e6edf3;}"
-        ".gh-top{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}"
-        ".gh-card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px;margin-bottom:12px;}"
-        "h1,h2,h3{margin:0 0 8px 0;color:#f0f6fc;} a{color:#58a6ff;font-weight:bold;text-decoration:none;}"
-        "</style></head><body><div class='gh-top'><b>GitHub &bull; Nova Chrome</b>"
-        "<span><a href='https://github.com/aidaninvents/Nova-OS'>My GitHub (Nova-OS)</a> &nbsp;|&nbsp; <a href='novaos://downloads'>Downloads</a></span></div>");
-
-    if (repo[0]) {
-        char rapi[240];
-        s_copy(rapi, "https://api.github.com/repos/", sizeof(rapi));
-        s_cat(rapi, owner, sizeof(rapi)); s_cat(rapi, "/", sizeof(rapi)); s_cat(rapi, repo, sizeof(rapi));
-        char desc[192] = {0}, defbr[48] = {0};
-        s_copy(defbr, "main", sizeof(defbr));
-        uint8_t *jb = NULL; size_t jl = 0; int st = 0; char err[64] = {0};
-        if (g_api->http_get_fn(rapi, &jb, &jl, &st, err, sizeof(err)) && jb) {
-            char *js = (char *)g_api->malloc_fn(jl + 1);
-            if (js) {
-                m_cpy(js, jb, jl); js[jl] = '\0';
-                extract_json_str_after(js, NULL, "\"description\"", desc, sizeof(desc));
-                extract_json_str_after(js, NULL, "\"default_branch\"", defbr, sizeof(defbr));
-                g_api->free_fn(js);
-            }
-            g_api->free_fn(jb);
-        }
-        sb_append(doc, CAP, "<div class='gh-card'><h2>");
-        html_escape_cat(doc, CAP, owner); sb_append(doc, CAP, "/"); html_escape_cat(doc, CAP, repo);
-        sb_append(doc, CAP, "</h2>");
-        if (desc[0]) { sb_append(doc, CAP, "<p>"); html_escape_cat(doc, CAP, desc); sb_append(doc, CAP, "</p>"); }
-        sb_append(doc, CAP, "<p><a href='https://github.com/");
-        html_escape_cat(doc, CAP, owner); sb_append(doc, CAP, "/"); html_escape_cat(doc, CAP, repo);
-        sb_append(doc, CAP, "/archive/refs/heads/"); html_escape_cat(doc, CAP, defbr[0] ? defbr : "main");
-        sb_append(doc, CAP, ".zip'>Download Source ZIP ("); html_escape_cat(doc, CAP, defbr[0] ? defbr : "main");
-        sb_append(doc, CAP, ")</a></p></div>");
-
-        char rel_api[256];
-        s_copy(rel_api, rapi, sizeof(rel_api));
-        s_cat(rel_api, "/releases?per_page=5", sizeof(rel_api));
-        uint8_t *rb = NULL; size_t rl2 = 0; int rst = 0;
-        if (g_api->http_get_fn(rel_api, &rb, &rl2, &rst, err, sizeof(err)) && rb) {
-            char *rjs = (char *)g_api->malloc_fn(rl2 + 1);
-            if (rjs) {
-                m_cpy(rjs, rb, rl2); rjs[rl2] = '\0';
-                sb_append(doc, CAP, "<div class='gh-card'><h3>Release Assets (Click to Download to C:\\Downloads\\)</h3><ul>");
-                const char *cur = rjs;
-                int acnt = 0;
-                while (cur && acnt < 25) {
-                    const char *dlk = s_find(cur, "\"browser_download_url\"");
-                    if (!dlk) break;
-                    char durl[256] = {0};
-                    extract_json_str_after(dlk, NULL, "\"browser_download_url\"", durl, sizeof(durl));
-                    if (durl[0]) {
-                        const char *fn = durl;
-                        for (const char *q = durl; *q; q++) if (*q == '/') fn = q + 1;
-                        sb_append(doc, CAP, "<li><a href='");
-                        html_escape_cat(doc, CAP, durl);
-                        sb_append(doc, CAP, "'>");
-                        html_escape_cat(doc, CAP, fn);
-                        sb_append(doc, CAP, "</a></li>");
-                        acnt++;
-                    }
-                    cur = dlk + 22;
-                }
-                if (acnt == 0) sb_append(doc, CAP, "<li>No release binary assets found. Use Source ZIP above.</li>");
-                sb_append(doc, CAP, "</ul></div>");
-                g_api->free_fn(rjs);
-            }
-            g_api->free_fn(rb);
-        }
-    } else {
-        char uapi[240];
-        s_copy(uapi, "https://api.github.com/users/", sizeof(uapi));
-        s_cat(uapi, owner, sizeof(uapi));
-        s_cat(uapi, "/repos?sort=updated&per_page=10", sizeof(uapi));
-        sb_append(doc, CAP, "<div class='gh-card'><h2>Repositories by ");
-        html_escape_cat(doc, CAP, owner);
-        sb_append(doc, CAP, "</h2><ul>");
-        uint8_t *ub = NULL; size_t ul2 = 0; int ust = 0; char err[64] = {0};
-        if (g_api->http_get_fn(uapi, &ub, &ul2, &ust, err, sizeof(err)) && ub) {
-            char *ujs = (char *)g_api->malloc_fn(ul2 + 1);
-            if (ujs) {
-                m_cpy(ujs, ub, ul2); ujs[ul2] = '\0';
-                const char *cur = ujs; int cnt = 0;
-                while (cur && cnt < 10) {
-                    const char *fk = s_find(cur, "\"full_name\"");
-                    if (!fk) break;
-                    char fulln[160] = {0};
-                    extract_json_str_after(fk, NULL, "\"full_name\"", fulln, sizeof(fulln));
-                    if (fulln[0]) {
-                        sb_append(doc, CAP, "<li><a href='https://github.com/");
-                        html_escape_cat(doc, CAP, fulln);
-                        sb_append(doc, CAP, "'>");
-                        html_escape_cat(doc, CAP, fulln);
-                        sb_append(doc, CAP, "</a></li>");
-                        cnt++;
-                    }
-                    cur = fk + 12;
-                }
-                g_api->free_fn(ujs);
-            }
-            g_api->free_fn(ub);
-        }
-        sb_append(doc, CAP, "</ul></div>");
-    }
-    sb_append(doc, CAP, "</body></html>");
-    if (*html_io) g_api->free_fn(*html_io);
-    *html_io = doc;
-    *len_io = s_len(doc);
-    app->js_exec_cnt++;
-    return true;
-}
-
 static bool chrome_download_file(ChromeApp *app, const char *url, const char *hint_name) {
     if (!app || !url || !*url || !g_api || !g_api->app_ctl_fn) return false;
     (void)hint_name;
@@ -2177,7 +1854,7 @@ static bool chrome_download_file(ChromeApp *app, const char *url, const char *hi
 static void chrome_open_sysreq_page(ChromeApp *app) {
     char specs[256] = {0};
     if (g_api && g_api->app_ctl_fn) g_api->app_ctl_fn("sys_specs", "", specs, sizeof(specs));
-    char ram_s[24] = "512", cpu_s[80] = "x86_64", arch_s[24] = "x64", build_s[32] = "27600.2",
+    char ram_s[24] = "512", cpu_s[80] = "x86_64", arch_s[24] = "x64", build_s[32] = "27700.0",
          dsk_s[24] = "512", dfree_s[24] = "400", tpm_s[32] = "None Required";
     const char *sp = specs;
     while (*sp) {
@@ -2196,7 +1873,7 @@ static void chrome_open_sysreq_page(ChromeApp *app) {
         else if (s_cmp(k, "tpm") == 0) s_copy(tpm_s, v, sizeof(tpm_s));
     }
 
-    char next_ver[32] = "27600.2";
+    char next_ver[32] = "27700.0";
     char min_ram[32] = "256 MB";
     char min_cpu[96] = "1-Core x86 / x86_64 (SSE2)";
     char tpm_req[48] = "None Required";
@@ -2330,9 +2007,6 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
             }
         } else {
             s_copy(app->title, "Nova Chrome", sizeof(app->title));
-            if (!chrome_synthesize_archive_org(app, &html, &rlen)) {
-                chrome_synthesize_github(app, &html, &rlen);
-            }
             g_lh_fetch_cnt = 0;
             parse_html_dom(app, app->url, html, rlen);
             g_lh_fetch_cnt = 0;
@@ -2517,15 +2191,7 @@ static void chrome_navigate_now(ChromeApp *app, const char *url) {
 
     app->is_youtube = (s_find_ci(app->url, "youtube.com") != NULL || s_find_ci(app->url, "youtu.be") != NULL);
 
-    if (app->is_youtube && (s_cmp(app->url, "https://www.youtube.com/") == 0 || s_cmp(app->url, "https://www.youtube.com") == 0)) {
-        app->loading = false;
-        app->load_pct = 100;
-        app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
-        yt_build_home_dom(app, false);
-        return;
-    }
-
-    if (!app->is_youtube && app->use_live_web) {
+    if (app->use_live_web) {
         if (web_open_live(app, app->url)) {
             app->loading = false;
             app->load_pct = 100;
@@ -2733,18 +2399,18 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     g_api->draw_button_fn(bx + bw - 74, by + 38, 62, 30, "Go", true, mx, my);
 
     /* Quick Bookmarks + Live Web / JS / Elements Toggle */
-    g_api->draw_button_fn(bx + 10,  by + 74, 68,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 82,  by + 74, 80,  26, "Watch Demo", app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 166, by + 74, 70,  26, "Archive",    false, mx, my);
-    g_api->draw_button_fn(bx + 240, by + 74, 72,  26, "My GitHub",  false, mx, my);
-    g_api->draw_button_fn(bx + 316, by + 74, 66,  26, "Google",     false, mx, my);
-    g_api->draw_button_fn(bx + 386, by + 74, 76,  26, "Downloads",  false, mx, my);
-    g_api->draw_button_fn(bx + 466, by + 74, 88,  26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
-    g_api->draw_button_fn(bx + 558, by + 74, 62,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
-    g_api->draw_button_fn(bx + 624, by + 74, 60,  26, "JS Test",    false, mx, my);
-    g_api->draw_button_fn(bx + 688, by + 74, 86,  26, app->show_dom_mode ? "View: DOM" : "View: Live", app->show_dom_mode, mx, my);
-    g_api->draw_button_fn(bx + bw - 126, by + 74, 54, 26, "^ Pg",  false, mx, my);
-    g_api->draw_button_fn(bx + bw - 68,  by + 74, 56, 26, "v Pg",  false, mx, my);
+    g_api->draw_button_fn(bx + 10,  by + 74, 70,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
+    g_api->draw_button_fn(bx + 84,  by + 74, 92,  26, "Watch Demo", app->player.active, mx, my);
+    g_api->draw_button_fn(bx + 180, by + 74, 66,  26, "Archive",    false, mx, my);
+    g_api->draw_button_fn(bx + 250, by + 74, 84,  26, "My GitHub",  false, mx, my);
+    g_api->draw_button_fn(bx + 338, by + 74, 66,  26, "Google",     false, mx, my);
+    g_api->draw_button_fn(bx + 408, by + 74, 88,  26, "Downloads",  false, mx, my);
+    g_api->draw_button_fn(bx + 500, by + 74, 88,  26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
+    g_api->draw_button_fn(bx + 592, by + 74, 62,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
+    g_api->draw_button_fn(bx + 658, by + 74, 64,  26, "JS Test",    false, mx, my);
+    g_api->draw_button_fn(bx + 726, by + 74, 86,  26, app->show_dom_mode ? "View: DOM" : "View: Live", app->show_dom_mode, mx, my);
+    g_api->draw_button_fn(bx + bw - 122, by + 74, 54, 26, "^ Pg",  false, mx, my);
+    g_api->draw_button_fn(bx + bw - 64,  by + 74, 54, 26, "v Pg",  false, mx, my);
 
     /* Animated Loading Progress Bar */
     uint64_t now_ms = g_api->timer_ms_fn();
@@ -3119,33 +2785,33 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
 
     app->url_focus = pt_in(ev->mx, ev->my, bx + 84, by + 38, bw - 166, 30);
 
-    if (pt_in(ev->mx, ev->my, bx + 10,  by + 74, 68,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 82,  by + 74, 80,  26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 166, by + 74, 70,  26)) { chrome_navigate(app, "https://archive.org/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 240, by + 74, 72,  26)) { chrome_navigate(app, "https://github.com/aidaninvents/Nova-OS", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 316, by + 74, 66,  26)) { chrome_navigate(app, "https://www.google.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 386, by + 74, 76,  26)) { chrome_navigate(app, "novaos://downloads", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 466, by + 74, 88,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 10,  by + 74, 70,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 84,  by + 74, 92,  26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 180, by + 74, 66,  26)) { chrome_navigate(app, "https://archive.org/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 250, by + 74, 84,  26)) { chrome_navigate(app, "https://github.com/aidaninvents/Nova-OS", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 338, by + 74, 66,  26)) { chrome_navigate(app, "https://www.google.com/", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 408, by + 74, 88,  26)) { chrome_navigate(app, "novaos://downloads", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 500, by + 74, 88,  26)) {
         app->use_live_web = !app->use_live_web;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 558, by + 74, 62,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 592, by + 74, 62,  26)) {
         app->js_enabled = !app->js_enabled;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 624, by + 74, 60,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 658, by + 74, 64,  26)) {
         chrome_navigate(app, "chrome://js", true);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 688, by + 74, 86,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 726, by + 74, 86,  26)) {
         app->show_dom_mode = !app->show_dom_mode;
         app->scroll = 0;
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + bw - 126, by + 74, 54, 26)) { app->scroll = (app->scroll > 220) ? app->scroll - 220 : 0; return; }
-    if (pt_in(ev->mx, ev->my, bx + bw - 68,  by + 74, 56, 26)) { app->scroll += 220; return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 122, by + 74, 54, 26)) { app->scroll = (app->scroll > 220) ? app->scroll - 220 : 0; return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 64,  by + 74, 54, 26)) { app->scroll += 220; return; }
 
     int vx = bx + 8, vy = by + 112, vw = bw - 16, vh = bh - 120;
     if (!pt_in(ev->mx, ev->my, vx, vy, vw, vh)) return;
@@ -3350,15 +3016,11 @@ void app_main(const NovaAppApi *api, const char *arg) {
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
     g_app->url_len = (int)s_len(g_app->url);
-    if (s_cmp(g_app->url, "https://www.youtube.com/") == 0) {
-        g_app->is_youtube = true;
-        yt_build_home_dom(g_app, false);
-    } else {
-        s_copy(g_app->status, "Loading 20% • Connecting...", sizeof(g_app->status));
-        s_copy(g_app->pending_nav, g_app->url, sizeof(g_app->pending_nav));
-        g_app->nav_phase = 1;
-        g_app->loading = true;
-        g_app->load_pct = 20;
-    }
+    g_app->is_youtube = (s_find_ci(g_app->url, "youtube.com") != NULL || s_find_ci(g_app->url, "youtu.be") != NULL);
+    s_copy(g_app->status, "Loading 20% • Connecting...", sizeof(g_app->status));
+    s_copy(g_app->pending_nav, g_app->url, sizeof(g_app->pending_nav));
+    g_app->nav_phase = 1;
+    g_app->loading = true;
+    g_app->load_pct = 20;
     api->win_create_fn("chrome", "Nova Chrome (.NOSP) - Bare-Metal HTML5 + ES2023", 960, 650, g_app, chrome_render, chrome_ev, chrome_close);
 }

@@ -675,10 +675,10 @@ static uint8_t *decode_chunked(const uint8_t *raw, size_t rlen, size_t *out_len)
     return out;
 }
 
-static size_t parse_clen(const char *s) {
-    size_t v = 0;
+static uint64_t parse_clen(const char *s) {
+    uint64_t v = 0;
     while (*s == ' ' || *s == '\t') s++;
-    while (*s >= '0' && *s <= '9') { v = v * 10U + (size_t)(*s - '0'); s++; }
+    while (*s >= '0' && *s <= '9') { v = v * 10ULL + (uint64_t)(*s - '0'); s++; }
     return v;
 }
 
@@ -794,7 +794,7 @@ static bool http_req_once(const char *method, const char *url,
                     size_t hl = (size_t)(he - (const char *)raw) + 4;
                     for (const char *p = (const char *)raw; p < he; ) {
                         if (strncasecmp(p, "Content-Length:", 15) == 0) {
-                            expected_total = hl + parse_clen(p + 15);
+                            expected_total = hl + (size_t)parse_clen(p + 15);
                         } else if (strncasecmp(p, "Transfer-Encoding:", 18) == 0 && strstr(p, "chunked") && strstr(p, "chunked") < he) {
                             is_chunked_rx = true;
                         }
@@ -816,8 +816,9 @@ static bool http_req_once(const char *method, const char *url,
         uint8_t *tmp = malloc(4096);
         if (!tmp) { tcp_close(); snprintf(err_out, esz, "OOM HTTP rx"); return false; }
         size_t expected_total = 0;
+        int first_to = (strcmp(host, "10.0.2.2") == 0) ? 30000 : 12000;
         for (;;) {
-            int n = tcp_read_raw(tmp, 4096, raw_len > 0 ? 2500 : 8000);
+            int n = tcp_read_raw(tmp, 4096, raw_len > 0 ? 5000 : first_to);
             if (n <= 0) break;
             if (raw_len + (size_t)n + 1 > MAX_HTTP_BYTES) break;
             if (raw_len + (size_t)n + 1 > raw_cap) {
@@ -837,7 +838,7 @@ static bool http_req_once(const char *method, const char *url,
                     size_t hl = (size_t)(he - (const char *)raw) + 4;
                     for (const char *p = (const char *)raw; p < he; ) {
                         if (strncasecmp(p, "Content-Length:", 15) == 0) {
-                            expected_total = hl + parse_clen(p + 15);
+                            expected_total = hl + (size_t)parse_clen(p + 15);
                         }
                         const char *nl = strstr(p, "\r\n");
                         if (!nl || nl >= he) break;
@@ -1039,7 +1040,7 @@ typedef struct {
     size_t   rem;
 } StreamChunkState;
 
-static bool stream_chunked_push(FatWriteStream *fst, StreamChunkState *cs, const uint8_t *buf, size_t len, size_t *written) {
+static bool stream_chunked_push(FatWriteStream *fst, StreamChunkState *cs, const uint8_t *buf, size_t len, uint64_t *written) {
     size_t i = 0;
     while (i < len && cs->state != 4) {
         if (cs->state == 0) {
@@ -1057,7 +1058,7 @@ static bool stream_chunked_push(FatWriteStream *fst, StreamChunkState *cs, const
             size_t avail = len - i;
             size_t take = (avail < cs->rem) ? avail : cs->rem;
             if (!vfs_stream_write(fst, buf + i, take)) return false;
-            *written += take;
+            *written += (uint64_t)take;
             i += take;
             cs->rem -= take;
             if (cs->rem == 0) cs->state = 2;
@@ -1074,7 +1075,7 @@ static bool stream_chunked_push(FatWriteStream *fst, StreamChunkState *cs, const
 
 static bool http_stream_once(const char *req_url, const char *orig_url, const char *dest_override,
                              char *redir_out, size_t rsz, int *status_out,
-                             char *saved_out, size_t ssz, size_t *bytes_out,
+                             char *saved_out, size_t ssz, uint64_t *bytes_out,
                              NetProgressFn prog, void *ud, char *err_out, size_t esz) {
     bool is_https = false;
     char host[160], path[1024];
@@ -1164,7 +1165,7 @@ static bool http_stream_once(const char *req_url, const char *orig_url, const ch
     if (sp) code = atoi(sp + 1);
     if (status_out) *status_out = code;
     if (redir_out && rsz > 0) redir_out[0] = '\0';
-    size_t content_len = 0;
+    uint64_t content_len = 0;
     bool has_clen = false, chunked = false;
     for (const char *p = hdr; p && *p; ) {
         const char *eol = strstr(p, "\r\n");
@@ -1218,12 +1219,12 @@ static bool http_stream_once(const char *req_url, const char *orig_url, const ch
     }
 
     StreamChunkState cs = {0};
-    size_t written = 0;
+    uint64_t written = 0;
     bool write_ok = true;
     size_t rem_hdr = hlen - hdr_end_pos;
     if (rem_hdr > 0) {
         if (chunked) write_ok = stream_chunked_push(&fst, &cs, hbuf + hdr_end_pos, rem_hdr, &written);
-        else { write_ok = vfs_stream_write(&fst, hbuf + hdr_end_pos, rem_hdr); written += rem_hdr; }
+        else { write_ok = vfs_stream_write(&fst, hbuf + hdr_end_pos, rem_hdr); written += (uint64_t)rem_hdr; }
     }
     free(hbuf);
     if (prog) prog(written, content_len, ud);
@@ -1235,9 +1236,9 @@ static bool http_stream_once(const char *req_url, const char *orig_url, const ch
         if (chunked) write_ok = stream_chunked_push(&fst, &cs, rx, (size_t)n, &written);
         else {
             size_t take = (size_t)n;
-            if (has_clen && written + take > content_len) take = content_len - written;
+            if (has_clen && written + (uint64_t)take > content_len) take = (size_t)(content_len - written);
             write_ok = vfs_stream_write(&fst, rx, take);
-            written += take;
+            written += (uint64_t)take;
         }
         if (prog) prog(written, content_len, ud);
     }
@@ -1251,12 +1252,12 @@ static bool http_stream_once(const char *req_url, const char *orig_url, const ch
     }
     if (saved_out && ssz > 0) snprintf(saved_out, ssz, "%s", dst_path);
     if (bytes_out) *bytes_out = written;
-    serial_printf("[DOWNLOAD] Saved %s (%u bytes)\n", dst_path, (unsigned)written);
+    serial_printf("[DOWNLOAD] Saved %s (%u MB)\n", dst_path, (unsigned)(written >> 20));
     return true;
 }
 
 bool net_http_download_to_vfs(const char *url, const char *dest_path_or_null,
-                              char *saved_path_out, size_t ssz, size_t *bytes_out,
+                              char *saved_path_out, size_t ssz, uint64_t *bytes_out,
                               NetProgressFn prog, void *ud, char *err_out, size_t esz) {
     if (!url || !*url) { snprintf(err_out, esz, "Empty URL"); return false; }
 
@@ -1272,6 +1273,7 @@ bool net_http_download_to_vfs(const char *url, const char *dest_path_or_null,
                                        saved_path_out, ssz, bytes_out, prog, ud, err_out, esz);
             free(enc); free(relay_url);
             if (ok && st >= 200 && st < 400) return true;
+            if (!ok && st >= 200 && st < 400) return false;
         } else {
             free(enc); free(relay_url);
         }
