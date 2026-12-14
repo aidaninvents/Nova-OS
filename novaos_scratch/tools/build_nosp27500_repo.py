@@ -1343,7 +1343,10 @@ def main():
         ("27600.1",     "27600.1 (Beta 7 JS Fix)",    "2027-01-31", True),
         ("27600.2",     "27600.2 (Beta 7.2 Chrome)",  "2027-01-31", True),
         ("27700",       "27700 (2.00 Beta 8)",        "2027-02-28", True),
-        ("27800",       "27800 (2.00 Final Beta)",    "2027-03-31", True),
+        ("27800",       "27800 (2.00 Beta 9)",        "2027-03-31", True),
+        ("27900",       "27900 (2.00 Final Beta)",    "2027-04-30", True),
+        ("28000",       "28000 (2.00 RTM)",           "2027-06-30", True),
+        ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-06-30", True),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1354,13 +1357,13 @@ def main():
             "version": ver,
             "label": lbl,
             "eol_date": eol_d,
-            "max_target": "27800",
+            "max_target": "28000.1",
             "package_id": pkg_id,
-            "nosp_filename": "Chrome.NOSP" if has_nosp else "",
-            "nosp_url": chrome_url if has_nosp else "",
-            "nosp_url_x86": chrome32_url if has_nosp else "",
-            "kernel_url": kern_urls.get(ver, k278_url if ver == "27800" else (k277_url if ver.startswith("27") else k103_url)),
-            "kernel_url_x86": kern32_urls.get(ver, k278_url32 if ver == "27800" else (k277_url32 if ver.startswith("27") else k103_url32)),
+            "nosp_filename": "Mail.NOSP" if ver == "28000.1" else ("Chrome.NOSP" if has_nosp else ""),
+            "nosp_url": upd1_url if ver == "28000.1" else (chrome_url if has_nosp else ""),
+            "nosp_url_x86": upd1_url if ver == "28000.1" else (chrome32_url if has_nosp else ""),
+            "kernel_url": kern_urls.get(ver, k2801_url if ver in ("28000", "28000.1") else (k279_url if ver == "27900" else (k278_url if ver == "27800" else (k277_url if ver.startswith("27") else k103_url)))),
+            "kernel_url_x86": kern32_urls.get(ver, k2801_url32 if ver in ("28000", "28000.1") else (k279_url32 if ver == "27900" else (k278_url32 if ver == "27800" else (k277_url32 if ver.startswith("27") else k103_url32)))),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
@@ -1369,7 +1372,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
+        "28000.1", "28000", "27900", "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -1379,11 +1382,11 @@ def main():
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
-        "security_month": "2026-12-P10",
+        "security_month": "2026-12-P12",
         "server_date": today.isoformat(),
         "min_supported": "1.00",
-        "max_installable_build": "27800",
-        "next_version": "27800",
+        "max_installable_build": "28000.1",
+        "next_version": "28000.1",
         "min_ram": "256 MB",
         "min_cpu": "1-Core x86 / x86_64 (SSE2)",
         "tpm_required": "None Required",
@@ -1418,6 +1421,24 @@ def main():
     notifs = {
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
+            {
+                "id": "nova-28000-1-ota-release",
+                "target": "all",
+                "type": "feature",
+                "title": "Nova OS 2.00.1 (28000.1 — 30 MB Update) Ready",
+                "message": "Extra fonts, MB/GB download progress bar, dynamic I-beam/Hand/Loading cursors, non-freezing app launch, and Mail.NOSP (Gmail/Outlook). Open Settings -> Update.",
+                "action": "update",
+                "action_label": "Update Now?",
+            },
+            {
+                "id": "nova-27900-final-beta-release",
+                "target": "all",
+                "type": "feature",
+                "title": "Nova OS 2.00 Final Beta (Build 27900) Is Here",
+                "message": "Intel HD Audio + HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, NovaServer.exe, setup.exe & .deb launcher.",
+                "action": "update",
+                "action_label": "Update Now?",
+            },
             {
                 "id": "nova-27800-final-beta-release",
                 "target": "all",
