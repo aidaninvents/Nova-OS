@@ -24,6 +24,7 @@ static int  g_switcher_idx = 0;
 static uint64_t g_switcher_until = 0;
 static int  g_ctx_x = 0, g_ctx_y = 0;
 static bool g_act_banner = true;
+static uint64_t g_last_input_ms = 0;
 
 void ui_lock_screen(void) {
     g_locked = true;
@@ -35,7 +36,7 @@ void ui_lock_screen(void) {
     memset(&g_lock_pin_in, 0, sizeof(g_lock_pin_in));
     g_lock_pin_in.password = true;
     g_lock_pin_in.focused = true;
-    snprintf(g_lock_pin_in.placeholder, sizeof(g_lock_pin_in.placeholder), "Enter PIN...");
+    snprintf(g_lock_pin_in.placeholder, sizeof(g_lock_pin_in.placeholder), "Enter Passcode / PIN...");
 }
 
 static uint32_t active_accent(void) {
@@ -162,8 +163,50 @@ static void draw_aero_gloss(int x, int y, int w, int h, int r_top) {
     if (h > 10 && w > 8) gfx_fill_rect_alpha(x + 3, y + h - 2, w - 6, 1, 0x2EFFFFFFU);
 }
 
+static bool draw_custom_badge(const char *id, int x, int y, int sz) {
+    struct BadgeDef { const char *id; uint32_t bg; const char *glyph; };
+    static const struct BadgeDef defs[] = {
+        {"musicplayer", 0xFFDB2777U, "M"},
+        {"sudoku",      0xFF2563EBU, "9"},
+        {"memory",      0xFF8B5CF6U, "MM"},
+        {"pomodoro",    0xFFEA580CU, "25"},
+        {"sysbench",    0xFF059669U, "NB"},
+        {"piano",       0xFF0F172AU, "P"},
+        {"mail",        0xFF0284C7U, "@"},
+        {"calendar",    0xFF0284C7U, "31"},
+        {"colorstudio", 0xFFEC4899U, "CS"},
+        {"snake",       0xFF16A34AU, "S"},
+        {"game2048",    0xFFD97706U, "2K"},
+        {"tictactoe",   0xFF4F46E5U, "#"},
+        {"converter",   0xFF0891B2U, "="},
+        {"mines",       0xFF475569U, "*"},
+    };
+    for (int i = 0; i < (int)(sizeof(defs) / sizeof(defs[0])); i++) {
+        if (strcmp(id, defs[i].id) == 0) {
+            int rad = (sz >= 40) ? 14 : 7;
+            gfx_fill_round_rect(x, y, sz, sz, rad, defs[i].bg);
+            gfx_fill_round_rect_ex(x + 2, y + 2, sz - 4, sz / 2 - 2, rad - 2, 0, 0x38FFFFFFU);
+            gfx_stroke_round_rect(x, y, sz, sz, rad, 0x80FFFFFFU);
+            int fid = (sz >= 40) ? FONT_22_BLD : FONT_14_BLD;
+            int gw = gfx_measure_text(fid, defs[i].glyph);
+            int gy = y + (sz - ((sz >= 40) ? 22 : 14)) / 2;
+            gfx_draw_text(fid, x + (sz - gw) / 2, gy, 0xFFFFFFFFU, defs[i].glyph);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void ui_draw_app_icon(const char *app_id, int x, int y, int sz) {
+    if (app_id && draw_custom_badge(app_id, x, y, sz)) return;
+    const NovaImg *ic = (sz >= 40) ? gfx_icon_56(app_id) : gfx_icon_28(app_id);
+    if (ic) gfx_draw_img(ic, x, y);
+}
+
 void ui_draw_input(const UiInput *in, int x, int y, int w, int h, bool dark) {
     uint32_t bg = g_state.aero ? (dark ? 0xC21E293BU : 0xD8FFFFFFU) : (dark ? 0xFF1E293BU : 0xFFFFFFFFU);
+    int imx = 0, imy = 0, imb = 0; input_get_mouse(&imx, &imy, &imb);
+    if (pt_in_rect(imx, imy, x, y, w, h)) gfx_set_cursor(CURSOR_IBEAM);
     uint32_t brd = in->focused ? 0xFF0078D4U : (g_state.aero ? 0x8CFFFFFFU : (dark ? 0xFF475569U : 0xFFCBD5E1U));
     gfx_fill_round_rect(x, y, w, h, 7, bg);
     if (g_state.aero) gfx_fill_rect_alpha(x + 6, y + 1, w - 12, 1, 0x60FFFFFFU);
@@ -194,6 +237,7 @@ void ui_draw_input(const UiInput *in, int x, int y, int w, int h, bool dark) {
 
 bool ui_draw_button(int x, int y, int w, int h, const char *label, bool primary, bool dark, int mx, int my) {
     bool hov = pt_in_rect(mx, my, x, y, w, h);
+    if (hov) gfx_set_cursor(CURSOR_HAND);
     uint32_t acc = active_accent();
     uint32_t bg, fg, brd;
     if (primary) {
@@ -482,8 +526,13 @@ void ui_launch_app(const char *app_id, const char *arg) {
     else if (strcmp(app_id, "settings") == 0) app_open_settings(arg);
     else if (strcmp(app_id, "appstore") == 0) app_open_appstore();
     else {
-        /* Try downloaded ELF binary in C:\Apps\<id>.elf first */
-        if (nosp_launch_elf(app_id, arg)) return;
+        gfx_set_cursor(CURSOR_WAIT);
+        ui_show_toast("Opening App...", app_id, 1500);
+        gfx_present();
+        /* Try downloaded or DVD/USB ELF binary */
+        bool ok = nosp_launch_elf(app_id, arg);
+        gfx_set_cursor(CURSOR_ARROW);
+        if (ok) return;
         /* Fallback for Chrome / EXEtoNOSP / ImageViewer / Notepad if not yet downloaded?
          * Only launch if installed in state or explicitly invoked via file explorer! */
         if (arg && *arg) {
@@ -578,8 +627,7 @@ static void render_window(NovaWin *w, bool dark, int mx, int my, bool active) {
     }
     gfx_fill_rect_alpha(w->x, w->y + 37, w->w, 1, aero ? 0x60FFFFFFU : (dark ? 0xFF2A456EU : (v103 ? 0xFF2D93ECU : 0xFFD6E0ECU)));
 
-    const NovaImg *wic = gfx_icon_28(w->app_id);
-    if (wic && !v103) gfx_draw_img(wic, w->x + 12, w->y + 5);
+    if (!v103) ui_draw_app_icon(w->app_id, w->x + 12, w->y + 5, 28);
 
     int tw = gfx_measure_text(FONT_14_BLD, w->title);
     int title_x = v103 ? (w->x + (w->w - tw) / 2) : (w->x + 48);
@@ -657,8 +705,7 @@ static void draw_start_menu(bool dark, int mx, int my) {
             int bx = mx0 + 16 + col * 136, by = ty + row * 68;
             bool hov = pt_in_rect(mx, my, bx, by, 128, 60);
             if (hov) gfx_fill_round_rect(bx, by, 128, 60, 6, 0x33FFFFFFU);
-            const NovaImg *ic = gfx_icon_28(all[i].id);
-            if (ic) gfx_draw_img(ic, bx + 50, by + 6);
+            ui_draw_app_icon(all[i].id, bx + 50, by + 6, 28);
             int tw = gfx_measure_text(FONT_12_REG, lbl);
             gfx_draw_text(FONT_12_REG, bx + (128 - MIN(120, tw)) / 2, by + 39, fg, lbl);
             col++; if (col >= 2) { col = 0; row++; }
@@ -714,8 +761,7 @@ static void draw_start_menu(bool dark, int mx, int my) {
         bool hov = pt_in_rect(mx, my, bx, by, 148, 42);
         uint32_t cbg = hov ? (dark ? 0xFF283A56U : 0xFFE0EEFFU) : (dark ? 0xFF1C273AU : 0xFFF1F5F9U);
         gfx_fill_round_rect(bx, by, 148, 42, 8, cbg);
-        const NovaImg *ic = gfx_icon_28(all[i].id);
-        if (ic) gfx_draw_img(ic, bx + 8, by + 7);
+        ui_draw_app_icon(all[i].id, bx + 8, by + 7, 28);
         gfx_clip_push(bx + 42, by + 4, 100, 34);
         gfx_draw_text(FONT_14_REG, bx + 42, by + 12, fg, lbl);
         gfx_clip_pop();
@@ -786,6 +832,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
     }
 
     uint64_t boot_t = timer_ms();
+    g_last_input_ms = boot_t;
     uint64_t last_frame = boot_t;
     uint64_t last_media_poll = 0;
     int last_app_cnt = g_state.installed_count;
@@ -811,6 +858,11 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 if (net_http_get("https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates.json",
                                  &ud, &ulen, &ust, NULL, NULL, uerr, sizeof(uerr)) && ud) {
                     const char *arr = strstr((const char *)ud, "\"updates\"");
+                    char max_b[24] = {0};
+                    jstr_extract((const char *)ud, arr ? arr : ((const char *)ud + ulen), "max_installable_build", max_b, sizeof(max_b));
+                    int cur_num = atoi(g_state.build);
+                    int max_num = atoi(max_b);
+                    bool found_upd = false;
                     const char *cur = arr ? arr : (const char *)ud;
                     const char *arr_end = arr ? strchr(arr, ']') : NULL;
                     while (cur && *cur && (!arr_end || cur < arr_end)) {
@@ -823,14 +875,30 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         jstr_extract(ob, cb, "package_id", pkg, sizeof(pkg));
                         jstr_extract(ob, cb, "security_month", sm, sizeof(sm));
                         jstr_extract(ob, cb, "beta_target", bt, sizeof(bt));
-                        if (!bt[0] && strcmp(tgt, g_state.build) == 0 && pkg[0] &&
-                            (strcmp(g_state.last_update_pkg, pkg) != 0 || strcmp(g_state.security_patch, sm) != 0)) {
+                        int bt_num = atoi(bt);
+                        bool match_patch = (!bt[0] && strcmp(tgt, g_state.build) == 0 && pkg[0] &&
+                            (strcmp(g_state.last_update_pkg, pkg) != 0 || strcmp(g_state.security_patch, sm) != 0));
+                        bool match_newer = (!g_state.stay_current_os && !g_state.beta_opt_out && !is_103_ui() &&
+                            cur_num >= 27000 && bt_num > cur_num && pkg[0]);
+                        if (match_patch || match_newer) {
+                            char nmsg[160];
+                            if (match_newer) {
+                                snprintf(nmsg, sizeof(nmsg), "Nova OS Build %s is available (%s). Open Settings -> Update to upgrade.", bt, pkg);
+                            } else {
+                                snprintf(nmsg, sizeof(nmsg), "A new update (%s) is available for %s. Open Settings -> Update to install.", pkg, g_state.build);
+                            }
                             ui_push_notification("auto-upd-ready", "Nova OS Update Ready",
-                                                 "A new .1/.2 update is available for your Nova OS build. Open Settings -> Update to install.",
-                                                 "update", "Update Now?", false, true);
+                                                 nmsg, "update", "Update Now?", false, true);
+                            found_upd = true;
                             break;
                         }
                         cur = cb + 1;
+                    }
+                    if (!found_upd && !is_103_ui() && cur_num >= 27000 && max_num > cur_num) {
+                        char nmsg[160];
+                        snprintf(nmsg, sizeof(nmsg), "Nova OS Build %d is out! Disable 'Keep Same OS' or open Settings -> Update.", max_num);
+                        ui_push_notification("auto-upd-ready", "New Nova OS Version Available",
+                                             nmsg, "update", "Open Update", false, true);
                     }
                     free(ud);
                 }
@@ -848,8 +916,13 @@ void ui_run_desktop(NovaBootInfo *bi) {
             }
         }
 
+        if (!g_locked && g_state.auto_lock_min > 0 &&
+            (poll_now - g_last_input_ms >= (uint64_t)g_state.auto_lock_min * 60000ULL)) {
+            ui_lock_screen();
+        }
         NovaEvent ev;
         while (input_poll(&ev)) {
+            g_last_input_ms = timer_ms();
             ui_handle_global_event(&ev);
             if (g_locked) {
                 int sw = gfx_w(), sh = gfx_h();
@@ -869,13 +942,16 @@ void ui_run_desktop(NovaBootInfo *bi) {
                     if (pt_in_rect(ev.mx, ev.my, sw - 230, sh - 58, 100, 34)) machine_reboot();
                     else if (pt_in_rect(ev.mx, ev.my, sw - 120, sh - 58, 100, 34)) machine_poweroff();
                     else if (g_state.has_pin) {
-                        g_lock_pin_in.focused = pt_in_rect(ev.mx, ev.my, sw / 2 - 140, sh / 2 + 54, 280, 38);
+                        g_lock_pin_in.focused = pt_in_rect(ev.mx, ev.my, sw / 2 - 140, sh / 2 + 54, 214, 38);
+                        if (pt_in_rect(ev.mx, ev.my, sw / 2 + 82, sh / 2 + 54, 58, 38)) {
+                            g_lock_pin_in.password = !g_lock_pin_in.password;
+                        }
                         if (pt_in_rect(ev.mx, ev.my, sw / 2 - 75, sh / 2 + 108, 150, 38)) {
                             if (strcmp(g_lock_pin_in.buf, g_state.pin) == 0) {
                                 g_locked = false;
                                 g_lock_err[0] = '\0';
                             } else {
-                                snprintf(g_lock_err, sizeof(g_lock_err), "Incorrect PIN. Try again.");
+                                snprintf(g_lock_err, sizeof(g_lock_err), "Incorrect Passcode. Try again.");
                                 ui_input_set(&g_lock_pin_in, "");
                             }
                         }
@@ -916,6 +992,26 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 }
                 if (ev.scancode == 0x42) { /* F8: Browser */
                     ui_launch_app("chrome", NULL); continue;
+                }
+                if (ev.ctrl && (ev.ch == 'd' || ev.ch == 'D')) { /* Ctrl+D: Show/Restore Desktop */
+                    bool any_vis = false;
+                    for (int wi = 0; wi < UI_MAX_WINS; wi++) {
+                        if (g_wins[wi].open && !g_wins[wi].minimized) { any_vis = true; break; }
+                    }
+                    for (int wi = 0; wi < UI_MAX_WINS; wi++) {
+                        if (g_wins[wi].open) g_wins[wi].minimized = any_vis;
+                    }
+                    ui_show_toast("Desktop", any_vis ? "Minimized all windows (Ctrl+D)" : "Restored windows (Ctrl+D)", 2200);
+                    continue;
+                }
+                if (ev.ctrl && (ev.ch == 't' || ev.ch == 'T')) { /* Ctrl+T: Terminal */
+                    ui_launch_app("terminal", NULL); continue;
+                }
+                if (ev.scancode == 0x43) { /* F9: Toggle Dark/Light Theme */
+                    snprintf(g_state.theme, 16, "%s", strcmp(g_state.theme, "dark") == 0 ? "light" : "dark");
+                    state_save(&g_state);
+                    ui_show_toast("Theme Updated", strcmp(g_state.theme, "dark") == 0 ? "Switched to Dark Mode (F9)" : "Switched to Light Mode (F9)", 2200);
+                    continue;
                 }
                 if (g_start_open && g_start_search.focused) {
                     ui_input_handle_key(&g_start_search, &ev);
@@ -1213,15 +1309,31 @@ void ui_run_desktop(NovaBootInfo *bi) {
 
                 /* 3. Desktop context menu clicks */
                 if (g_ctx_open && ev.btn == 1) {
-                    if (pt_in_rect(ev.mx, ev.my, g_ctx_x, g_ctx_y, 210, 150)) {
+                    if (pt_in_rect(ev.mx, ev.my, g_ctx_x, g_ctx_y, 236, 318)) {
                         int idx = (ev.my - g_ctx_y - 6) / 34;
                         g_ctx_open = false;
                         if (idx == 0) ui_launch_app("files", NULL);
-                        else if (idx == 1) ui_launch_app("settings", "screen");
-                        else if (idx == 2) {
+                        else if (idx == 1) {
+                            NovaRtcTime ct; state_local_time(&g_state, &ct);
+                            char nf[96];
+                            snprintf(nf, sizeof(nf), "C:\\Desktop\\NewFolder_%02d%02d%02d", ct.hour, ct.minute, ct.second);
+                            vfs_mkdir_p(nf);
+                            ui_show_toast("Folder Created", nf, 3200);
+                        } else if (idx == 2) {
+                            NovaRtcTime ct; state_local_time(&g_state, &ct);
+                            char nf[96];
+                            snprintf(nf, sizeof(nf), "C:\\Desktop\\Note_%02d%02d%02d.txt", ct.hour, ct.minute, ct.second);
+                            const char *hello = "Nova OS Note\n";
+                            vfs_write_file(nf, hello, strlen(hello));
+                            ui_show_toast("Text File Created", nf, 3200);
+                        } else if (idx == 3) ui_launch_app("settings", "pers");
+                        else if (idx == 4) {
                             snprintf(g_state.theme, 16, "%s", strcmp(g_state.theme, "dark") == 0 ? "light" : "dark");
                             state_save(&g_state);
-                        } else if (idx == 3) ui_trigger_prtsc();
+                        } else if (idx == 5) ui_launch_app("sysmonitor", NULL);
+                        else if (idx == 6) ui_launch_app("terminal", NULL);
+                        else if (idx == 7) ui_trigger_prtsc();
+                        else if (idx == 8) ui_lock_screen();
                         continue;
                     }
                     g_ctx_open = false;
@@ -1271,7 +1383,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 if (handled) continue;
 
                 /* 6. Desktop Icons or Right-Click Context Menu */
-                if (ev.btn == 1) {
+                if (ev.btn == 1 && g_state.show_desktop_icons) {
                     for (int i = 0; i < g_dicon_cnt; i++) {
                         DeskIcon *di = &g_dicons[i];
                         if (pt_in_rect(ev.mx, ev.my, di->x, di->y, di->w, di->h)) {
@@ -1281,8 +1393,8 @@ void ui_run_desktop(NovaBootInfo *bi) {
                     }
                 } else if (ev.btn == 2) {
                     g_ctx_open = true;
-                    g_ctx_x = MIN(ev.mx, sw - 220);
-                    g_ctx_y = MIN(ev.my, sh - 205);
+                    g_ctx_x = MIN(ev.mx, sw - 246);
+                    g_ctx_y = MIN(ev.my, sh - 306);
                 }
             }
         }
@@ -1340,17 +1452,24 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 if (ini[0] >= 'a' && ini[0] <= 'z') ini[0] -= 32;
                 gfx_draw_text(FONT_22_BLD, sw / 2 - gfx_measure_text(FONT_22_BLD, ini) / 2, cy + 36, 0xFFFFFFFFU, ini);
                 int utw = gfx_measure_text(FONT_14_BLD, g_state.username);
-                gfx_draw_text(FONT_14_BLD, (sw - utw) / 2, cy + 92, 0xFFFFFFFFU, g_state.username);
+                gfx_draw_text(FONT_14_BLD, (sw - utw) / 2, cy + 88, 0xFFFFFFFFU, g_state.username);
+                char pcl[64];
+                snprintf(pcl, sizeof(pcl), "%s  \xE2\x80\xA2  %s",
+                         g_state.pc_name[0] ? g_state.pc_name : "NOVA-PC",
+                         g_state.has_pin ? "Passcode Protected" : "Quick Sign-In");
+                int ptw = gfx_measure_text(FONT_12_REG, pcl);
+                gfx_draw_text(FONT_12_REG, (sw - ptw) / 2, cy + 108, 0xFF94A3B8U, pcl);
 
                 if (g_state.has_pin) {
-                    ui_draw_input(&g_lock_pin_in, sw / 2 - 140, sh / 2 + 54, 280, 38, true);
+                    ui_draw_input(&g_lock_pin_in, sw / 2 - 140, sh / 2 + 54, 214, 38, true);
+                    ui_draw_button(sw / 2 + 82, sh / 2 + 54, 58, 38, g_lock_pin_in.password ? "Show" : "Hide", false, true, mx, my);
                     ui_draw_button(sw / 2 - 75, sh / 2 + 108, 150, 38, "Unlock", true, true, mx, my);
                     if (g_lock_err[0]) {
                         int ew = gfx_measure_text(FONT_12_REG, g_lock_err);
                         gfx_draw_text(FONT_12_REG, (sw - ew) / 2, sh / 2 + 154, 0xFFFCA5A5U, g_lock_err);
                     }
                 } else {
-                    ui_draw_button(sw / 2 - 95, cy + 128, 190, 40, "Click or Press Enter", true, true, mx, my);
+                    ui_draw_button(sw / 2 - 95, cy + 132, 190, 40, "Click or Press Enter", true, true, mx, my);
                 }
 
                 /* Status & Power pills at bottom */
@@ -1366,14 +1485,15 @@ void ui_run_desktop(NovaBootInfo *bi) {
             }
 
             /* 2. Desktop icons */
+            gfx_set_cursor(CURSOR_ARROW);
+            if (g_state.show_desktop_icons) {
             for (int i = 0; i < g_dicon_cnt; i++) {
                 DeskIcon *di = &g_dicons[i];
                 if (pt_in_rect(mx, my, di->x, di->y, di->w, di->h)) {
                     gfx_fill_round_rect(di->x, di->y, di->w, di->h, 12, 0x38FFFFFFU);
                     gfx_stroke_round_rect(di->x, di->y, di->w, di->h, 12, 0x60FFFFFFU);
                 }
-                const NovaImg *ic = gfx_icon_56(di->id);
-                if (ic) gfx_draw_img(ic, di->x + (di->w - 56) / 2, di->y + 12);
+                ui_draw_app_icon(di->id, di->x + (di->w - 56) / 2, di->y + 12, 56);
                 int tw = gfx_measure_text(FONT_14_REG, di->label);
                 int lx = di->x + (di->w - tw) / 2;
                 if (lx < di->x + 4) lx = di->x + 4;
@@ -1381,6 +1501,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 gfx_draw_text(FONT_14_REG, lx + 1, di->y + 82, dark ? 0xD8000000U : 0xC0FFFFFFU, di->label);
                 gfx_draw_text(FONT_14_REG, lx, di->y + 81, dark ? 0xFFFFFFFFU : 0xFF000000U, di->label);
                 gfx_clip_pop();
+            }
             }
 
             /* 3. Windows bottom-to-top */
@@ -1469,8 +1590,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
                     gfx_stroke_round_rect(tx, sh - 42, 146, 36, 8, 0x70FFFFFFU);
                 }
                 if (is_top) gfx_fill_rect(tx + 50, sh - 9, 46, 3, 0xFF0078D4U);
-                const NovaImg *tic = gfx_icon_28(g_wins[i].app_id);
-                if (tic) gfx_draw_img(tic, tx + 6, sh - 38);
+                ui_draw_app_icon(g_wins[i].app_id, tx + 6, sh - 38, 28);
                 gfx_clip_push(tx + 38, sh - 40, 102, 32);
                 gfx_draw_text(FONT_14_REG, tx + 38, sh - 32, (v103 && dark) ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), g_wins[i].title);
                 gfx_clip_pop();
@@ -1552,8 +1672,7 @@ void ui_run_desktop(NovaBootInfo *bi) {
                     int px = sx + 14 + i * 124;
                     bool sel = (i == g_switcher_idx);
                     gfx_fill_round_rect(px, sy + 34, 116, 60, 8, sel ? active_accent() : 0x3364748BU);
-                    const NovaImg *tic = gfx_icon_28(wn->app_id);
-                    if (tic) gfx_draw_img(tic, px + 44, sy + 40);
+                    ui_draw_app_icon(wn->app_id, px + 44, sy + 40, 28);
                     gfx_clip_push(px + 4, sy + 72, 108, 18);
                     gfx_draw_text(FONT_12_REG, px + 6, sy + 72, sel ? 0xFFFFFFFFU : (dark ? 0xFFF1F5F9U : 0xFF0F172AU), wn->title);
                     gfx_clip_pop();
@@ -1561,13 +1680,17 @@ void ui_run_desktop(NovaBootInfo *bi) {
             }
             if (g_ctx_open) {
                 int am = (g_state.aero && g_state.aero_mode == 0) ? 1 : g_state.aero_mode;
-                gfx_fill_aero_panel(g_ctx_x, g_ctx_y, 210, 150, 10, 10, dark ? 0xD81E293BU : 0xE2FFFFFFU, am);
-                gfx_stroke_round_rect(g_ctx_x, g_ctx_y, 210, 150, 10, 0xFF94A3B8U);
-                static const char *items[4] = {"Open File Explorer", "Screen Settings", "Toggle Dark/Light Theme", "Take Screenshot (PrtSc)"};
-                for (int k = 0; k < 4; k++) {
+                gfx_fill_aero_panel(g_ctx_x, g_ctx_y, 236, 318, 10, 10, dark ? 0xD81E293BU : 0xE2FFFFFFU, am);
+                gfx_stroke_round_rect(g_ctx_x, g_ctx_y, 236, 318, 10, 0xFF94A3B8U);
+                static const char *items[9] = {
+                    "Open File Explorer", "New Folder on Desktop", "New Text File on Desktop",
+                    "Personalize & Wallpapers", "Toggle Dark / Light (F9)", "Open Task Manager",
+                    "Open Terminal (Ctrl+T)", "Take Screenshot (PrtSc)", "Lock Screen (Ctrl+L)"
+                };
+                for (int k = 0; k < 9; k++) {
                     int iy = g_ctx_y + 6 + k * 34;
-                    if (pt_in_rect(mx, my, g_ctx_x + 4, iy, 202, 30))
-                        gfx_fill_round_rect(g_ctx_x + 4, iy, 202, 30, 6, 0x330078D4U);
+                    if (pt_in_rect(mx, my, g_ctx_x + 4, iy, 228, 30))
+                        gfx_fill_round_rect(g_ctx_x + 4, iy, 228, 30, 6, 0x330078D4U);
                     gfx_draw_text(FONT_14_REG, g_ctx_x + 14, iy + 6, dark ? 0xFFF1F5F9U : 0xFF0F172AU, items[k]);
                 }
             }

@@ -14,9 +14,9 @@ export TMPDIR="${TMPDIR:-/var/tmp/mk_tmp}"
 mkdir -p "$OUT" "$OUT32" "$OUT275" "$OUT103" "$REL_DIR" "$TMPDIR"
 
 if [ "$SKIP_COMPILE" != "1" ]; then
-echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (27700 Beta 8, Betas 27100..27600 & 1.03.5000.2) ==="
-bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27700 8 0 "" 64
-bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27700 8 0 "" 32
+echo "=== 1. Compiling Bare-Metal x86_64 & x86 (32-bit) Kernels (27900 Final Beta, Betas 27100..27600 & 1.03.5000.2) ==="
+bash "$ROOT/tools/build_kernel.sh" "$OUT" 0 27900 10 0 "" 64
+bash "$ROOT/tools/build_kernel.sh" "$OUT32" 0 27900 10 0 "" 32
 cp -u "$OUT/libbearssl.a" "$OUT275/libbearssl.a"
 bash "$ROOT/tools/build_kernel.sh" "$OUT275" 0 27500 6
 cp -u "$OUT/libbearssl.a" "$OUT103/libbearssl.a"
@@ -114,11 +114,11 @@ make_iso() {
         cp "$patch_src/Chrome.NOSP" "$stage/patches/Chrome.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P3.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P2.NOSP"
-        for appn in Chrome.NOSP Setup.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP; do
+        for appn in Chrome.NOSP Setup.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP PaintStudio.NOSP Minesweeper.NOSP StickyNotes.NOSP MusicPlayer.NOSP Calendar.NOSP ColorStudio.NOSP Sudoku.NOSP MemoryMatch.NOSP FocusTimer.NOSP NovaBench.NOSP NovaPiano.NOSP Mail.NOSP; do
             [ -f "$patch_src/$appn" ] && cp "$patch_src/$appn" "$stage/apps/$appn"
         done
         [ -f "$patch_src/Setup.NOSP" ] && cp "$patch_src/Setup.NOSP" "$stage/setup.nosp"
-        cp "$patch_src/updates/UT27700-BETA8.json" "$stage/patches/UT27700-BETA8.json" 2>/dev/null || true
+        cp "$patch_src/updates/UT27900-FINAL.json" "$stage/patches/UT27900-FINAL.json" 2>/dev/null || true
     fi
 
     if [ "$mode" = "MultiLang" ]; then
@@ -129,23 +129,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - English (US)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Francais (FR)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -161,14 +161,14 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 8 (Build 27700) - $mode" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
 EOF
     fi
 
-    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27700"
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27900"
     rm -rf "$stage"
     ls -lh "$REL_DIR/$iso_name"
 }
@@ -192,7 +192,7 @@ make_iso_32() {
     local patch_src="/var/tmp/nosp_repo_27500_p2_32"
     if [ -f "$patch_src/Chrome.NOSP" ]; then
         cp "$patch_src/Chrome.NOSP" "$stage/patches/Chrome.NOSP"
-        for appn in Chrome.NOSP Setup.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP; do
+        for appn in Chrome.NOSP Setup.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP PaintStudio.NOSP Minesweeper.NOSP StickyNotes.NOSP MusicPlayer.NOSP Calendar.NOSP ColorStudio.NOSP Sudoku.NOSP MemoryMatch.NOSP FocusTimer.NOSP NovaBench.NOSP NovaPiano.NOSP Mail.NOSP; do
             [ -f "$patch_src/$appn" ] && cp "$patch_src/$appn" "$stage/apps/$appn"
         done
         [ -f "$patch_src/Setup.NOSP" ] && cp "$patch_src/Setup.NOSP" "$stage/setup.nosp"
@@ -206,23 +206,23 @@ set gfxpayload=keep
 set timeout=5
 set default=0
 
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - English (US)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - English (US)" {
     multiboot2 /boot/novaos.elf lang=en-US
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Italiano (IT)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - Italiano (IT)" {
     multiboot2 /boot/novaos.elf lang=it-IT
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Espanol (ES)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - Espanol (ES)" {
     multiboot2 /boot/novaos.elf lang=es-ES
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Francais (FR)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - Francais (FR)" {
     multiboot2 /boot/novaos.elf lang=fr-FR
     module2 /boot/bootpack.bin bootpack
 }
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - Deutsch (DE)" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - Deutsch (DE)" {
     multiboot2 /boot/novaos.elf lang=de-DE
     module2 /boot/bootpack.bin bootpack
 }
@@ -238,32 +238,32 @@ set gfxpayload=keep
 set timeout=0
 set default=0
 
-menuentry "Nova OS 2.00 Beta 8 (Build 27700, 32-bit x86) - $mode" {
+menuentry "Nova OS 2.00 Final Beta (Build 27900, 32-bit x86) - $mode" {
     multiboot2 /boot/novaos.elf lang=$lang_arg
     module2 /boot/bootpack.bin bootpack
 }
 EOF
     fi
 
-    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27700_32"
+    grub-mkrescue -o "$REL_DIR/$iso_name" "$stage" -- -compliance iso_9660_level=3 -volid "NOVAOS_27900_32"
     rm -rf "$stage"
     ls -lh "$REL_DIR/$iso_name"
 }
 
-echo "=== 4. Building Pure Bare-Metal Build 27700 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
+echo "=== 4. Building Pure Bare-Metal Build 27900 Hybrid ISOs (64-bit x64 + 32-bit x86, Zero Linux) ==="
 if [ "$ISO_BATCH" = "all" ] || [ "$ISO_BATCH" = "en" ]; then
-    make_iso "NovaOS-2.00-Beta8-27700-x64-EN.iso" "EN"
-    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-EN.iso" "EN"
+    make_iso "NovaOS-2.00-FinalBeta-27900-x64-EN.iso" "EN"
+    make_iso_32 "NovaOS-2.00-FinalBeta-27900-x86-32bit-EN.iso" "EN"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x64_lang" ]; then
-    make_iso "NovaOS-2.00-Beta8-27700-x64-MultiLang.iso" "MultiLang"
-    make_iso "NovaOS-2.00-Beta8-27700-x64-ES.iso" "ES"
-    make_iso "NovaOS-2.00-Beta8-27700-x64-IT.iso" "IT"
+    make_iso "NovaOS-2.00-FinalBeta-27900-x64-MultiLang.iso" "MultiLang"
+    make_iso "NovaOS-2.00-FinalBeta-27900-x64-ES.iso" "ES"
+    make_iso "NovaOS-2.00-FinalBeta-27900-x64-IT.iso" "IT"
 fi
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "x86_lang" ]; then
-    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-MultiLang.iso" "MultiLang"
-    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-ES.iso" "ES"
-    make_iso_32 "NovaOS-2.00-Beta8-27700-x86-32bit-IT.iso" "IT"
+    make_iso_32 "NovaOS-2.00-FinalBeta-27900-x86-32bit-MultiLang.iso" "MultiLang"
+    make_iso_32 "NovaOS-2.00-FinalBeta-27900-x86-32bit-ES.iso" "ES"
+    make_iso_32 "NovaOS-2.00-FinalBeta-27900-x86-32bit-IT.iso" "IT"
 fi
 
 if [ "$ISO_BATCH" = "all" ] && [ "$ONLY_EN" != "1" ] || [ "$ISO_BATCH" = "lts" ]; then
@@ -301,7 +301,7 @@ make_iso_103() {
         cp "$patch_src/Chrome.NOSP" "$stage/patches/Chrome.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P3.NOSP"
         cp "$patch_src/Chrome.NOSP" "$stage/patches/KB202612-P2.NOSP"
-        for appn in Chrome.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP; do
+        for appn in Chrome.NOSP EXEtoNOSP.NOSP Terminal.NOSP Calculator.NOSP Notepad.NOSP SystemMonitor.NOSP NetTools.NOSP PaintStudio.NOSP Minesweeper.NOSP StickyNotes.NOSP MusicPlayer.NOSP Calendar.NOSP ColorStudio.NOSP Sudoku.NOSP MemoryMatch.NOSP FocusTimer.NOSP NovaBench.NOSP NovaPiano.NOSP Mail.NOSP; do
             [ -f "$patch_src/$appn" ] && cp "$patch_src/$appn" "$stage/apps/$appn"
         done
         cp "$patch_src/updates/UT10350002-202612-P5.json" "$stage/patches/UT10350002-202612-P5.json" 2>/dev/null || true

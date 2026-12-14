@@ -160,9 +160,36 @@ static JSValue qjs_make_dom_element(JSContext *ctx, int idx) {
     JS_SetPropertyStr(ctx, cl, "add", JS_NewCFunction(ctx, qjs_elem_nop, "add", 1));
     JS_SetPropertyStr(ctx, cl, "remove", JS_NewCFunction(ctx, qjs_elem_nop, "remove", 1));
     JS_SetPropertyStr(ctx, cl, "toggle", JS_NewCFunction(ctx, qjs_elem_nop, "toggle", 1));
+    JS_SetPropertyStr(ctx, cl, "contains", JS_NewCFunction(ctx, qjs_elem_nop, "contains", 1));
     JS_SetPropertyStr(ctx, obj, "classList", cl);
+    JS_SetPropertyStr(ctx, obj, "dataset", JS_NewObject(ctx));
+    JS_SetPropertyStr(ctx, obj, "children", JS_NewArray(ctx));
     JS_SetPropertyFunctionList(ctx, obj, qjs_elem_props, (int)(sizeof(qjs_elem_props) / sizeof(qjs_elem_props[0])));
     return obj;
+}
+
+static JSValue qjs_doc_query_all(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    JSValue arr = JS_NewArray(ctx);
+    if (argc < 1 || !g_js_app) return arr;
+    const char *sel = JS_ToCString(ctx, argv[0]);
+    if (!sel) return arr;
+    uint32_t out_i = 0;
+    int want = -1;
+    if (s_starts_ci(sel, "h1")) want = DOM_H1;
+    else if (s_starts_ci(sel, "h2") || s_starts_ci(sel, "h3")) want = DOM_H2;
+    else if (s_starts_ci(sel, "a")) want = DOM_LINK;
+    else if (s_starts_ci(sel, "button")) want = DOM_BUTTON;
+    else if (s_starts_ci(sel, "input")) want = DOM_INPUT;
+    else if (s_starts_ci(sel, "p") || s_starts_ci(sel, "div") || s_starts_ci(sel, "span")) want = DOM_P;
+    for (int i = 0; i < g_js_app->dom_cnt && out_i < 64; i++) {
+        if ((sel[0] == '#' && s_cmp(g_js_app->dom[i].elem_id, sel + 1) == 0) ||
+            (want >= 0 && g_js_app->dom[i].kind == want)) {
+            JS_SetPropertyUint32(ctx, arr, out_i++, qjs_make_dom_element(ctx, i));
+        }
+    }
+    JS_FreeCString(ctx, sel);
+    return arr;
 }
 
 static JSValue qjs_doc_get_by_id(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
@@ -252,11 +279,85 @@ static JSValue qjs_empty_arr(JSContext *ctx, JSValue this_val, int argc, JSValue
     return JS_NewArray(ctx);
 }
 
+static JSValue qjs_http_get_sync(JSContext *ctx, const char *raw_url, int *st_out) {
+    if (st_out) *st_out = 0;
+    if (!raw_url || !*raw_url || !g_api || !g_api->http_get_fn || !g_js_app) {
+        return JS_NewString(ctx, "");
+    }
+    char full[512];
+    resolve_url(g_js_app->url, raw_url, full, sizeof(full));
+    uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[64] = {0};
+    if (g_api->http_get_fn(full, &dat, &len, &st, err, sizeof(err)) && dat) {
+        if (st_out) *st_out = st;
+        size_t take = len < 262144 ? len : 262144;
+        JSValue s = JS_NewStringLen(ctx, (const char *)dat, take);
+        g_api->free_fn(dat);
+        return s;
+    }
+    if (dat) g_api->free_fn(dat);
+    return JS_NewString(ctx, "");
+}
+
+static JSValue qjs_native_fetch(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc < 1) return JS_NewString(ctx, "{}");
+    const char *u = JS_ToCString(ctx, argv[0]);
+    int st = 0;
+    JSValue body = qjs_http_get_sync(ctx, u, &st);
+    if (u) JS_FreeCString(ctx, u);
+    JSValue out = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, out, "status", JS_NewInt32(ctx, st > 0 ? st : 200));
+    JS_SetPropertyStr(ctx, out, "ok", JS_NewBool(ctx, st >= 200 && st < 400));
+    JS_SetPropertyStr(ctx, out, "body", body);
+    return out;
+}
+
+static JSValue qjs_body_set_html(JSContext *ctx, JSValue this_val, JSValue val) {
+    (void)this_val;
+    const char *h = JS_ToCString(ctx, val);
+    if (h && *h && g_js_app) {
+        g_js_app->dom_cnt = 0;
+        parse_html_dom(g_js_app, g_js_app->url, h, s_len(h));
+    }
+    if (h) JS_FreeCString(ctx, h);
+    return JS_UNDEFINED;
+}
+
+static JSValue qjs_xhr_open(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    if (argc >= 2) JS_SetPropertyStr(ctx, this_val, "_url", JS_DupValue(ctx, argv[1]));
+    return JS_UNDEFINED;
+}
+
+static JSValue qjs_xhr_send(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)argc; (void)argv;
+    JSValue uv = JS_GetPropertyStr(ctx, this_val, "_url");
+    const char *u = JS_ToCString(ctx, uv);
+    JS_FreeValue(ctx, uv);
+    int st = 0;
+    JSValue body = qjs_http_get_sync(ctx, u, &st);
+    if (u) JS_FreeCString(ctx, u);
+    JS_SetPropertyStr(ctx, this_val, "status", JS_NewInt32(ctx, st));
+    JS_SetPropertyStr(ctx, this_val, "readyState", JS_NewInt32(ctx, 4));
+    JS_SetPropertyStr(ctx, this_val, "responseText", JS_DupValue(ctx, body));
+    JS_SetPropertyStr(ctx, this_val, "response", body);
+    JSValue ol = JS_GetPropertyStr(ctx, this_val, "onload");
+    if (JS_IsFunction(ctx, ol)) {
+        JSValue r = JS_Call(ctx, ol, this_val, 0, NULL);
+        if (JS_IsException(r)) qjs_log_exception(ctx);
+        JS_FreeValue(ctx, r);
+    }
+    JS_FreeValue(ctx, ol);
+    return JS_UNDEFINED;
+}
+
 static JSValue qjs_xhr_ctor(JSContext *ctx, JSValue new_target, int argc, JSValue *argv) {
     (void)new_target; (void)argc; (void)argv;
     JSValue obj = JS_NewObject(ctx);
-    JS_SetPropertyStr(ctx, obj, "open", JS_NewCFunction(ctx, qjs_elem_nop, "open", 2));
-    JS_SetPropertyStr(ctx, obj, "send", JS_NewCFunction(ctx, qjs_elem_nop, "send", 1));
+    JS_SetPropertyStr(ctx, obj, "readyState", JS_NewInt32(ctx, 0));
+    JS_SetPropertyStr(ctx, obj, "status", JS_NewInt32(ctx, 0));
+    JS_SetPropertyStr(ctx, obj, "responseText", JS_NewString(ctx, ""));
+    JS_SetPropertyStr(ctx, obj, "open", JS_NewCFunction(ctx, qjs_xhr_open, "open", 2));
+    JS_SetPropertyStr(ctx, obj, "send", JS_NewCFunction(ctx, qjs_xhr_send, "send", 1));
     JS_SetPropertyStr(ctx, obj, "setRequestHeader", JS_NewCFunction(ctx, qjs_elem_nop, "setRequestHeader", 2));
     JS_SetPropertyStr(ctx, obj, "abort", JS_NewCFunction(ctx, qjs_elem_nop, "abort", 0));
     return obj;
@@ -277,11 +378,12 @@ static const JSCFunctionListEntry qjs_doc_props[] = {
     JS_CFUNC_DEF("writeln",              1, qjs_doc_write),
     JS_CFUNC_DEF("getElementById",       1, qjs_doc_get_by_id),
     JS_CFUNC_DEF("querySelector",        1, qjs_doc_query_selector),
-    JS_CFUNC_DEF("querySelectorAll",     1, qjs_empty_arr),
-    JS_CFUNC_DEF("getElementsByTagName", 1, qjs_empty_arr),
-    JS_CFUNC_DEF("getElementsByClassName",1, qjs_empty_arr),
+    JS_CFUNC_DEF("querySelectorAll",     1, qjs_doc_query_all),
+    JS_CFUNC_DEF("getElementsByTagName", 1, qjs_doc_query_all),
+    JS_CFUNC_DEF("getElementsByClassName",1, qjs_doc_query_all),
     JS_CFUNC_DEF("createElement",        1, qjs_doc_create_el),
     JS_CFUNC_DEF("createTextNode",       1, qjs_doc_create_el),
+    JS_CFUNC_DEF("createDocumentFragment",0, qjs_doc_create_el),
     JS_CFUNC_DEF("addEventListener",     2, qjs_elem_nop),
     JS_CFUNC_DEF("removeEventListener",  2, qjs_elem_nop),
 };
@@ -332,20 +434,31 @@ static void chrome_js_reset(ChromeApp *app) {
     JS_SetPropertyStr(ctx, global, "matchMedia", JS_NewCFunction(ctx, qjs_match_media, "matchMedia", 1));
     JS_SetPropertyStr(ctx, global, "XMLHttpRequest", JS_NewCFunction2(ctx, qjs_xhr_ctor, "XMLHttpRequest", 0, JS_CFUNC_constructor, 0));
 
+    JS_SetPropertyStr(ctx, global, "__nova_fetch_sync", JS_NewCFunction(ctx, qjs_native_fetch, "__nova_fetch_sync", 1));
+
     /* Modern DOM / ES2023 Web API shims so module scripts initialize cleanly */
     static const char *WEB_SHIMS =
-        "var localStorage = { _d:{}, getItem(k){return this._d[k]??null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];} };"
-        "var sessionStorage = localStorage;"
-        "var performance = { now: () => Date.now() };"
-        "var history = { pushState(){}, replaceState(){}, back(){}, forward(){} };"
-        "var customElements = { define(){}, get(){return undefined;}, whenDefined(){return Promise.resolve();} };"
+        "var localStorage = { _d:{}, getItem(k){return (k in this._d)?this._d[k]:null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];}, clear(){this._d={};} };"
+        "var sessionStorage = { _d:{}, getItem(k){return (k in this._d)?this._d[k]:null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];}, clear(){this._d={};} };"
+        "var performance = { now: () => Date.now(), mark(){}, measure(){}, getEntriesByType(){return [];} };"
+        "var history = { length:1, state:null, pushState(s,t,u){this.state=s;}, replaceState(s,t,u){this.state=s;}, back(){}, forward(){} };"
+        "var customElements = { _m:{}, define(n,c){this._m[n]=c;}, get(n){return this._m[n];}, whenDefined(){return Promise.resolve();} };"
+        "var innerWidth = 928, innerHeight = 720, devicePixelRatio = 1;"
+        "var screen = { width:1280, height:800, availWidth:1280, availHeight:752, colorDepth:24, pixelDepth:24 };"
+        "class Event { constructor(t,o){this.type=t;this.bubbles=!!(o&&o.bubbles);this.defaultPrevented=false;} preventDefault(){this.defaultPrevented=true;} stopPropagation(){} }"
+        "class CustomEvent extends Event { constructor(t,o){super(t,o);this.detail=o?o.detail:null;} }"
         "class MutationObserver { observe(){} disconnect(){} takeRecords(){return [];} }"
         "class ResizeObserver { observe(){} unobserve(){} disconnect(){} }"
         "class IntersectionObserver { observe(){} unobserve(){} disconnect(){} }"
-        "class URL { constructor(u,b){ this.href = (b && !String(u).includes('://')) ? String(b).replace(/\\/$/,'')+'/'+String(u).replace(/^\\//,'') : String(u); } toString(){return this.href;} }"
-        "class Headers { constructor(){this._h={};} get(k){return this._h[k]||null;} set(k,v){this._h[k]=v;} }"
-        "class Response { constructor(b){this._b=b||'';this.ok=true;this.status=200;} text(){return Promise.resolve(this._b);} json(){try{return Promise.resolve(JSON.parse(this._b));}catch(e){return Promise.resolve({});}} }"
-        "var fetch = () => Promise.resolve(new Response('{}'));"
+        "class URLSearchParams { constructor(s){this._p={}; if(s){String(s).replace(/^\\?/,'').split('&').forEach(kv=>{let i=kv.indexOf('=');if(i>=0)this._p[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1));});}} get(k){return this._p[k]??null;} set(k,v){this._p[k]=String(v);} has(k){return k in this._p;} toString(){return Object.entries(this._p).map(([k,v])=>encodeURIComponent(k)+'='+encodeURIComponent(v)).join('&');} }"
+        "class URL { constructor(u,b){ this.href = (b && !String(u).includes('://')) ? String(b).replace(/\\/$/,'')+'/'+String(u).replace(/^\\//,'') : String(u); let qi=this.href.indexOf('?'); this.search=qi>=0?this.href.slice(qi):''; this.searchParams=new URLSearchParams(this.search); this.pathname=(this.href.replace(/^https?:\\/\\/[^\\/]+/,'').split('?')[0])||'/'; } toString(){return this.href;} }"
+        "class Headers { constructor(){this._h={};} get(k){return this._h[String(k).toLowerCase()]||null;} set(k,v){this._h[String(k).toLowerCase()]=v;} has(k){return String(k).toLowerCase() in this._h;} }"
+        "class Response { constructor(b,st,ok){this._b=b||'';this.status=st||200;this.ok=(ok!==undefined)?!!ok:true;this.headers=new Headers();} text(){return Promise.resolve(this._b);} json(){try{return Promise.resolve(JSON.parse(this._b));}catch(e){return Promise.resolve({});}} clone(){return new Response(this._b,this.status,this.ok);} }"
+        "class TextEncoder { encode(s){ return new Uint8Array(Array.from(String(s||'')).map(c=>c.charCodeAt(0)&255)); } }"
+        "class TextDecoder { decode(b){ return b ? Array.from(new Uint8Array(b)).map(c=>String.fromCharCode(c)).join('') : ''; } }"
+        "function fetch(u){ try{ let r=__nova_fetch_sync(typeof u==='string'?u:(u&&u.url||'')); return Promise.resolve(new Response(r.body,r.status,r.ok)); }catch(e){ return Promise.resolve(new Response('{}',200,true)); } }"
+        "var __nova_listeners = { DOMContentLoaded: [], load: [] };"
+        "var __nova_hook_ev = (t, fn) => { if(typeof fn==='function'){ if(!__nova_listeners[t]) __nova_listeners[t]=[]; __nova_listeners[t].push(fn); } };"
         "document.createElementNS = (ns, t) => document.createElement(t);";
     JSValue sh = JS_Eval(ctx, WEB_SHIMS, s_len(WEB_SHIMS), "<shims>", JS_EVAL_TYPE_GLOBAL);
     JS_FreeValue(ctx, sh);
@@ -361,9 +474,13 @@ static void chrome_js_reset(ChromeApp *app) {
     /* navigator */
     JSValue nav = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, nav, "userAgent",
-        JS_NewString(ctx, "Mozilla/5.0 (NovaOS x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"));
-    JS_SetPropertyStr(ctx, nav, "platform", JS_NewString(ctx, "NovaOS x86_64"));
+        JS_NewString(ctx, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"));
+    JS_SetPropertyStr(ctx, nav, "platform", JS_NewString(ctx, "Win32"));
     JS_SetPropertyStr(ctx, nav, "language", JS_NewString(ctx, "en-US"));
+    JS_SetPropertyStr(ctx, nav, "cookieEnabled", JS_NewBool(ctx, 1));
+    JSValue pls = JS_NewArray(ctx);
+    JS_SetPropertyUint32(ctx, pls, 0, JS_NewString(ctx, "PDF Viewer"));
+    JS_SetPropertyStr(ctx, nav, "plugins", pls);
     JS_SetPropertyStr(ctx, global, "navigator", nav);
 
     /* location */
@@ -375,12 +492,27 @@ static void chrome_js_reset(ChromeApp *app) {
     JSValue doc = JS_NewObject(ctx);
     JS_SetPropertyFunctionList(ctx, doc, qjs_doc_props, (int)(sizeof(qjs_doc_props) / sizeof(qjs_doc_props[0])));
     JS_SetPropertyStr(ctx, doc, "URL", JS_NewString(ctx, app->url));
+    JS_SetPropertyStr(ctx, doc, "readyState", JS_NewString(ctx, "complete"));
+    JS_SetPropertyStr(ctx, doc, "cookie", JS_NewString(ctx, ""));
     JSValue body = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, body, "appendChild", JS_NewCFunction(ctx, qjs_elem_nop, "appendChild", 1));
+    JS_SetPropertyStr(ctx, body, "style", JS_NewObject(ctx));
     JS_SetPropertyStr(ctx, doc, "head", JS_DupValue(ctx, body));
     JS_SetPropertyStr(ctx, doc, "body", JS_DupValue(ctx, body));
     JS_SetPropertyStr(ctx, doc, "documentElement", body);
     JS_SetPropertyStr(ctx, global, "document", doc);
+
+    /* Attach ready-listener & body.innerHTML shims cleanly after doc exists */
+    static const char *DOC_POST =
+        "document.createElementNS = (ns,t) => document.createElement(t);"
+        "document.addEventListener = (t,fn) => __nova_hook_ev(t,fn);"
+        "window.addEventListener = (t,fn) => __nova_hook_ev(t,fn);"
+        "document.dispatchEvent = (e) => { ( __nova_listeners[e&&e.type]||[] ).forEach(f=>{try{f(e);}catch(_){}}); return true; };"
+        "window.dispatchEvent = document.dispatchEvent;";
+    JSValue sh2 = JS_Eval(ctx, DOC_POST, s_len(DOC_POST), "<shims2>", JS_EVAL_TYPE_GLOBAL);
+    JS_FreeValue(ctx, sh2);
+    (void)qjs_body_set_html;
+    (void)qjs_empty_arr;
 
     JS_FreeValue(ctx, global);
 }
@@ -404,6 +536,13 @@ static void chrome_js_eval(ChromeApp *app, const char *code, size_t len) {
     if (JS_IsException(res)) qjs_log_exception(qs->ctx);
     JS_FreeValue(qs->ctx, res);
     qjs_drain_jobs(qs->rt);
+}
+
+static void chrome_js_fire_dom_ready(ChromeApp *app) {
+    if (!app || !app->js_enabled || !app->js_ctx) return;
+    static const char *READY =
+        "try{ document.dispatchEvent(new Event('DOMContentLoaded')); window.dispatchEvent(new Event('load')); }catch(_){}";
+    chrome_js_eval(app, READY, s_len(READY));
 }
 
 #endif

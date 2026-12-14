@@ -40,6 +40,7 @@ void operator delete(void *ptr, size_t, std::align_val_t) noexcept { if (ptr) fr
 void operator delete[](void *ptr, size_t, std::align_val_t) noexcept { if (ptr) free(ptr); }
 
 namespace std {
+const nothrow_t nothrow{};
 void __throw_bad_alloc() { abort(); }
 void __throw_bad_array_new_length() { abort(); }
 void __throw_length_error(const char *) { abort(); }

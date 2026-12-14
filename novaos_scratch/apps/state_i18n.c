@@ -44,6 +44,8 @@ static const NovaAppDef g_apps[] = {
     {"clock",       "Clock",          "Clock.NOSP", false},
     {"paintstudio", "Paint Studio",   "PaintStudio.NOSP", false},
     {"imageviewer", "Photos",         "ImageViewer.NOSP", false},
+    {"musicplayer", "Music Player",   "MusicPlayer.NOSP", false},
+    {"calendar",    "Calendar",       "Calendar.NOSP", false},
     {"snake",       "Snake",          "Snake.NOSP", false},
     {"mines",       "Minesweeper",    "Minesweeper.NOSP", false},
     {"game2048",    "2048",           "Game2048.NOSP", false},
@@ -51,6 +53,12 @@ static const NovaAppDef g_apps[] = {
     {"sticky",      "Sticky Notes",   "StickyNotes.NOSP", false},
     {"converter",   "Converter",      "Converter.NOSP", false},
     {"colorstudio", "Color Studio",   "ColorStudio.NOSP", false},
+    {"sudoku",      "Sudoku",         "Sudoku.NOSP", false},
+    {"memory",      "Memory Match",   "MemoryMatch.NOSP", false},
+    {"pomodoro",    "Focus Timer",    "FocusTimer.NOSP", false},
+    {"sysbench",    "NovaBench",      "NovaBench.NOSP", false},
+    {"piano",       "Nova Piano",     "NovaPiano.NOSP", false},
+    {"mail",        "Nova Mail",      "Mail.NOSP", false},
 };
 
 const NovaAppDef *state_all_apps(int *count_out) {
@@ -79,13 +87,21 @@ void state_defaults(NovaState *st, const char *iso_lang) {
 #else
     if (NOVA_BUILD_STR[0]) {
         snprintf(st->build, sizeof(st->build), "%s", NOVA_BUILD_STR);
-        snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %s)", NOVA_BETA_NUM, NOVA_BUILD_STR);
+        if (NOVA_BETA_NUM >= 9) {
+            snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Final Beta (Build %s)", NOVA_BUILD_STR);
+        } else {
+            snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %s)", NOVA_BETA_NUM, NOVA_BUILD_STR);
+        }
     } else {
         snprintf(st->build, sizeof(st->build), "%d", NOVA_BUILD_NUM);
-        snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
+        if (NOVA_BETA_NUM >= 9) {
+            snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Final Beta (Build %d)", NOVA_BUILD_NUM);
+        } else {
+            snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
+        }
     }
     snprintf(st->boot_spinner, sizeof(st->boot_spinner), "newbootspin.fnt");
-    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P5");
+    snprintf(st->security_patch, sizeof(st->security_patch), "2026-12-P10");
 #endif
     st->last_update_pkg[0] = '\0';
     snprintf(st->edition, sizeof(st->edition), "Home");
@@ -105,7 +121,7 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     st->wallpaper_id = 0;
     st->lock_on_boot = (!is_103_ui());
     st->beta_opt_out = false;
-    st->stay_current_os = true;
+    st->stay_current_os = false;
     st->auto_check_updates = true;
     st->last_upd_check[0] = '\0';
     st->install_part_lba = 2048;
@@ -117,6 +133,10 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     st->appshop_revived = false;
     st->display_auto = true;
     snprintf(st->username, sizeof(st->username), "User");
+    snprintf(st->pc_name, sizeof(st->pc_name), "NOVA-PC");
+    st->notif_sounds = true;
+    st->auto_lock_min = 0;
+    st->show_desktop_icons = true;
     /* Core + preinstalled native apps */
     snprintf(st->installed_apps[0], 32, "files");
     snprintf(st->installed_apps[1], 32, "wifi");
@@ -128,7 +148,19 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     snprintf(st->installed_apps[3], 32, "appstore");
     snprintf(st->installed_apps[4], 32, "chrome");
     snprintf(st->installed_apps[5], 32, "terminal");
-    st->installed_count = 6;
+    snprintf(st->installed_apps[6], 32, "notepad");
+    snprintf(st->installed_apps[7], 32, "calculator");
+    snprintf(st->installed_apps[8], 32, "paintstudio");
+    snprintf(st->installed_apps[9], 32, "mines");
+    snprintf(st->installed_apps[10], 32, "sticky");
+    snprintf(st->installed_apps[11], 32, "musicplayer");
+    snprintf(st->installed_apps[12], 32, "sudoku");
+    snprintf(st->installed_apps[13], 32, "memory");
+    snprintf(st->installed_apps[14], 32, "pomodoro");
+    snprintf(st->installed_apps[15], 32, "sysbench");
+    snprintf(st->installed_apps[16], 32, "piano");
+    snprintf(st->installed_apps[17], 32, "mail");
+    st->installed_count = 18;
 #endif
 }
 
@@ -166,7 +198,7 @@ bool state_save(const NovaState *st) {
         "lang=%s\nkb1=%s\nkb2=%s\nbeta=%d\nchan=%s\n"
         "spin=%s\ntheme=%s\naero=%d\naero_mode=%u\npreset=%u\naccent=%u\nwp_id=%u\nlock_boot=%d\n"
         "beta_opt_out=%d\nstay_cur=%d\nauto_upd=%d\nlast_chk=%s\npart_lba=%u\ntz_min=%d\ntime_adj=%d\nt24=%d\ntsec=%d\ntdate=%d\n"
-        "shop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npin=%s\nlast_upd=%s\n"
+        "shop_rev=%d\nauto=%d\ndw=%d\ndh=%d\nuser=%s\npc_name=%s\npin=%s\nnsound=%d\nalock=%u\ndicons=%d\nlast_upd=%s\n"
         "wifi_ssid=%s\nwifi_conn=%d\nwifi_drv=%s\nseen_notifs=%s\napps=",
         st->build, st->security_patch, st->edition, st->activated ? 1 : 0, st->activation_key, st->oobe_done ? 1 : 0,
         st->language, st->keyboard_layout, st->keyboard_layout_2, st->beta_enrolled ? 1 : 0, st->update_channel,
@@ -176,7 +208,8 @@ bool state_save(const NovaState *st) {
         st->tz_offset_min, st->time_manual_min, st->time_24h ? 1 : 0, st->time_show_sec ? 1 : 0, st->time_show_date ? 1 : 0,
         st->appshop_revived ? 1 : 0,
         st->display_auto ? 1 : 0, st->disp_w, st->disp_h,
-        st->username, st->has_pin ? st->pin : "", st->last_update_pkg,
+        st->username, st->pc_name[0] ? st->pc_name : "NOVA-PC", st->has_pin ? st->pin : "",
+        st->notif_sounds ? 1 : 0, (unsigned)st->auto_lock_min, st->show_desktop_icons ? 1 : 0, st->last_update_pkg,
         st->wifi_ssid, st->wifi_connected ? 1 : 0, st->active_wifi_drv, st->seen_notifs);
     for (int i = 0; i < st->installed_count; i++) {
         pos += snprintf(buf + pos, (size_t)(4096 - pos), "%s%s", i ? "," : "", st->installed_apps[i]);
@@ -236,7 +269,7 @@ bool state_load(NovaState *st) {
             }
             else if (strcmp(k, "preset") == 0) st->theme_preset = (uint8_t)(atoi(v) & 7);
             else if (strcmp(k, "accent") == 0) st->accent_color = (uint32_t)strtoul_simple(v);
-            else if (strcmp(k, "wp_id") == 0) st->wallpaper_id = (uint8_t)(atoi(v) % 6);
+            else if (strcmp(k, "wp_id") == 0) st->wallpaper_id = (uint8_t)(atoi(v) % 10);
             else if (strcmp(k, "lock_boot") == 0) st->lock_on_boot = (atoi(v) != 0);
             else if (strcmp(k, "beta_opt_out") == 0) st->beta_opt_out = (atoi(v) != 0);
             else if (strcmp(k, "stay_cur") == 0) st->stay_current_os = (atoi(v) != 0);
@@ -253,7 +286,11 @@ bool state_load(NovaState *st) {
             else if (strcmp(k, "dw") == 0) st->disp_w = atoi(v);
             else if (strcmp(k, "dh") == 0) st->disp_h = atoi(v);
             else if (strcmp(k, "user") == 0) snprintf(st->username, 32, "%s", v);
+            else if (strcmp(k, "pc_name") == 0 && *v) snprintf(st->pc_name, 32, "%s", v);
             else if (strcmp(k, "pin") == 0 && *v) { st->has_pin = true; snprintf(st->pin, 16, "%s", v); }
+            else if (strcmp(k, "nsound") == 0) st->notif_sounds = (atoi(v) != 0);
+            else if (strcmp(k, "alock") == 0) st->auto_lock_min = (uint8_t)atoi(v);
+            else if (strcmp(k, "dicons") == 0) st->show_desktop_icons = (atoi(v) != 0);
             else if (strcmp(k, "last_upd") == 0) snprintf(st->last_update_pkg, 48, "%s", v);
             else if (strcmp(k, "wifi_ssid") == 0) snprintf(st->wifi_ssid, 48, "%s", v);
             else if (strcmp(k, "wifi_conn") == 0) st->wifi_connected = (atoi(v) != 0);
@@ -305,6 +342,7 @@ static const TrEntry g_tr[] = {
     {"tab_about", "About", "Informazioni", "Acerca de", "À propos", "Über"},
     {"tab_screen", "Screen", "Schermo", "Pantalla", "Écran", "Anzeige"},
     {"tab_pers", "Personalization", "Personalizzazione", "Personalización", "Personnalisation", "Personalisierung"},
+    {"tab_sec", "Accounts & PIN", "Account e PIN", "Cuentas y PIN", "Comptes & PIN", "Konten & PIN"},
     {"tab_time", "Time & Date", "Data e ora", "Fecha y hora", "Date et heure", "Datum & Zeit"},
     {"tab_act", "Activation", "Attivazione", "Activación", "Activation", "Aktivierung"},
     {"tab_upd", "Update", "Aggiornamento", "Actualización", "Mise à jour", "Update"},
@@ -482,6 +520,9 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strncmp(build, "27900", 5) == 0)                          { ey = 2027; em = 4;  ed = 30; }
+        else if (strcmp(build, "27800") == 0 || strcmp(build, "27800.1") == 0 ||
+                 strcmp(build, "27800.2") == 0)                             { ey = 2027; em = 3;  ed = 31; }
         else if (strcmp(build, "27700") == 0 || strcmp(build, "27700.1") == 0 ||
                  strcmp(build, "27700.2") == 0)                             { ey = 2027; em = 2;  ed = 28; }
         else if (strcmp(build, "27600") == 0 || strcmp(build, "27600.1") == 0 ||
@@ -505,4 +546,46 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
     int cm = (rtc.month >= 1 && rtc.month <= 12) ? rtc.month : 12;
     int cd = (rtc.day >= 1 && rtc.day <= 31) ? rtc.day : 5;
     return civil_days(ey, em, ed) - civil_days(cy, cm, cd);
+}
+
+bool state_has_custom_server(char *url_out, size_t usz) {
+    uint8_t *d = NULL; size_t sz = 0;
+    if (!vfs_read_file("C:\\SYSTEM\\CUSTOM_SERVER.INI", &d, &sz) || !d || sz == 0) {
+        if (d) free(d);
+        return false;
+    }
+    size_t cp = sz < usz - 1 ? sz : usz - 1;
+    if (url_out && usz > 0) {
+        memcpy(url_out, d, cp);
+        url_out[cp] = '\0';
+        while (cp > 0 && (url_out[cp - 1] == '\r' || url_out[cp - 1] == '\n' || url_out[cp - 1] == ' ')) {
+            url_out[--cp] = '\0';
+        }
+    }
+    free(d);
+    return cp > 0;
+}
+
+bool state_is_eeol_dead(const NovaState *st) {
+    if (!st || !st->build[0]) return false;
+    char srv[128];
+    if (state_has_custom_server(srv, sizeof(srv))) return false; /* Kept alive by custom NovaServer.exe */
+    int ey = 2027, em = 12, ed = 31;
+    const char *b = st->build;
+    if (strncmp(b, "27900", 5) == 0) { ey = 2027; em = 4; ed = 30; }
+    else if (strncmp(b, "27800", 5) == 0) { ey = 2027; em = 3; ed = 31; }
+    else if (strncmp(b, "27700", 5) == 0) { ey = 2027; em = 2; ed = 28; }
+    else if (strcmp(b, "1.03.5000.2") == 0 || strcmp(b, "1.03.5000.1") == 0) { ey = 2028; em = 1; ed = 5; }
+    else if (strcmp(b, "1.03.5000") == 0) { ey = 2027; em = 12; ed = 21; }
+    else if (strncmp(b, "1.02.5000", 9) == 0) { ey = 2027; em = 12; ed = 20; }
+    else if (strncmp(b, "0.1.", 4) == 0 || strncmp(b, "0.2.", 4) == 0 ||
+             strncmp(b, "0.3.", 4) == 0 || strncmp(b, "0.4.", 4) == 0) { ey = 2026; em = 11; ed = 30; }
+    else if (strncmp(b, "0.5.", 4) == 0 || strncmp(b, "0.6.", 4) == 0 ||
+             strncmp(b, "0.7.", 4) == 0) { ey = 2026; em = 12; ed = 31; }
+    else { ey = 2027; em = 1; ed = 31; }
+    NovaRtcTime rtc; state_local_time(st, &rtc);
+    int cy = (rtc.year >= 2026 && rtc.year < 2099) ? rtc.year : 2026;
+    int cm = (rtc.month >= 1 && rtc.month <= 12) ? rtc.month : 12;
+    int cd = (rtc.day >= 1 && rtc.day <= 31) ? rtc.day : 13;
+    return (civil_days(ey, em, ed) - civil_days(cy, cm, cd)) <= 0;
 }

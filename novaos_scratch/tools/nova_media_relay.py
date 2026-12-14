@@ -334,6 +334,19 @@ def _find_browser_exe() -> str:
     return ""
 
 
+def _browser_major_ver(exe: str) -> str:
+    try:
+        d = os.path.dirname(exe)
+        for name in sorted(os.listdir(d), reverse=True):
+            if name and name[0].isdigit() and "." in name:
+                maj = name.split(".")[0]
+                if maj.isdigit():
+                    return maj
+    except Exception:
+        pass
+    return "136"
+
+
 class SimpleWS:
     def __init__(self, ws_url: str):
         u = urllib.parse.urlparse(ws_url)
@@ -443,14 +456,25 @@ class CdpBrowser:
         prof = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cdp_tmp_profile")
         if os.name == "nt":
             prof = r"C:\Windows\Temp\novaos_chrome_cdp"
+        if os.name == "nt":
+            prof = rf"C:\Windows\Temp\novaos_cdp_{os.getpid()}"
+            try:
+                subprocess.run([
+                    "powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -match '19225' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+                ], capture_output=True, timeout=5)
+            except Exception:
+                pass
         os.makedirs(prof, exist_ok=True)
+        maj = _browser_major_ver(exe)
+        ua = f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{maj}.0.0.0 Safari/537.36"
         self.proc = subprocess.Popen([
             exe, "--headless=new", "--disable-gpu", "--no-sandbox",
             "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
             "--disable-background-networking", "--enable-javascript",
             "--disable-blink-features=AutomationControlled",
-            "--window-size=928,720",
-            "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "--lang=en-US", "--window-size=928,720",
+            f"--user-agent={ua}",
             f"--remote-debugging-port={self.port}",
             f"--user-data-dir={prof}", "about:blank"
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -472,6 +496,45 @@ class CdpBrowser:
             raise RuntimeError("CDP did not become ready")
         self.ws = SimpleWS(ws_url)
         self._cdp("Page.enable", {})
+        try:
+            self._cdp("Emulation.setUserAgentOverride", {
+                "userAgent": ua,
+                "acceptLanguage": "en-US,en;q=0.9",
+                "platform": "Win32",
+                "userAgentMetadata": {
+                    "brands": [
+                        {"brand": "Chromium", "version": maj},
+                        {"brand": "Not/A)Brand", "version": "24"},
+                    ],
+                    "fullVersionList": [
+                        {"brand": "Chromium", "version": f"{maj}.0.0.0"},
+                        {"brand": "Not/A)Brand", "version": "24.0.0.0"},
+                    ],
+                    "platform": "Windows",
+                    "platformVersion": "15.0.0",
+                    "architecture": "x86",
+                    "model": "",
+                    "mobile": False,
+                    "bitness": "64",
+                    "wow64": False,
+                },
+            }, timeout=5)
+        except Exception:
+            pass
+        try:
+            stealth_js = (
+                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+                "window.chrome = window.chrome || { runtime: {}, app: {}, loadTimes: () => ({}), csi: () => ({}) };"
+                "Object.defineProperty(navigator, 'languages', {get: () => ['en-US', 'en']});"
+                "Object.defineProperty(navigator, 'plugins', {get: () => [1, 2, 3, 4, 5]});"
+                "if (navigator.permissions && navigator.permissions.query) {"
+                "  const oq = navigator.permissions.query.bind(navigator.permissions);"
+                "  navigator.permissions.query = (p) => (p && p.name === 'notifications') ? Promise.resolve({state: Notification.permission}) : oq(p);"
+                "}"
+            )
+            self._cdp("Page.addScriptToEvaluateOnNewDocument", {"source": stealth_js})
+        except Exception:
+            pass
         try:
             self._cdp("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True})
         except Exception:
@@ -695,7 +758,7 @@ class CdpBrowser:
                 du, dfn = self.pending_dl
                 self.pending_dl = None
                 return self._pack_nwdl(du, dfn)
-            for _ in range(18):
+            for _ in range(20):
                 time.sleep(0.12)
                 if self.pending_dl:
                     du, dfn = self.pending_dl
@@ -704,12 +767,25 @@ class CdpBrowser:
                 rs = self._cdp("Runtime.evaluate", {"expression": "document.readyState", "returnByValue": True})
                 if rs.get("result", {}).get("value") == "complete":
                     break
-            time.sleep(0.30)
-            self._drain_events(0.15)
-            if self.pending_dl:
-                du, dfn = self.pending_dl
-                self.pending_dl = None
-                return self._pack_nwdl(du, dfn)
+            # Allow JS/Shadow-DOM SPAs (archive.org, YouTube, GitHub, search) time to hydrate
+            last_len = -1
+            for wi in range(10):
+                time.sleep(0.18)
+                self._drain_events(0.05)
+                if self.pending_dl:
+                    du, dfn = self.pending_dl
+                    self.pending_dl = None
+                    return self._pack_nwdl(du, dfn)
+                try:
+                    tlen = int(self._cdp("Runtime.evaluate", {
+                        "expression": "(document.body && document.body.innerText ? document.body.innerText.trim().length : 0) + (document.documentElement ? document.documentElement.scrollHeight : 0)",
+                        "returnByValue": True
+                    }, timeout=3).get("result", {}).get("value") or 0)
+                    if wi >= 2 and tlen > 650 and tlen == last_len:
+                        break
+                    last_len = tlen
+                except Exception:
+                    pass
             return self._capture_nweb(self.vw)
 
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
@@ -754,7 +830,9 @@ class CdpBrowser:
                 "(() => { let el = document.activeElement; "
                 "while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; "
                 "if (!el) return false; "
-                f"el.value = {json.dumps(text)}; "
+                "const proto = (el.tagName === 'TEXTAREA') ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; "
+                "const desc = Object.getOwnPropertyDescriptor(proto, 'value'); "
+                f"if (desc && desc.set) desc.set.call(el, {json.dumps(text)}); else el.value = {json.dumps(text)}; "
                 "el.dispatchEvent(new Event('input', {bubbles:true, composed:true})); "
                 "el.dispatchEvent(new Event('change', {bubbles:true, composed:true})); "
                 "return true; })()"
@@ -763,7 +841,15 @@ class CdpBrowser:
             if submit:
                 self._cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13})
                 self._cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13})
-                time.sleep(0.7)
+                time.sleep(0.9)
+            return self._capture_nweb(self.vw)
+
+    def go_hist(self, delta: int, vw: int = 928) -> bytes:
+        with self.lock:
+            self.vw = max(400, min(1024, int(vw)))
+            self._ensure()
+            self._cdp("Runtime.evaluate", {"expression": f"history.go({int(delta)})"})
+            time.sleep(0.8)
             return self._capture_nweb(self.vw)
 
 
@@ -907,6 +993,15 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
             vw = int(qs.get("w", ["928"])[0])
             try:
                 blob = _CDP.type_text(txt, submit=sub, vw=vw)
+                self._send(200, "application/octet-stream", blob)
+            except Exception as e:
+                self.send_error(502, str(e))
+            return
+
+        if pr.path == "/web_back":
+            vw = int(qs.get("w", ["928"])[0])
+            try:
+                blob = _CDP.go_hist(-1, vw=vw)
                 self._send(200, "application/octet-stream", blob)
             except Exception as e:
                 self.send_error(502, str(e))

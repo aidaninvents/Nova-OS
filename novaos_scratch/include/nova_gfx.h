@@ -13,8 +13,18 @@ typedef enum {
     FONT_12_REG = 0,
     FONT_14_REG,
     FONT_14_BLD,
-    FONT_22_BLD
+    FONT_22_BLD,
+    FONT_16_REG,
+    FONT_18_BLD,
+    FONT_28_BLD
 } NovaFontId;
+
+typedef enum {
+    CURSOR_ARROW = 0,
+    CURSOR_IBEAM,
+    CURSOR_HAND,
+    CURSOR_WAIT
+} NovaCursorKind;
 
 void gfx_init(NovaBootInfo *bi);
 void gfx_resize(NovaBootInfo *bi);
@@ -45,6 +55,8 @@ void gfx_draw_text(NovaFontId fid, int x, int y, uint32_t color, const char *utf
 int  gfx_measure_text(NovaFontId fid, const char *utf8);
 int  gfx_font_height(NovaFontId fid);
 
+void gfx_set_cursor(NovaCursorKind kind);
+NovaCursorKind gfx_get_cursor(void);
 void gfx_draw_cursor(int x, int y);
 void gfx_present(void);
 

@@ -37,6 +37,12 @@ CFLAGS="$ARCH_CFLAGS -ffreestanding -nostdlib -fno-stack-protector -fno-pic -fno
   -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-misleading-indentation \
   -I$ROOT/include -I$ROOT/third_party/bearssl/inc -I$ROOT/third_party/bearssl/compat"
 
+STAMP="$OUT/.cflags.stamp"
+if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP" 2>/dev/null || true)" != "$CFLAGS" ]; then
+    rm -f "$OUT/"*.o
+    printf '%s' "$CFLAGS" > "$STAMP"
+fi
+
 BEARSSL_A="$OUT/libbearssl.a"
 if [ ! -f "$BEARSSL_A" ]; then
     bash "$ROOT/tools/build_bearssl.sh" "$BEARSSL_A" "$ARCH_BITS"
@@ -77,7 +83,8 @@ for rel in "${SRCS[@]}"; do
     src="$ROOT/$rel"
     obj="$OUT/$(basename "${rel%.c}.o")"
     OBJS+=("$obj")
-    if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
+    hdr_newer=$(find "$ROOT/include" -maxdepth 2 -name '*.h' -newer "$obj" 2>/dev/null | head -n 1 || true)
+    if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ -n "$hdr_newer" ]; then
         echo "[CC] $rel"
         gcc $CFLAGS -c "$src" -o "$obj"
     fi

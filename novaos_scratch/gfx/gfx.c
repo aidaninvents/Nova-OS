@@ -622,6 +622,9 @@ static const NovaFont *get_font(NovaFontId fid) {
         case FONT_12_REG: return &g_font_f12_reg;
         case FONT_14_BLD: return &g_font_f14_bld;
         case FONT_22_BLD: return &g_font_f22_bld;
+        case FONT_16_REG: return &g_font_f14_reg;
+        case FONT_18_BLD: return &g_font_f22_bld;
+        case FONT_28_BLD: return &g_font_f22_bld;
         default: return &g_font_f14_reg;
     }
 }
@@ -700,7 +703,63 @@ void gfx_draw_text(NovaFontId fid, int x, int y, uint32_t color, const char *utf
     }
 }
 
+static NovaCursorKind g_cursor_kind = CURSOR_ARROW;
+
+void gfx_set_cursor(NovaCursorKind kind) { g_cursor_kind = kind; }
+NovaCursorKind gfx_get_cursor(void) { return g_cursor_kind; }
+
 void gfx_draw_cursor(int x, int y) {
+    if (g_cursor_kind == CURSOR_IBEAM) {
+        static const char *IB[17] = {
+            ".XXX.XXX.",
+            "...XOX...",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "....X....",
+            "...XOX...",
+            ".XXX.XXX."
+        };
+        for (int r = 0; r < 17; r++) for (int c = 0; c < 9; c++) {
+            if (IB[r][c] == 'X') gfx_blend_pixel(x - 4 + c, y - 8 + r, 0xFF000000U);
+            else if (IB[r][c] == 'O') gfx_blend_pixel(x - 4 + c, y - 8 + r, 0xFFFFFFFFU);
+        }
+        return;
+    }
+    if (g_cursor_kind == CURSOR_HAND) {
+        static const char *HND[16] = {
+            ".....XX.........",
+            "....XOOX........",
+            "....XOOX........",
+            "....XOOX........",
+            "....XOOXXX......",
+            "....XOOXOOXXX...",
+            "..XXXOOXOOXOOXX.",
+            ".XOOXOOXOOXOOXOX",
+            ".XOOXOOOOOOOOOOX",
+            "..XOOOOOOOOOOOOX",
+            "..XOOOOOOOOOOOOX",
+            "...XOOOOOOOOOOX.",
+            "...XOOOOOOOOOOX.",
+            "....XOOOOOOOOX..",
+            "....XOOOOOOOOX..",
+            ".....XXXXXXXX..."
+        };
+        for (int r = 0; r < 16; r++) for (int c = 0; c < 16; c++) {
+            if (HND[r][c] == 'X') gfx_blend_pixel(x - 5 + c, y + r, 0xFF000000U);
+            else if (HND[r][c] == 'O') gfx_blend_pixel(x - 5 + c, y + r, 0xFFFFFFFFU);
+        }
+        return;
+    }
     static const char *CUR[16] = {
         "X...............",
         "XX..............",
@@ -723,6 +782,15 @@ void gfx_draw_cursor(int x, int y) {
         for (int c = 0; c < 16; c++) {
             if (CUR[r][c] == 'X') gfx_blend_pixel(x + c, y + r, 0xFF000000U);
             else if (CUR[r][c] == 'O') gfx_blend_pixel(x + c, y + r, 0xFFFFFFFFU);
+        }
+    }
+    if (g_cursor_kind == CURSOR_WAIT) {
+        static const int dx[8] = {0, 4, 6, 4, 0, -4, -6, -4};
+        static const int dy[8] = {-6, -4, 0, 4, 6, 4, 0, -4};
+        int phase = (int)((timer_ms() / 90ULL) % 8ULL);
+        for (int k = 0; k < 8; k++) {
+            uint32_t col = (k == phase || k == ((phase + 1) & 7)) ? 0xFF0078D4U : 0xFFCBD5E1U;
+            gfx_fill_rect(x + 18 + dx[k], y + 12 + dy[k], 3, 3, col);
         }
     }
 }

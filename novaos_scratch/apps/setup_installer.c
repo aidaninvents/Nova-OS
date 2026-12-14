@@ -216,7 +216,11 @@ static void setup_set_build_identity(NovaState *st) {
     st->beta_enrolled = false;
 #else
     snprintf(st->build, sizeof(st->build), "%d", NOVA_BUILD_NUM);
-    snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
+    if (NOVA_BETA_NUM >= 9) {
+        snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Final Beta (Build %d)", NOVA_BUILD_NUM);
+    } else {
+        snprintf(st->version_label, sizeof(st->version_label), "Nova OS 2.00 Beta %d (Build %d)", NOVA_BETA_NUM, NOVA_BUILD_NUM);
+    }
     snprintf(st->update_channel, sizeof(st->update_channel), "SR");
     st->beta_enrolled = true;
 #endif
@@ -229,9 +233,9 @@ static void copy_pack_to_fat32_part(const NovaBootInfo *bi, int target_disk,
     /* Pre-load BootPack + NOSP packages into RAM before formatting/remounting */
     uint8_t *pack = NULL; uint64_t pack_sz = 0; bool free_pack = false;
     setup_load_bootpack(bi, in_os_mode, &pack, &pack_sz, &free_pack);
-    StagedNospApp apps[24];
+    StagedNospApp apps[32];
     memset(apps, 0, sizeof(apps));
-    int app_cnt = setup_preload_apps(in_os_mode, apps, 24);
+    int app_cnt = setup_preload_apps(in_os_mode, apps, 32);
 
     *pct_out = 10;
     snprintf(msg_out, 128, "Formatting %s (Partition %d @ LBA %llu) with FAT32...",
@@ -314,9 +318,9 @@ static bool upgrade_existing_install(const NovaBootInfo *bi, int target_disk, ui
     /* Pre-load BootPack + NOSP packages into RAM before changing partition mount */
     uint8_t *pack = NULL; uint64_t pack_sz = 0; bool free_pack = false;
     setup_load_bootpack(bi, in_os_mode, &pack, &pack_sz, &free_pack);
-    StagedNospApp apps[24];
+    StagedNospApp apps[32];
     memset(apps, 0, sizeof(apps));
-    int app_cnt = setup_preload_apps(in_os_mode, apps, 24);
+    int app_cnt = setup_preload_apps(in_os_mode, apps, 32);
 
     *pct_out = 15;
     snprintf(msg_out, 128, "Upgrading existing Nova OS on Drive %d (preserving files & settings)...", target_disk);
@@ -335,6 +339,7 @@ static bool upgrade_existing_install(const NovaBootInfo *bi, int target_disk, ui
     state_defaults(&preserved, "en-US");
     state_load(&preserved);
     bool pre_276 = (atoi(preserved.build) < 27600);
+    bool pre_278 = (atoi(preserved.build) < 27800);
     memcpy(&g_state, &preserved, sizeof(NovaState));
     g_state.oobe_done = true;
     g_state.install_part_lba = part_lba;
@@ -342,6 +347,13 @@ static bool upgrade_existing_install(const NovaBootInfo *bi, int target_disk, ui
         g_state.aero = true;
         g_state.aero_mode = 2;
         g_state.lock_on_boot = true;
+    }
+    if (!is_103_ui() && pre_278) {
+        if (!g_state.pc_name[0]) snprintf(g_state.pc_name, sizeof(g_state.pc_name), "NOVA-PC");
+        g_state.notif_sounds = true;
+        g_state.show_desktop_icons = true;
+        static const char * const NEW_278[12] = {"notepad", "calculator", "paintstudio", "mines", "sticky", "musicplayer", "sudoku", "memory", "pomodoro", "sysbench", "piano", "mail"};
+        for (int ni = 0; ni < 12; ni++) state_add_app(&g_state, NEW_278[ni]);
     }
     setup_set_build_identity(&g_state);
 
@@ -467,11 +479,16 @@ bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode) {
     else if (strncmp(g_state.language, "de", 2) == 0) kb1_idx = 5;
     int kb2_idx = 0;
 
-    UiInput key_in = {0}, user_in = {0}, pin_in = {0};
+    UiInput key_in = {0}, user_in = {0}, pin_in = {0}, pc_in = {0};
     snprintf(key_in.placeholder, sizeof(key_in.placeholder), "NOVA2-XXXXX-XXXXX-XXXXX-XXXXX");
     ui_input_set(&user_in, g_state.username[0] ? g_state.username : "User");
+    ui_input_set(&pc_in, g_state.pc_name[0] ? g_state.pc_name : "NOVA-PC");
     pin_in.password = true;
-    snprintf(pin_in.placeholder, sizeof(pin_in.placeholder), "Optional PIN");
+    snprintf(pin_in.placeholder, sizeof(pin_in.placeholder), "Login Passcode / PIN (optional)");
+    int setup_look = 0; /* 0=Sky Blur, 1=Midnight Dark, 2=Red Nova, 3=Classic Light */
+    static const int SETUP_TZ_MINS[6] = { 0, -300, -360, -480, 60, 540 };
+    static const char * const SETUP_TZ_LBL[6] = { "TZ: UTC", "TZ: US East (-5)", "TZ: US Cent (-6)", "TZ: US Pac (-8)", "TZ: EU CET (+1)", "TZ: Tokyo (+9)" };
+    int setup_tz_idx = 0;
 
     char key_err[96] = {0};
     char part_msg[128] = {0};
@@ -490,7 +507,7 @@ bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode) {
             ui_handle_global_event(&ev);
             if (ev.type == EV_KEY_DOWN) {
                 if (step == 2) ui_input_handle_key(&key_in, &ev);
-                else if (step == 4) { ui_input_handle_key(&user_in, &ev); ui_input_handle_key(&pin_in, &ev); }
+                else if (step == 4) { ui_input_handle_key(&user_in, &ev); ui_input_handle_key(&pc_in, &ev); ui_input_handle_key(&pin_in, &ev); }
             }
             if (ev.type == EV_MOUSE_DOWN && ev.btn == 1) {
                 int sw = gfx_w(), sh = gfx_h();
@@ -589,22 +606,45 @@ bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode) {
                     snprintf(g_state.edition, 16, "%s", sel_ed ? "Pro" : "Home");
                     if (pt_in_rect(ev.mx, ev.my, cx0 + 44, cy0 + 432, 120, 38)) step = 2;
                     if (pt_in_rect(ev.mx, ev.my, cx0 + 616, cy0 + 432, 120, 38)) {
-                        user_in.focused = true; pin_in.focused = false;
+                        user_in.focused = true; pc_in.focused = false; pin_in.focused = false;
                         step = 4;
                     }
                 } else if (step == 4) {
-                    if (pt_in_rect(ev.mx, ev.my, cx0 + 48, cy0 + 155, 680, 38)) { user_in.focused = true; pin_in.focused = false; }
-                    if (pt_in_rect(ev.mx, ev.my, cx0 + 48, cy0 + 245, 680, 38)) { pin_in.focused = true; user_in.focused = false; }
+                    if (pt_in_rect(ev.mx, ev.my, cx0 + 48, cy0 + 122, 332, 36)) { user_in.focused = true; pc_in.focused = false; pin_in.focused = false; }
+                    else if (pt_in_rect(ev.mx, ev.my, cx0 + 396, cy0 + 122, 332, 36)) { user_in.focused = false; pc_in.focused = true; pin_in.focused = false; }
+                    else if (pt_in_rect(ev.mx, ev.my, cx0 + 48, cy0 + 188, 470, 36)) { user_in.focused = false; pc_in.focused = false; pin_in.focused = true; }
+                    else if (pt_in_rect(ev.mx, ev.my, cx0 + 526, cy0 + 188, 86, 36)) { pin_in.password = !pin_in.password; }
+                    else if (pt_in_rect(ev.mx, ev.my, cx0 + 620, cy0 + 188, 108, 36)) { g_state.lock_on_boot = !g_state.lock_on_boot; }
+                    for (int lk = 0; lk < 4; lk++) {
+                        if (pt_in_rect(ev.mx, ev.my, cx0 + 48 + lk * 172, cy0 + 258, 164, 34)) {
+                            setup_look = lk;
+                            if (lk == 0) { snprintf(g_state.theme, 16, "light"); g_state.theme_preset = 0; g_state.aero_mode = 2; g_state.aero = true; g_state.wallpaper_id = 6; g_state.accent_color = 0xFF0078D4U; }
+                            else if (lk == 1) { snprintf(g_state.theme, 16, "dark"); g_state.theme_preset = 1; g_state.aero_mode = 2; g_state.aero = true; g_state.wallpaper_id = 7; g_state.accent_color = 0xFF38BDF8U; }
+                            else if (lk == 2) { snprintf(g_state.theme, 16, "dark"); g_state.theme_preset = 6; g_state.aero_mode = 2; g_state.aero = true; g_state.wallpaper_id = 8; g_state.accent_color = 0xFFE11D48U; }
+                            else { snprintf(g_state.theme, 16, "light"); g_state.theme_preset = 0; g_state.aero_mode = 1; g_state.aero = true; g_state.wallpaper_id = 0; g_state.accent_color = 0xFF0078D4U; }
+                        }
+                    }
+                    if (pt_in_rect(ev.mx, ev.my, cx0 + 48, cy0 + 320, 210, 34)) {
+                        setup_tz_idx = (setup_tz_idx + 1) % 6;
+                        g_state.tz_offset_min = SETUP_TZ_MINS[setup_tz_idx];
+                    } else if (pt_in_rect(ev.mx, ev.my, cx0 + 268, cy0 + 320, 224, 34)) {
+                        g_state.auto_check_updates = !g_state.auto_check_updates;
+                    } else if (pt_in_rect(ev.mx, ev.my, cx0 + 502, cy0 + 320, 226, 34)) {
+                        g_state.notif_sounds = !g_state.notif_sounds;
+                    }
                     if (pt_in_rect(ev.mx, ev.my, cx0 + 44, cy0 + 432, 120, 38)) step = 3;
                     if (pt_in_rect(ev.mx, ev.my, cx0 + 178, cy0 + 432, 220, 38)) {
                         snprintf(g_state.username, 32, "%s", user_in.len ? user_in.buf : "User");
+                        snprintf(g_state.pc_name, 32, "%s", pc_in.len ? pc_in.buf : "NOVA-PC");
                         g_state.has_pin = false;
+                        g_state.pin[0] = '\0';
                         refresh_disk_parts(sel_disk, parts, &part_cnt, &sel_part);
                         step = 5;
                     }
                     if (pt_in_rect(ev.mx, ev.my, cx0 + 616, cy0 + 432, 120, 38)) {
                         snprintf(g_state.username, 32, "%s", user_in.len ? user_in.buf : "User");
-                        if (pin_in.len > 0) { g_state.has_pin = true; snprintf(g_state.pin, 16, "%s", pin_in.buf); }
+                        snprintf(g_state.pc_name, 32, "%s", pc_in.len ? pc_in.buf : "NOVA-PC");
+                        if (pin_in.len > 0) { g_state.has_pin = true; snprintf(g_state.pin, 16, "%s", pin_in.buf); g_state.lock_on_boot = true; }
                         refresh_disk_parts(sel_disk, parts, &part_cnt, &sel_part);
                         step = 5;
                     }
@@ -782,13 +822,30 @@ bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode) {
                 ui_draw_button(cx0 + 44, cy0 + 432, 120, 38, state_tr(&g_state, "back"), false, false, mx, my);
                 ui_draw_button(cx0 + 616, cy0 + 432, 120, 38, state_tr(&g_state, "next"), true, false, mx, my);
             } else if (step == 4) {
-                gfx_draw_text(FONT_22_BLD, cx0 + 48, cy0 + 70, 0xFF005A9EU, state_tr(&g_state, "acct_title"));
-                gfx_draw_text(FONT_14_BLD, cx0 + 48, cy0 + 128, 0xFF0F172AU, "Username:");
-                ui_draw_input(&user_in, cx0 + 48, cy0 + 155, 680, 38, false);
-                gfx_draw_text(FONT_14_BLD, cx0 + 48, cy0 + 218, 0xFF0F172AU, "Optional PIN:");
-                ui_draw_input(&pin_in, cx0 + 48, cy0 + 245, 680, 38, false);
+                gfx_draw_text(FONT_22_BLD, cx0 + 48, cy0 + 62, 0xFF005A9EU, "Account, Passcode & PC Personalization");
+                gfx_draw_text(FONT_12_REG, cx0 + 48, cy0 + 102, 0xFF475569U, "Account Username:");
+                gfx_draw_text(FONT_12_REG, cx0 + 396, cy0 + 102, 0xFF475569U, "Computer Name:");
+                ui_draw_input(&user_in, cx0 + 48, cy0 + 122, 332, 36, false);
+                ui_draw_input(&pc_in, cx0 + 396, cy0 + 122, 332, 36, false);
+
+                gfx_draw_text(FONT_12_REG, cx0 + 48, cy0 + 168, 0xFF475569U, "Login Screen Passcode / PIN (leave empty or click Skip PIN):");
+                ui_draw_input(&pin_in, cx0 + 48, cy0 + 188, 470, 36, false);
+                ui_draw_button(cx0 + 526, cy0 + 188, 86, 36, pin_in.password ? "Show" : "Hide", false, false, mx, my);
+                ui_draw_button(cx0 + 620, cy0 + 188, 108, 36, g_state.lock_on_boot ? "BootLock:ON" : "BootLock:OFF", g_state.lock_on_boot, false, mx, my);
+
+                gfx_draw_text(FONT_12_REG, cx0 + 48, cy0 + 236, 0xFF475569U, "Desktop Appearance Preset:");
+                static const char * const LOOK_LBL[4] = { "Sky Blur (Logo)", "Midnight Dark", "Red Nova (Dark)", "Classic Aero" };
+                for (int lk = 0; lk < 4; lk++) {
+                    ui_draw_button(cx0 + 48 + lk * 172, cy0 + 258, 164, 34, LOOK_LBL[lk], setup_look == lk, false, mx, my);
+                }
+
+                gfx_draw_text(FONT_12_REG, cx0 + 48, cy0 + 300, 0xFF475569U, "Region, Updates & Audio:");
+                ui_draw_button(cx0 + 48, cy0 + 320, 210, 34, SETUP_TZ_LBL[setup_tz_idx], false, false, mx, my);
+                ui_draw_button(cx0 + 268, cy0 + 320, 224, 34, g_state.auto_check_updates ? "Auto Updates: ON" : "Auto Updates: OFF", g_state.auto_check_updates, false, mx, my);
+                ui_draw_button(cx0 + 502, cy0 + 320, 226, 34, g_state.notif_sounds ? "Startup Chimes: ON" : "Startup Chimes: OFF", g_state.notif_sounds, false, mx, my);
+
                 ui_draw_button(cx0 + 44, cy0 + 432, 120, 38, state_tr(&g_state, "back"), false, false, mx, my);
-                ui_draw_button(cx0 + 178, cy0 + 432, 220, 38, state_tr(&g_state, "no_thanks"), false, false, mx, my);
+                ui_draw_button(cx0 + 178, cy0 + 432, 220, 38, "Skip PIN (No Lock)", false, false, mx, my);
                 ui_draw_button(cx0 + 616, cy0 + 432, 120, 38, state_tr(&g_state, "next"), true, false, mx, my);
             } else if (step == 5) {
                 gfx_draw_text(FONT_22_BLD, cx0 + 48, cy0 + 62, 0xFF005A9EU, "Select Disk & Partition");

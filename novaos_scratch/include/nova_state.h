@@ -9,11 +9,11 @@
 #endif
 
 #ifndef NOVA_BUILD_NUM
-#define NOVA_BUILD_NUM 27700
+#define NOVA_BUILD_NUM 27800
 #endif
 
 #ifndef NOVA_BETA_NUM
-#define NOVA_BETA_NUM 8
+#define NOVA_BETA_NUM 9
 #endif
 
 #ifndef NOVA_MINIMAL_DOT1
@@ -68,8 +68,12 @@ typedef struct {
     bool     display_auto;
     int      disp_w, disp_h;
     char     username[32];
+    char     pc_name[32];
     bool     has_pin;
     char     pin[16];
+    bool     notif_sounds;
+    uint8_t  auto_lock_min;        /* 0=Never, 1, 3, 5, 10 minutes idle auto-lock */
+    bool     show_desktop_icons;   /* Show desktop shortcuts */
     char     last_update_pkg[48];
     char     wifi_ssid[48];
     bool     wifi_connected;
@@ -96,6 +100,8 @@ uint32_t    state_preset_accent(int preset_id);
 bool        state_preset_is_dark(int preset_id);
 int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
 int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
+bool state_is_eeol_dead(const NovaState *st);
+bool state_has_custom_server(char *url_out, size_t usz);
 static inline bool is_minimal_dot1(void) {
     return (NOVA_MINIMAL_DOT1 != 0) && (state_days_to_eol(g_state.build, NULL, NULL, 0) <= 0);
 }

@@ -505,17 +505,27 @@ static bool web_fetch_relay(ChromeApp *app, const char *endpoint) {
 }
 
 static uint64_t g_relay_dead_until = 0;
+static char g_relay_base[32] = "http://10.0.2.2:8095";
 
 static bool web_open_live(ChromeApp *app, const char *url) {
     uint64_t now = g_api ? g_api->timer_ms_fn() : 0;
     if (g_relay_dead_until && now < g_relay_dead_until) return false;
     char eu[512], ep[640];
     url_encode(url, eu, sizeof(eu));
-    s_copy(ep, "http://10.0.2.2:8095/web_open?url=", sizeof(ep));
-    s_cat(ep, eu, sizeof(ep));
-    s_cat(ep, "&w=928", sizeof(ep));
-    if (web_fetch_relay(app, ep)) { g_relay_dead_until = 0; return true; }
-    g_relay_dead_until = now + 3000ULL;
+    static const char * const BASES[2] = { "http://10.0.2.2:8095", "http://127.0.0.1:8095" };
+    for (int bi = 0; bi < 2; bi++) {
+        const char *b = (bi == 0) ? g_relay_base : (s_cmp(g_relay_base, BASES[0]) == 0 ? BASES[1] : BASES[0]);
+        s_copy(ep, b, sizeof(ep));
+        s_cat(ep, "/web_open?url=", sizeof(ep));
+        s_cat(ep, eu, sizeof(ep));
+        s_cat(ep, "&w=928", sizeof(ep));
+        if (web_fetch_relay(app, ep)) {
+            s_copy(g_relay_base, b, sizeof(g_relay_base));
+            g_relay_dead_until = 0;
+            return true;
+        }
+    }
+    g_relay_dead_until = now + 800ULL;
     return false;
 }
 
@@ -1132,21 +1142,22 @@ static void chrome_run_scripts(ChromeApp *app, const char *base_url, const char 
             sc_src[k] = '\0';
         }
         const char *sc_end = s_find_ci(gt + 1, "</script>");
-        if (sc_src[0] && g_api && g_api->http_get_fn && app->ext_script_cnt < 4) {
+        if (sc_src[0] && g_api && g_api->http_get_fn && app->ext_script_cnt < 10) {
             char full[512];
             resolve_url(base_url, sc_src, full, sizeof(full));
             app->ext_script_cnt++;
             uint8_t *sd = NULL; size_t sl = 0; int sst = 0; char serr[64] = {0};
             if (g_api->http_get_fn(full, &sd, &sl, &sst, serr, sizeof(serr)) && sd) {
-                if (sst == 200 && sl > 0 && sl < 131072) chrome_js_eval(app, (const char *)sd, sl);
+                if (sst == 200 && sl > 0 && sl < 524288) chrome_js_eval(app, (const char *)sd, sl);
                 g_api->free_fn(sd);
             }
         } else if (sc_end && sc_end > gt + 1 && tag[tlen > 0 ? tlen - 1 : 0] != '/') {
             size_t jslen = (size_t)(sc_end - (gt + 1));
-            if (jslen > 0 && jslen < 262144) chrome_js_eval(app, gt + 1, jslen);
+            if (jslen > 0 && jslen < 524288) chrome_js_eval(app, gt + 1, jslen);
         }
         p = sc_end ? (sc_end + 9) : (gt + 1);
     }
+    chrome_js_fire_dom_ready(app);
 }
 
 /* ---------- Generic Native HTML DOM + CSS X/Y Layout Engine ---------- */
@@ -1682,7 +1693,7 @@ static bool ci_tag_is(const char *p, const char *end, const char *tag) {
 
 static char *chrome_strip_noscript_for_litehtml(const char *src, size_t len, bool js_enabled) {
     if (!src || !g_api || !g_api->malloc_fn) return NULL;
-    static const char *HIDE_CSS = "<style>noscript,script,template{display:none!important;}</style>";
+    static const char *HIDE_CSS = "<style>noscript,script,template,.no-js,.js-disabled,.enable-js{display:none!important;}</style>";
     size_t hclen = s_len(HIDE_CSS);
     char *out = (char *)g_api->malloc_fn(len + hclen + 32);
     if (!out) return NULL;
@@ -1991,7 +2002,30 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
         m_cpy(html, raw, rlen);
         html[rlen] = '\0';
 
-        if (chrome_looks_like_binary(raw, rlen)) {
+        /* If bare-metal offline TLS hit a search-engine JS-BotGuard redirect wall, query DuckDuckGo HTML live */
+        if ((s_find_ci(app->url, "google.") || s_find_ci(app->url, "httpservice/retry/enablejs")) &&
+            (s_find_ci(html, "httpservice/retry/enablejs") || s_find_ci(html, "JavaScript must be enabled"))) {
+            char sq[192] = {0};
+            if (!extract_query_param(app->url, "q", sq, sizeof(sq))) s_copy(sq, "nova os", sizeof(sq));
+            char eq[256] = {0}, ddg_u[320] = {0};
+            url_encode(sq, eq, sizeof(eq));
+            s_copy(ddg_u, "https://html.duckduckgo.com/html/?q=", sizeof(ddg_u));
+            s_cat(ddg_u, eq, sizeof(ddg_u));
+            uint8_t *d2 = NULL; size_t l2 = 0; int st2 = 0; char err2[64] = {0};
+            if (g_api->http_get_fn(ddg_u, &d2, &l2, &st2, err2, sizeof(err2)) && d2 && l2 > 200) {
+                g_api->free_fn(html);
+                g_api->free_fn(raw);
+                raw = d2; rlen = l2; st = st2;
+                s_copy(app->url, ddg_u, sizeof(app->url));
+                app->url_len = (int)s_len(app->url);
+                html = (char *)g_api->malloc_fn(rlen + 1);
+                if (html) { m_cpy(html, raw, rlen); html[rlen] = '\0'; }
+            } else if (d2) {
+                g_api->free_fn(d2);
+            }
+        }
+
+        if (html && chrome_looks_like_binary(raw, rlen)) {
             g_api->free_fn(html);
             g_api->free_fn(raw);
             chrome_download_file(app, app->url, NULL);
@@ -2721,8 +2755,16 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
     }
 
     if (ev->type == EV_KEY_DOWN) {
+        if (ev->ctrl && (ev->ch == 'l' || ev->ch == 'L')) {
+            app->url_focus = true;
+            app->url[0] = '\0';
+            app->url_len = 0;
+            return;
+        }
         if (app->url_focus) {
-            if (ev->ch == '\n') chrome_navigate(app, app->url, true);
+            if (ev->ctrl && (ev->ch == 'a' || ev->ch == 'A' || ev->scancode == 0x1E)) {
+                app->url[0] = '\0'; app->url_len = 0;
+            } else if (ev->ch == '\n') chrome_navigate(app, app->url, true);
             else if (ev->ch == '\b') { if (app->url_len > 0) app->url[--app->url_len] = '\0'; }
             else if (ev->ch >= 32 && ev->ch < 127 && app->url_len + 1 < (int)sizeof(app->url)) {
                 app->url[app->url_len++] = ev->ch; app->url[app->url_len] = '\0';
@@ -2730,7 +2772,9 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
             return;
         }
         if (app->page_search_focus) {
-            if (ev->ch == '\n') run_yt_search(app);
+            if (ev->ctrl && (ev->ch == 'a' || ev->ch == 'A' || ev->scancode == 0x1E)) {
+                app->page_search[0] = '\0'; app->page_search_len = 0;
+            } else if (ev->ch == '\n') run_yt_search(app);
             else if (ev->ch == '\b') { if (app->page_search_len > 0) app->page_search[--app->page_search_len] = '\0'; }
             else if (ev->ch >= 32 && ev->ch < 127 && app->page_search_len + 1 < (int)sizeof(app->page_search)) {
                 app->page_search[app->page_search_len++] = ev->ch; app->page_search[app->page_search_len] = '\0';
@@ -2739,10 +2783,13 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         }
         if (app->web.active && app->web.active_is_input) {
             int len = (int)s_len(app->web.active_val);
-            if (ev->ch == '\n') {
-                char et[260], ep[360];
+            if (ev->ctrl && (ev->ch == 'a' || ev->ch == 'A' || ev->scancode == 0x1E)) {
+                app->web.active_val[0] = '\0';
+            } else if (ev->ch == '\n') {
+                char et[260], ep[384];
                 url_encode(app->web.active_val, et, sizeof(et));
-                s_copy(ep, "http://10.0.2.2:8095/web_type?text=", sizeof(ep));
+                s_copy(ep, g_relay_base, sizeof(ep));
+                s_cat(ep, "/web_type?text=", sizeof(ep));
                 s_cat(ep, et, sizeof(ep));
                 s_cat(ep, "&submit=1&w=928", sizeof(ep));
                 web_fetch_relay(app, ep);
@@ -2842,10 +2889,11 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
                 break;
             }
         }
-        char ep[160], sx[16], sy[16];
+        char ep[192], sx[16], sy[16];
         i_toa(rx, sx, sizeof(sx));
         i_toa(ry, sy, sizeof(sy));
-        s_copy(ep, "http://10.0.2.2:8095/web_click?x=", sizeof(ep));
+        s_copy(ep, g_relay_base, sizeof(ep));
+        s_cat(ep, "/web_click?x=", sizeof(ep));
         s_cat(ep, sx, sizeof(ep));
         s_cat(ep, "&y=", sizeof(ep));
         s_cat(ep, sy, sizeof(ep));

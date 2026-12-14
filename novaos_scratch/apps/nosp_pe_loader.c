@@ -322,21 +322,29 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
         return true;
     }
 
+    uint8_t *raw = NULL; size_t len = 0;
     char path[128];
     snprintf(path, sizeof(path), "C:\\Apps\\%s.elf", app_id);
     if (!vfs_exists(path)) {
-        NovaMediaFile afs[24];
+        NovaMediaFile afs[32];
         NovaMediaKind mks[2] = { MEDIA_DVD, MEDIA_USB };
-        for (int mi = 0; mi < 2 && !vfs_exists(path); mi++) {
-            int ac = media_list_dir(mks[mi], "\\apps", afs, 24);
+        for (int mi = 0; mi < 2 && !vfs_exists(path) && !raw; mi++) {
+            int ac = media_list_dir(mks[mi], "\\apps", afs, 32);
             for (int i = 0; i < ac; i++) {
                 if (afs[i].is_dir) continue;
                 uint8_t *pkg = NULL; size_t plen = 0;
                 if (media_read_file(mks[mi], afs[i].path, &pkg, &plen) && pkg && plen > sizeof(Nosp275Hdr)) {
                     const Nosp275Hdr *nh = (const Nosp275Hdr *)pkg;
-                    if (strcasecmp(nh->id, app_id) == 0) {
+                    if (memcmp(nh->magic, NOSP275_MAGIC, 7) == 0 && strcasecmp(nh->id, app_id) == 0 &&
+                        sizeof(Nosp275Hdr) + nh->elf_size <= plen) {
                         char aid[32] = {0}, err[64] = {0};
-                        nosp_unpack_to_apps(pkg, plen, aid, sizeof(aid), err, sizeof(err));
+                        if (!nosp_unpack_to_apps(pkg, plen, aid, sizeof(aid), err, sizeof(err))) {
+                            raw = (uint8_t *)malloc(nh->elf_size);
+                            if (raw) {
+                                memcpy(raw, pkg + sizeof(Nosp275Hdr), nh->elf_size);
+                                len = nh->elf_size;
+                            }
+                        }
                         free(pkg);
                         break;
                     }
@@ -345,8 +353,7 @@ bool nosp_launch_elf(const char *app_id, const char *arg) {
             }
         }
     }
-    uint8_t *raw = NULL; size_t len = 0;
-    if (!vfs_read_file(path, &raw, &len)) return false;
+    if (!raw && !vfs_read_file(path, &raw, &len)) return false;
 
 #ifdef __i386__
     if (len < sizeof(Elf32_Ehdr)) { free(raw); return false; }

@@ -152,12 +152,13 @@ LH="$SRC_ROOT/litehtml"
 BR="$SRC_ROOT/browser"
 COMPAT="$ROOT/novaos_scratch/third_party/litehtml_compat"
 
+GCC_VER=$(g++ -dumpversion | cut -d. -f1)
 if [ "$ARCH_BITS" = "32" ]; then
   INC32="/tmp/novaos_inc32"
   mkdir -p "$INC32/gnu"
   touch "$INC32/gnu/stubs-32.h"
   ARCH_C="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu"
-  ARCH_CXX="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu/c++/15 -isystem /usr/include/x86_64-linux-gnu"
+  ARCH_CXX="-m32 -isystem $INC32 -isystem /usr/include/x86_64-linux-gnu/c++/${GCC_VER} -isystem /usr/include/x86_64-linux-gnu"
 else
   ARCH_C="-m64 -mno-red-zone"
   ARCH_CXX="-m64 -mno-red-zone"
@@ -196,7 +197,7 @@ gcc $ARCH_C -ffreestanding -nostdlib -fno-builtin -fno-stack-protector -fPIC -fv
 # Extract pure container node helpers (zero exceptions / zero libc deps) from libstdc++.a (64-bit)
 # For 32-bit, nova_litehtml_rt.cpp provides those Rb_tree / List_node_base helpers directly.
 if [ "$ARCH_BITS" = "64" ]; then
-  (cd "$OUT" && ar x /usr/lib/gcc/x86_64-linux-gnu/15/libstdc++.a tree.o list.o)
+  (cd "$OUT" && ar x "/usr/lib/gcc/x86_64-linux-gnu/${GCC_VER}/libstdc++.a" tree.o list.o)
 fi
 
 echo "=== Archiving liblitehtml_nova.a ==="

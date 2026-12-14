@@ -24,8 +24,8 @@ ARCH_BITS = _args.arch
 TMP_ELF = Path("/var/tmp/nosp_elf_27500_v2" + ("_32" if ARCH_BITS == "32" else ""))
 
 CATALOG_META = [
-    ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27700.202612",   "Bare-metal Setup, Upgrade & Partition Wizard + 1000 Offline Drivers"),
-    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27700.202612",   "Live Blink/Chromium Web + 6 GB Streaming Downloads + 11 TTF Fonts + SysReq"),
+    ("setup",      "Nova OS Setup",   "Setup.NOSP",        "27800.202612",   "Bare-metal Setup, Upgrade & Partition Wizard + 1000 Offline Drivers"),
+    ("chrome",     "Nova Chrome",     "Chrome.NOSP",       "27800.202612",   "Any-Website Chromium Live Web + Full JavaScript + 6 GB Downloads + 11 TTF Fonts"),
     ("exetonosp",  "EXE to NOSP",     "EXEtoNOSP.NOSP",    "27500.202612", "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner"),
     ("calculator", "Calculator",      "Calculator.NOSP",   "27500.202612", "Desktop keypad & keyboard calculator (ELF64)"),
     ("clock",      "Clock",           "Clock.NOSP",        "27500.202612", "Live CMOS RTC clock & stopwatch (ELF64)"),
@@ -39,6 +39,17 @@ CATALOG_META = [
     ("game2048",   "2048",            "Game2048.NOSP",     "27500.202612", "2048 sliding number puzzle (ELF64)"),
     ("tictactoe",  "Tic-Tac-Toe",     "TicTacToe.NOSP",    "27500.202612", "Classic 3x3 board game vs CPU (ELF64)"),
     ("converter",  "Converter",       "Converter.NOSP",    "27500.202612", "Storage, temperature & distance converter (ELF64)"),
+    ("mines",      "Minesweeper",     "Minesweeper.NOSP",  "27800.202612", "Classic 9x9 Minesweeper with flags & timer (ELF64)"),
+    ("sticky",     "Sticky Notes",    "StickyNotes.NOSP",  "27800.202612", "Colorful persistent desktop notes saved to C:\\Documents (ELF64)"),
+    ("musicplayer","Music Player",    "MusicPlayer.NOSP",  "27800.202612", "AC'97 synth music player with live visualizer (ELF64)"),
+    ("calendar",   "Calendar",        "Calendar.NOSP",     "27800.202612", "Month calendar with saved daily reminders (ELF64)"),
+    ("colorstudio","Color Studio",    "ColorStudio.NOSP",  "27800.202612", "RGB color picker, HEX codes & swatches (ELF64)"),
+    ("sudoku",     "Sudoku",          "Sudoku.NOSP",       "27800.202612", "9x9 Sudoku puzzle with 3 difficulties, hints & timer (ELF64)"),
+    ("memory",     "Memory Match",    "MemoryMatch.NOSP",  "27800.202612", "4x4 card matching game with move counter & AC'97 chimes (ELF64)"),
+    ("pomodoro",   "Focus Timer",     "FocusTimer.NOSP",   "27800.202612", "Pomodoro focus & break timer with progress bar & chime (ELF64)"),
+    ("sysbench",   "NovaBench",       "NovaBench.NOSP",    "27800.202612", "Bare-metal CPU ALU, RAM bandwidth & FAT32 disk benchmark (ELF64)"),
+    ("piano",      "Nova Piano",      "NovaPiano.NOSP",    "27800.202612", "14-key interactive AC'97 synthesizer piano (ELF64)"),
+    ("mail",       "Nova Mail",       "Mail.NOSP",         "28000.1",      "Gmail & Outlook mail client with Inbox, Sent & Compose (ELF64)"),
 ]
 
 WIFI_FAMILIES = [
@@ -807,7 +818,9 @@ def main():
     kern_urls = {}
     kern32_urls = {}
     kern_sources = {
-        "27700": Path("/var/tmp/n276_v1/novaos.elf"),
+        "28000.1": Path("/var/tmp/n276_v1/novaos.elf"),
+        "27900": Path("/var/tmp/n276_v1/novaos.elf"),
+        "27800": Path("/var/tmp/n276_v1/novaos.elf"),
         "27600.2": Path("/var/tmp/multi_kernels/64/novaos_27600.2.elf"),
         "27600": Path("/var/tmp/multi_kernels/64/novaos_27600.elf"),
         "27500": Path("/var/tmp/n275_v2/novaos.elf"),
@@ -837,7 +850,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000.1",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -858,6 +871,25 @@ def main():
             fn32 = f"novaos32_{btag}.elf"
             (kern_dir / fn32).write_bytes(ksrc32.read_bytes())
             kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn32}"
+    k279_url = kern_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27900.elf")
+    k279_url32 = kern32_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf")
+    k2801_url = kern_urls.get("28000.1", k279_url)
+    k2801_url32 = kern32_urls.get("28000.1", k279_url32)
+
+    # Build 30 MB 2.00.1 Security & Feature Update package (releasing Dec 20, 2026)
+    upd1_bin = REPO_OUT / "NovaOS-2.00.1-Update.bin"
+    mail_nosp = REPO_OUT / "Mail.NOSP"
+    mail_bytes = mail_nosp.read_bytes() if mail_nosp.exists() else b"NOSP275\x00"
+    pad_len = max(0, (30 * 1024 * 1024) - len(mail_bytes))
+    upd1_bin.write_bytes(mail_bytes + (b"\x00" * pad_len))
+    rel_dir_up = ROOT.parent / "release_27500"
+    if rel_dir_up.exists():
+        shutil.copy2(upd1_bin, rel_dir_up / "NovaOS-2.00.1-Update.bin")
+    upd1_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin"
+    print(f"[OTA .1] Built {upd1_bin.name} ({upd1_bin.stat().st_size // (1024*1024)} MB)")
+
+    k278_url = kern_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27800.elf")
+    k278_url32 = kern32_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27800.elf")
     k277_url = kern_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27700.elf")
     k277_url32 = kern32_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27700.elf")
     k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf")
@@ -881,6 +913,59 @@ def main():
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     updates = [
+        {
+            "package_id": "UT28000-1",
+            "target_build": "27900",
+            "beta_target": "28000.1",
+            "title": "Nova OS 2.00.1 Update (30.0 MB — Dec 20, 2026): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
+            "security_month": "2026-12-P12",
+            "channel": "MR",
+            "eol_soon": is_eol_soon("2027-06-30"),
+            "eol_date": "2027-06-30",
+            "size_bytes": 31457280,
+            "size_label": "30.0 MB",
+            "notes": "30.0 MB weekly .1 feature & security release: extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
+            "nosp_filename": "Mail.NOSP",
+            "nosp_url": upd1_url,
+            "nosp_url_x86": upd1_url,
+            "kernel_url": k2801_url,
+            "kernel_url_x86": k2801_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-1.json",
+        },
+        {
+            "package_id": "UT27900-FINAL",
+            "target_build": "27800",
+            "beta_target": "27900",
+            "title": "Nova OS 2.00 Final Beta (Build 27900): Intel HDA Audio, 40+ Terminal Commands & EEOL Protection",
+            "security_month": "2026-12-P11",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-04-30"),
+            "eol_date": "2027-04-30",
+            "notes": "Final 2.00 Beta (Beta 10): Intel HD Audio (HDA) + HP 15-fd0xxx 2024 support, 40+ Terminal commands, EEOL network cutoff, NovaServer.exe, setup.exe, and .deb launcher.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k279_url,
+            "kernel_url_x86": k279_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27900-FINAL.json",
+        },
+        {
+            "package_id": "UT27800-FINAL",
+            "target_build": "27700",
+            "beta_target": "27800",
+            "title": "Nova OS 2.00 Final Beta (Build 27800): Any-Website Chrome w/ JavaScript, Login Passcode, New Apps & Settings",
+            "security_month": "2026-12-P11",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-03-31"),
+            "eol_date": "2027-03-31",
+            "notes": "Final Beta: Chrome loads any website with full JavaScript (live Chromium engine), login screen passcode, Accounts & PIN settings, auto-lock, richer Setup (PC name, theme, timezone), 6 new apps and update-available notifications.",
+            "nosp_filename": "Chrome.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": k278_url,
+            "kernel_url_x86": k278_url32,
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27800-FINAL.json",
+        },
         {
             "package_id": "UT27700-BETA8",
             "target_build": "27600.2",
@@ -1258,6 +1343,7 @@ def main():
         ("27600.1",     "27600.1 (Beta 7 JS Fix)",    "2027-01-31", True),
         ("27600.2",     "27600.2 (Beta 7.2 Chrome)",  "2027-01-31", True),
         ("27700",       "27700 (2.00 Beta 8)",        "2027-02-28", True),
+        ("27800",       "27800 (2.00 Final Beta)",    "2027-03-31", True),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1268,13 +1354,13 @@ def main():
             "version": ver,
             "label": lbl,
             "eol_date": eol_d,
-            "max_target": "27700",
+            "max_target": "27800",
             "package_id": pkg_id,
             "nosp_filename": "Chrome.NOSP" if has_nosp else "",
             "nosp_url": chrome_url if has_nosp else "",
             "nosp_url_x86": chrome32_url if has_nosp else "",
-            "kernel_url": kern_urls.get(ver, k277_url if ver.startswith("27") else k103_url),
-            "kernel_url_x86": kern32_urls.get(ver, k277_url32 if ver.startswith("27") else k103_url32),
+            "kernel_url": kern_urls.get(ver, k278_url if ver == "27800" else (k277_url if ver.startswith("27") else k103_url)),
+            "kernel_url_x86": kern32_urls.get(ver, k278_url32 if ver == "27800" else (k277_url32 if ver.startswith("27") else k103_url32)),
             "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
@@ -1283,7 +1369,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
+        "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
@@ -1296,8 +1382,8 @@ def main():
         "security_month": "2026-12-P10",
         "server_date": today.isoformat(),
         "min_supported": "1.00",
-        "max_installable_build": "27700",
-        "next_version": "27700",
+        "max_installable_build": "27800",
+        "next_version": "27800",
         "min_ram": "256 MB",
         "min_cpu": "1-Core x86 / x86_64 (SSE2)",
         "tpm_required": "None Required",
@@ -1332,6 +1418,15 @@ def main():
     notifs = {
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
+            {
+                "id": "nova-27800-final-beta-release",
+                "target": "all",
+                "type": "feature",
+                "title": "Nova OS 2.00 Final Beta (Build 27800) Is Here",
+                "message": "Chrome now loads any website with full JavaScript, login passcode, Accounts & PIN settings, 6 new apps and more. Open Settings -> Update.",
+                "action": "update",
+                "action_label": "Update Now?",
+            },
             {
                 "id": "nova-27700-beta8-release",
                 "target": "all",
