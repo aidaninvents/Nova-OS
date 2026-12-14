@@ -114,18 +114,22 @@ int main(int argc, char **argv) {
                 printf("[REQ] Streaming /novaos.iso...\n");
                 send_iso(cli);
             } else if (strstr(req, "GET /updates.json")) {
-                char json[768];
+                char json[1024];
                 snprintf(json, sizeof(json),
-                    "{\"latest\":\"28000.1\",\"max_installable_build\":\"28000.1\",\"channel\":\"SelfHosted\","
-                    "\"supported_versions\":[\"28000.1\",\"28000\",\"27900\",\"27800\",\"27700\",\"27600\",\"27500\",\"1.03.5000.2\",\"1.00.0000.1\"],"
+                    "{\"latest\":\"28000\",\"max_installable_build\":\"28000.1\",\"channel\":\"SelfHosted\","
+                    "\"supported_versions\":[\"1.00.0000\",\"1.00.0000.1\",\"1.00.0000.2\","
+                    "\"1.01.0000\",\"1.01.0000.1\",\"1.01.0000.2\","
+                    "\"1.02.0000\",\"1.02.0000.1\",\"1.02.0000.2\","
+                    "\"1.02.1000\",\"1.02.2000\",\"1.02.3000\",\"1.02.4000\",\"1.02.5000\","
+                    "\"1.02.1000.1\",\"1.02.2000.1\",\"1.02.3000.1\",\"1.02.4000.1\",\"1.02.5000.1\"],"
                     "\"iso_url\":\"/novaos.iso\",\"volume\":\"%s\",\"eeol_bridge\":true}",
                     g_vol_id);
                 send_str(cli, "application/json", json);
             } else if (strstr(req, "GET /notifications.json")) {
                 send_str(cli, "application/json",
-                    "{\"notices\":[{\"id\":\"selfhost-1\",\"title\":\"Self-Hosted NovaServer Connected\",\"body\":\"EEOL Keep-Alive Active (27900 / 28000 / 28000.1)\"}]}");
+                    "{\"notices\":[{\"id\":\"selfhost-1\",\"title\":\"Self-Hosted NovaServer Connected\",\"body\":\"EEOL Keep-Alive Active (1.00.0000 - 1.02.5000.1)\"}]}");
             } else if (strstr(req, "GET /catalog.json")) {
-                send_str(cli, "application/json", "{\"build\":\"28000.1\",\"packages\":[]}");
+                send_str(cli, "application/json", "{\"build\":\"28000\",\"packages\":[]}");
             } else {
                 char html[1024];
                 snprintf(html, sizeof(html),

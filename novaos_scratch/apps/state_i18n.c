@@ -520,6 +520,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strncmp(build, "28000", 5) == 0)                          { ey = 2027; em = 6;  ed = 30; }
         else if (strncmp(build, "27900", 5) == 0)                          { ey = 2027; em = 4;  ed = 30; }
         else if (strcmp(build, "27800") == 0 || strcmp(build, "27800.1") == 0 ||
                  strcmp(build, "27800.2") == 0)                             { ey = 2027; em = 3;  ed = 31; }
@@ -548,7 +549,23 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
     return civil_days(ey, em, ed) - civil_days(cy, cm, cd);
 }
 
+static bool build_allows_custom_server(const char *b) {
+    if (!b || !*b) return false;
+    static const char *const allowed[] = {
+        "1.00", "1.00.0000", "1.00.0000.1", "1.00.0000.2",
+        "1.01", "1.01.0000", "1.01.0000.1", "1.01.0000.2",
+        "1.02.0000", "1.02.0000.1", "1.02.0000.2",
+        "1.02.1000", "1.02.2000", "1.02.3000", "1.02.4000", "1.02.5000",
+        "1.02.1000.1", "1.02.2000.1", "1.02.3000.1", "1.02.4000.1", "1.02.5000.1"
+    };
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+        if (strcmp(b, allowed[i]) == 0) return true;
+    }
+    return false;
+}
+
 bool state_has_custom_server(char *url_out, size_t usz) {
+    if (!build_allows_custom_server(g_state.build)) return false;
     uint8_t *d = NULL; size_t sz = 0;
     if (!vfs_read_file("C:\\SYSTEM\\CUSTOM_SERVER.INI", &d, &sz) || !d || sz == 0) {
         if (d) free(d);
@@ -569,10 +586,13 @@ bool state_has_custom_server(char *url_out, size_t usz) {
 bool state_is_eeol_dead(const NovaState *st) {
     if (!st || !st->build[0]) return false;
     char srv[128];
-    if (state_has_custom_server(srv, sizeof(srv))) return false; /* Kept alive by custom NovaServer.exe */
+    if (build_allows_custom_server(st->build) && state_has_custom_server(srv, sizeof(srv))) {
+        return false; /* Kept alive by custom NovaServer.exe */
+    }
     int ey = 2027, em = 12, ed = 31;
     const char *b = st->build;
-    if (strncmp(b, "27900", 5) == 0) { ey = 2027; em = 4; ed = 30; }
+    if (strncmp(b, "28000", 5) == 0) { ey = 2027; em = 6; ed = 30; }
+    else if (strncmp(b, "27900", 5) == 0) { ey = 2027; em = 4; ed = 30; }
     else if (strncmp(b, "27800", 5) == 0) { ey = 2027; em = 3; ed = 31; }
     else if (strncmp(b, "27700", 5) == 0) { ey = 2027; em = 2; ed = 28; }
     else if (strcmp(b, "1.03.5000.2") == 0 || strcmp(b, "1.03.5000.1") == 0) { ey = 2028; em = 1; ed = 5; }

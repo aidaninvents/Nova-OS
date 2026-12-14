@@ -842,7 +842,7 @@ def main():
     ver_tags = [
         "1.00.0000", "1.00.0000.1", "1.00.0000.2",
         "1.01.0000", "1.01.0000.1", "1.01.0000.2",
-        "1.02.0000", "1.02.0000.1",
+        "1.02.0000", "1.02.0000.1", "1.02.0000.2",
         "1.02.1000", "1.02.1000.1",
         "1.02.2000", "1.02.2000.1",
         "1.02.3000", "1.02.3000.1",
@@ -850,7 +850,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000.1",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000", "28000.1",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -915,7 +915,7 @@ def main():
     updates = [
         {
             "package_id": "UT28000-1",
-            "target_build": "27900",
+            "target_build": "28000",
             "beta_target": "28000.1",
             "title": "Nova OS 2.00.1 Update (30.0 MB — Dec 20, 2026): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
             "security_month": "2026-12-P12",
@@ -924,13 +924,30 @@ def main():
             "eol_date": "2027-06-30",
             "size_bytes": 31457280,
             "size_label": "30.0 MB",
-            "notes": "30.0 MB weekly .1 feature & security release: extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
+            "notes": "30.0 MB weekly .1 feature & security release for Nova OS 2.00 (28000): extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
             "nosp_filename": "Mail.NOSP",
             "nosp_url": upd1_url,
             "nosp_url_x86": upd1_url,
             "kernel_url": k2801_url,
             "kernel_url_x86": k2801_url32,
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-1.json",
+        },
+        {
+            "package_id": "UT28000-RTM",
+            "target_build": "27900",
+            "beta_target": "28000",
+            "title": "Upgrade to Nova OS 2.00 RTM (Build 28000)",
+            "security_month": "2026-12-P12",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-06-30"),
+            "eol_date": "2027-06-30",
+            "notes": "Official Nova OS 2.00 RTM release (Build 28000): Intel HD Audio, HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, setup.exe & .deb launcher.",
+            "nosp_filename": "Mail.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": kern_urls.get("28000", k2801_url),
+            "kernel_url_x86": kern32_urls.get("28000", k2801_url32),
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-RTM.json",
         },
         {
             "package_id": "UT27900-FINAL",
@@ -1378,7 +1395,7 @@ def main():
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
         "1.01.5000", "1.01.0000", "1.01", "1.00.5000", "1.00.0000", "1.00",
         "1.00.0000.1", "1.00.0000.2", "1.01.0000.1", "1.01.0000.2",
-        "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
+        "1.02.0000.1", "1.02.0000.2", "1.02.1000.1", "1.02.2000.1",
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
@@ -1434,8 +1451,8 @@ def main():
                 "id": "nova-27900-final-beta-release",
                 "target": "all",
                 "type": "feature",
-                "title": "Nova OS 2.00 Final Beta (Build 27900) Is Here",
-                "message": "Intel HD Audio + HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, NovaServer.exe, setup.exe & .deb launcher.",
+                "title": "Nova OS 2.00 (Build 28000) Released Today",
+                "message": "Nova OS 2.00 RTM is here with Intel HDA + HP 15-fd0xxx support, 40+ Terminal commands, Nova Mail, dynamic cursors, and 2.00.1 OTA readiness.",
                 "action": "update",
                 "action_label": "Update Now?",
             },
