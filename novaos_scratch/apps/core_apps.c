@@ -1498,6 +1498,13 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
         } else if (sc->upd_available && sc->upd_pkg_url[0]) {
             ui_draw_button(px, py + 218, 270, 36, "Download & Install Update", true, dark, mx, my);
         }
+        if (state_build_allows_custom_server(g_state.build)) {
+            char srv_chk[128] = {0};
+            bool has_srv = state_has_custom_server(srv_chk, sizeof(srv_chk));
+            ui_draw_button(px + 280, py + 218, pw - 280, 36,
+                           has_srv ? "NovaServer: Connected" : "Connect NovaServer (10.0.2.2)",
+                           has_srv, dark, mx, my);
+        }
 
         /* Live Next-OS System Requirements summary box */
         int ry0 = py + 266;
@@ -2204,6 +2211,12 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
             settings_reboot_to_apply();
         } else if (sc->upd_available && sc->upd_pkg_url[0] && pt_in_rect(ev->mx, ev->my, px, py + 218, 270, 36)) {
             settings_download_and_install(sc);
+        } else if (state_build_allows_custom_server(g_state.build) && pt_in_rect(ev->mx, ev->my, px + 280, py + 218, pw - 280, 36)) {
+            const char *srv_url = "http://10.0.2.2:8099";
+            vfs_mkdir("C:\\SYSTEM");
+            vfs_write_file("C:\\SYSTEM\\CUSTOM_SERVER.INI", (const uint8_t *)srv_url, strlen(srv_url));
+            snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Connected to NovaServer (%s)", srv_url);
+            settings_check_updates(sc);
         }
     } else if (sc->tab == 6) {
         if (sc->adv_mode == 0) {

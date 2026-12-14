@@ -101,6 +101,7 @@ bool        state_preset_is_dark(int preset_id);
 int  state_validate_key(const char *key); /* 0=invalid, 1=Home, 2=Pro */
 int  state_days_to_eol(const char *build, const char *override_eol_date, char *eol_date_out, size_t dsz);
 bool state_is_eeol_dead(const NovaState *st);
+bool state_build_allows_custom_server(const char *build);
 bool state_has_custom_server(char *url_out, size_t usz);
 static inline bool is_minimal_dot1(void) {
     return (NOVA_MINIMAL_DOT1 != 0) && (state_days_to_eol(g_state.build, NULL, NULL, 0) <= 0);

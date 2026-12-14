@@ -549,7 +549,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
     return civil_days(ey, em, ed) - civil_days(cy, cm, cd);
 }
 
-static bool build_allows_custom_server(const char *b) {
+bool state_build_allows_custom_server(const char *b) {
     if (!b || !*b) return false;
     static const char *const allowed[] = {
         "1.00", "1.00.0000", "1.00.0000.1", "1.00.0000.2",
@@ -565,7 +565,7 @@ static bool build_allows_custom_server(const char *b) {
 }
 
 bool state_has_custom_server(char *url_out, size_t usz) {
-    if (!build_allows_custom_server(g_state.build)) return false;
+    if (!state_build_allows_custom_server(g_state.build)) return false;
     uint8_t *d = NULL; size_t sz = 0;
     if (!vfs_read_file("C:\\SYSTEM\\CUSTOM_SERVER.INI", &d, &sz) || !d || sz == 0) {
         if (d) free(d);
@@ -586,7 +586,7 @@ bool state_has_custom_server(char *url_out, size_t usz) {
 bool state_is_eeol_dead(const NovaState *st) {
     if (!st || !st->build[0]) return false;
     char srv[128];
-    if (build_allows_custom_server(st->build) && state_has_custom_server(srv, sizeof(srv))) {
+    if (state_build_allows_custom_server(st->build) && state_has_custom_server(srv, sizeof(srv))) {
         return false; /* Kept alive by custom NovaServer.exe */
     }
     int ey = 2027, em = 12, ed = 31;
