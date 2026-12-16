@@ -1,0 +1,14 @@
+{
+  "package_id": "UT27500-DOT1",
+  "target_build": "27500",
+  "title": "Nova OS 27500.1 Bugfix & Security Update (Keep Current OS / Google Crash Fix)",
+  "security_month": "2026-12-P7",
+  "channel": "LTS",
+  "eol_soon": false,
+  "eol_date": "2026-12-30",
+  "notes": "For 27500 users who cancel beta testing or keep their current OS: receives .1/.2 fixes & google.com crash fix.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-DOT1.json"
+}

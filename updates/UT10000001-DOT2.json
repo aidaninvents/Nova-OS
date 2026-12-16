@@ -1,0 +1,14 @@
+{
+  "package_id": "UT10000001-DOT2",
+  "target_build": "1.00.0000.1",
+  "title": "Final Pre-EOL .2 Bugfix 1.00.0000.1 -> 1.00.0000.2",
+  "security_month": "2026-12-EOL-P5",
+  "channel": "LTS",
+  "eol_soon": true,
+  "eol_date": "2027-01-31",
+  "notes": "Prepared .2 security & bugfix kernel (1.00.0000.2) ahead of 2026-12-07 regular EOL; Extended EOS 2027-01-31.",
+  "nosp_filename": "",
+  "nosp_url": "",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.00.0000.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10000001-DOT2.json"
+}

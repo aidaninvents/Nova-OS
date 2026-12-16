@@ -1,0 +1,14 @@
+{
+  "package_id": "OG-NOTIF-1033000",
+  "target_build": "1.03.3000",
+  "title": "OG NovaOS 1.03.3000 Notifications Update (Alert Bell, Toast & EOL Monitor)",
+  "security_month": "2026-12-OG",
+  "channel": "LTS",
+  "eol_soon": false,
+  "eol_date": "2026-12-21",
+  "notes": "Built directly from OG NovaOS 1.03.3000 ISO adding Notifications & Update channel.",
+  "nosp_filename": "",
+  "nosp_url": "",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.3000.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/OG-NOTIF-1033000.json"
+}

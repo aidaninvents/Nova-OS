@@ -1,0 +1,18 @@
+{
+  "package_id": "UPG27600-102",
+  "target_build": "1.02",
+  "max_target": "27600",
+  "expires_on_eol": "2027-11-20",
+  "title": "Upgrade 1.02 -> Nova OS 27600 + Chrome ES2023 (Supported until 2027-11-20)",
+  "security_month": "2026-12-P7",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-11-20",
+  "notes": "Max installable version for 1.02 is Build 27600.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UPG27600-102.json"
+}

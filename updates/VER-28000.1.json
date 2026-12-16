@@ -1,0 +1,13 @@
+{
+  "version": "28000.1",
+  "label": "28000.1 (2.00.1 Security & Mail)",
+  "eol_date": "2027-06-30",
+  "max_target": "28000.1",
+  "package_id": "VER-28000.1",
+  "nosp_filename": "Mail.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_28000.1.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/VER-28000.1.json"
+}

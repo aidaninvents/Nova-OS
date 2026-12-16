@@ -1,0 +1,17 @@
+{
+  "package_id": "UT27800-FINAL",
+  "target_build": "27700",
+  "beta_target": "27800",
+  "title": "Nova OS 2.00 Final Beta (Build 27800): Any-Website Chrome w/ JavaScript, Login Passcode, New Apps & Settings",
+  "security_month": "2026-12-P11",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-03-31",
+  "notes": "Final Beta: Chrome loads any website with full JavaScript (live Chromium engine), login screen passcode, Accounts & PIN settings, auto-lock, richer Setup (PC name, theme, timezone), 6 new apps and update-available notifications.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27800.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27800.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27800-FINAL.json"
+}

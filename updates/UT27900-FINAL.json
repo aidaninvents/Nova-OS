@@ -1,0 +1,17 @@
+{
+  "package_id": "UT27900-FINAL",
+  "target_build": "27800",
+  "beta_target": "27900",
+  "title": "Nova OS 2.00 Final Beta (Build 27900): Intel HDA Audio, 40+ Terminal Commands & EEOL Protection",
+  "security_month": "2026-12-P11",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-04-30",
+  "notes": "Final 2.00 Beta (Beta 10): Intel HD Audio (HDA) + HP 15-fd0xxx 2024 support, 40+ Terminal commands, EEOL network cutoff, NovaServer.exe, setup.exe, and .deb launcher.",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27900.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27900-FINAL.json"
+}

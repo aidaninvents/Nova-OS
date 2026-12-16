@@ -1,0 +1,15 @@
+{
+  "package_id": "UT27500-202612-P5",
+  "target_build": "27500",
+  "beta_target": "27500",
+  "title": "Nova OS 2.00 Beta 6 (27500): Chrome ES2023 + TrueType + SVG/PNG + Gradients",
+  "security_month": "2026-12-P5",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2026-12-30",
+  "notes": "Upgrades Chrome.NOSP to QuickJS ES2023, DejaVu TrueType fonts, NanoSVG vectors, STB PNG/JPEG/GIF, rounded borders & CSS3 gradients",
+  "nosp_filename": "Chrome.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P5.json"
+}

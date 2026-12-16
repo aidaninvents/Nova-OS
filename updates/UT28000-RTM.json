@@ -1,0 +1,17 @@
+{
+  "package_id": "UT28000-RTM",
+  "target_build": "27900",
+  "beta_target": "28000",
+  "title": "Upgrade to Nova OS 2.00 RTM (Build 28000)",
+  "security_month": "2026-12-P12",
+  "channel": "SR",
+  "eol_soon": false,
+  "eol_date": "2027-06-30",
+  "notes": "Official Nova OS 2.00 RTM release (Build 28000): Intel HD Audio, HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, setup.exe & .deb launcher.",
+  "nosp_filename": "Mail.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_28000.1.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-RTM.json"
+}
