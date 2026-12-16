@@ -59,6 +59,16 @@ static const NovaAppDef g_apps[] = {
     {"sysbench",    "NovaBench",      "NovaBench.NOSP", false},
     {"piano",       "Nova Piano",     "NovaPiano.NOSP", false},
     {"mail",        "Nova Mail",      "Mail.NOSP", false},
+    {"youtubetv",   "YouTube TV",     "YouTubeTV.NOSP", false},
+    {"weather",     "Weather",        "Weather.NOSP", false},
+    {"news",        "Nova News",      "News.NOSP", false},
+    {"blocks",      "Nova Blocks",    "Blocks.NOSP", false},
+    {"pong",        "Nova Pong",      "Pong.NOSP", false},
+    {"radio",       "Nova Radio",     "Radio.NOSP", false},
+    {"unitsplus",   "Unit Studio",    "UnitsPlus.NOSP", false},
+    {"stopwatch",   "Stopwatch",      "Stopwatch.NOSP", false},
+    {"docviewer",   "DocViewer",      "DocViewer.NOSP", false},
+    {"reversi",     "Nova Reversi",   "Reversi.NOSP", false},
 };
 
 const NovaAppDef *state_all_apps(int *count_out) {
@@ -160,7 +170,17 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     snprintf(st->installed_apps[15], 32, "sysbench");
     snprintf(st->installed_apps[16], 32, "piano");
     snprintf(st->installed_apps[17], 32, "mail");
-    st->installed_count = 18;
+    snprintf(st->installed_apps[18], 32, "youtubetv");
+    snprintf(st->installed_apps[19], 32, "weather");
+    snprintf(st->installed_apps[20], 32, "news");
+    snprintf(st->installed_apps[21], 32, "blocks");
+    snprintf(st->installed_apps[22], 32, "pong");
+    snprintf(st->installed_apps[23], 32, "radio");
+    snprintf(st->installed_apps[24], 32, "unitsplus");
+    snprintf(st->installed_apps[25], 32, "stopwatch");
+    snprintf(st->installed_apps[26], 32, "docviewer");
+    snprintf(st->installed_apps[27], 32, "reversi");
+    st->installed_count = 28;
 #endif
 }
 

@@ -50,6 +50,16 @@ CATALOG_META = [
     ("sysbench",   "NovaBench",       "NovaBench.NOSP",    "27800.202612", "Bare-metal CPU ALU, RAM bandwidth & FAT32 disk benchmark (ELF64)"),
     ("piano",      "Nova Piano",      "NovaPiano.NOSP",    "27800.202612", "14-key interactive AC'97 synthesizer piano (ELF64)"),
     ("mail",       "Nova Mail",       "Mail.NOSP",         "28000.1",      "Gmail & Outlook mail client with Inbox, Sent & Compose (ELF64)"),
+    ("youtubetv",  "YouTube TV",      "YouTubeTV.NOSP",    "28000.2",      "PS3/TV Leanback YouTube client pulling live from youtube.com/tv (ELF64)"),
+    ("weather",    "Weather",         "Weather.NOSP",      "28000.2",      "Live wttr.in weather & city forecast (ELF64)"),
+    ("news",       "Nova News",       "News.NOSP",         "28000.2",      "Bare-metal Nova OS & tech headline reader (ELF64)"),
+    ("blocks",     "Nova Blocks",     "Blocks.NOSP",       "28000.2",      "Classic falling-block puzzle game with AC'97 chimes (ELF64)"),
+    ("pong",       "Nova Pong",       "Pong.NOSP",         "28000.2",      "Classic arcade paddle game vs AI (ELF64)"),
+    ("radio",      "Nova Radio",      "Radio.NOSP",        "28000.2",      "5-station AC'97/HDA synth & ambient radio player (ELF64)"),
+    ("unitsplus",  "Unit Studio",     "UnitsPlus.NOSP",    "28000.2",      "Interactive temperature, length, data & mass converter (ELF64)"),
+    ("stopwatch",  "Stopwatch",       "Stopwatch.NOSP",    "28000.2",      "High-precision stopwatch with lap splits (ELF64)"),
+    ("docviewer",  "DocViewer",       "DocViewer.NOSP",    "28000.2",      "Bare-metal Nova OS guide & Markdown viewer (ELF64)"),
+    ("reversi",    "Nova Reversi",    "Reversi.NOSP",      "28000.2",      "8x8 Othello/Reversi strategy board game vs AI (ELF64)"),
 ]
 
 WIFI_FAMILIES = [
@@ -850,7 +860,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000", "28000.1",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000", "28000.1", "28000.2",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -888,7 +898,15 @@ def main():
     upd1_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin"
     print(f"[OTA .1] Built {upd1_bin.name} ({upd1_bin.stat().st_size // (1024*1024)} MB)")
 
-    k278_url = kern_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27800.elf")
+    upd2_bin = REPO_OUT / "NovaOS-2.00.2-Update.bin"
+    ytv_nosp = REPO_OUT / "YouTubeTV.NOSP"
+    ytv_bytes = ytv_nosp.read_bytes() if ytv_nosp.exists() else b"NOSP275\x00"
+    upd2_bin.write_bytes(ytv_bytes)
+    if rel_dir_up.exists():
+        shutil.copy2(upd2_bin, rel_dir_up / "NovaOS-2.00.2-Update.bin")
+    upd2_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.2-Update.bin"
+
+    k278_url = kern_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27800.elf")
     k278_url32 = kern32_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27800.elf")
     k277_url = kern_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27700.elf")
     k277_url32 = kern32_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27700.elf")
@@ -913,6 +931,23 @@ def main():
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
     updates = [
+        {
+            "package_id": "UT28000-2",
+            "target_build": "28000.1",
+            "beta_target": "28000.2",
+            "title": "Nova OS 2.00.2 Update (Dec 20, 2026): 10 New Bare-Metal Apps + YouTube TV (PS3 Leanback)",
+            "security_month": "2026-12-P13",
+            "channel": "MR",
+            "eol_soon": is_eol_soon("2027-01-20"),
+            "eol_date": "2027-01-20",
+            "notes": "Adds 10 new native .NOSP apps: YouTubeTV (PS3/TV UI from youtube.com/tv), Weather, Nova News, Nova Blocks, Nova Pong, Nova Radio, Unit Studio, Stopwatch, DocViewer, and Nova Reversi.",
+            "nosp_filename": "YouTubeTV.NOSP",
+            "nosp_url": upd2_url,
+            "nosp_url_x86": upd2_url,
+            "kernel_url": kern_urls.get("28000.2", k2801_url),
+            "kernel_url_x86": kern32_urls.get("28000.2", k2801_url32),
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-2.json",
+        },
         {
             "package_id": "UT28000-1",
             "target_build": "28000",
@@ -1363,7 +1398,8 @@ def main():
         ("27800",       "27800 (2.00 Beta 9)",        "2027-03-31", True),
         ("27900",       "27900 (2.00 Final Beta)",    "2027-04-30", True),
         ("28000",       "28000 (2.00 RTM)",           "2027-06-30", True),
-        ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-06-30", True),
+        ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-01-15", True),
+        ("28000.2",     "28000.2 (2.00.2 10 New Apps + YouTubeTV)", "2027-01-20", True),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1389,7 +1425,7 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "28000.1", "28000", "27900", "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
+        "28000.2", "28000.1", "28000", "27900", "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",

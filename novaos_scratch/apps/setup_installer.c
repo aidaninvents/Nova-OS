@@ -352,8 +352,8 @@ static bool upgrade_existing_install(const NovaBootInfo *bi, int target_disk, ui
         if (!g_state.pc_name[0]) snprintf(g_state.pc_name, sizeof(g_state.pc_name), "NOVA-PC");
         g_state.notif_sounds = true;
         g_state.show_desktop_icons = true;
-        static const char * const NEW_278[12] = {"notepad", "calculator", "paintstudio", "mines", "sticky", "musicplayer", "sudoku", "memory", "pomodoro", "sysbench", "piano", "mail"};
-        for (int ni = 0; ni < 12; ni++) state_add_app(&g_state, NEW_278[ni]);
+        static const char * const NEW_278[22] = {"notepad", "calculator", "paintstudio", "mines", "sticky", "musicplayer", "sudoku", "memory", "pomodoro", "sysbench", "piano", "mail", "youtubetv", "weather", "news", "blocks", "pong", "radio", "unitsplus", "stopwatch", "docviewer", "reversi"};
+        for (int ni = 0; ni < 22; ni++) state_add_app(&g_state, NEW_278[ni]);
     }
     setup_set_build_identity(&g_state);
 
