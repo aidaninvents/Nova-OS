@@ -120,9 +120,11 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 
 ## Repository & Release Organization
 
-- **`beta-2x` (`BETA-2x`)**: All `2.00` Beta builds (`27000`–`27900`).
+- **`beta-1x`**: Pre-`1.x` Beta archives (`0.1.1267`–`0.9.5167`).
+- **`1x`**: `1.00`–`1.03.5000.2` LTS and authentic OG `.1`/`.2` EOL builds.
+- **`beta-2x`**: All `2.00` Beta builds (`27000`–`27900`).
 - **`2x`**: Regular `2.00` (`28000` RTM) and stable `2.x` / quarterly releases.
-- **`1x` (`BETA-and-1x`)**: `1.03.5000.2` LTS and `1.x` / Pre-1x archives.
+- **`nosp-repo`**: Unified `.NOSP` app catalog, 64-bit/32-bit packages, drivers, and OTA feeds (merged `nosp-repo` + `nosp-repo-27500`).
 
 ### Release Cadence
 - **Every Quarter**: A new major Nova OS version releases (e.g. `3.00`).
