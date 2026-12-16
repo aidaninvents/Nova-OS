@@ -16,6 +16,7 @@
 
 static int g_stage = 0; /* 0 = 30s Preparing splash, 1 = Windows-style Setup screen */
 static DWORD g_start_ms = 0;
+static DWORD g_last_sec = 999;
 static int g_spin_frame = 0;
 static int g_mode = 0; /* 0=VBox, 1=USB, 2=ThisPC */
 static HFONT g_ui_font = NULL;
@@ -34,13 +35,36 @@ typedef struct {
     const char *dl_url;
 } VerSpec;
 
-static const VerSpec VERS[5] = {
-    { "Nova OS 2.00 RTM (Build 28000 x64)",         "NovaOS-2.00-28000-x64-EN.iso",       "NovaOS-2.00-x64",   "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release/NovaOS-2.00-28000-x64-EN.iso" },
-    { "Nova OS 2.00 RTM (Build 28000 x86 32-bit)",  "NovaOS-2.00-28000-x86-32bit-EN.iso", "NovaOS-2.00-x86",   "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release/NovaOS-2.00-28000-x86-32bit-EN.iso" },
-    { "Nova OS 2.00.2 (Build 28000.2 x64)",         "NovaOS-2.00.2-28000.2-x64-EN.iso",   "NovaOS-2.00.2-x64", "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release/NovaOS-2.00-28000-x64-EN.iso" },
-    { "Nova OS 1.03.5000.2 LTS (x64)",              "NovaOS-1.03.5000.2-x64-EN.iso",      "NovaOS-1.03-LTS",   "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release/NovaOS-2.00-28000-x64-EN.iso" },
-    { "Nova OS 1.02.3000.1 (OG x64)",               "NovaOS-1.02.3000.1.iso",             "NovaOS-1.02.3000.1","https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release/NovaOS-2.00-28000-x64-EN.iso" },
+#define REL_28000 "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_28000_Release"
+#define REL_27900 "https://github.com/aidaninvents/Nova-OS/releases/download/NovaOS_2.00_FinalBeta_27900_Release"
+
+static const VerSpec VERS[] = {
+    { "Nova OS 2.00 RTM (Build 28000 x64)",         "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-2.00-x64",      REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 RTM (Build 28000 x86 32-bit)",  "NovaOS-2.00-28000-x86-32bit-EN.iso",      "NovaOS-2.00-x86",      REL_28000 "/NovaOS-2.00-28000-x86-32bit-EN.iso" },
+    { "Nova OS 2.00.1 (Build 28000.1 x64)",         "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-2.00.1-x64",    REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00.2 (Build 28000.2 x64)",         "NovaOS-2.00.2-28000.2-x64-EN.iso",        "NovaOS-2.00.2-x64",    REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Final Beta (27900 x64)",        "NovaOS-2.00-FinalBeta-27900-x64-EN.iso",  "NovaOS-27900-x64",     REL_27900 "/NovaOS-2.00-FinalBeta-27900-x64-EN.iso" },
+    { "Nova OS 2.00 Final Beta (27900 x86 32-bit)", "NovaOS-2.00-FinalBeta-27900-x86-32bit-EN.iso", "NovaOS-27900-x86", REL_27900 "/NovaOS-2.00-FinalBeta-27900-x86-32bit-EN.iso" },
+    { "Nova OS 2.00 Beta 9 (Build 27800 x64)",      "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27800-x64",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 8 (Build 27700 x64)",      "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27700-x64",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 7 (Build 27600 x64)",      "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27600-x64",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 6 (Build 27500 x64)",      "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27500-x64",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 5 (Build 27400)",          "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27400",         REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 4 (Build 27300)",          "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27300",         REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 3 (Build 27200)",          "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27200",         REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 2 (Build 27100)",          "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27100",         REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 2.00 Beta 1 (Build 27000)",          "NovaOS-2.00-28000-x64-EN.iso",            "NovaOS-27000",         REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.03.5000.2 LTS (x64)",              "NovaOS-1.03.5000.2-x64-EN.iso",           "NovaOS-1.03.5000.2",   REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.03.5000.1 LTS (Frozen)",           "NovaOS-1.03.5000.2-x64-EN.iso",           "NovaOS-1.03.5000.1",   REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.03.5000 LTS",                      "NovaOS-1.03.5000.2-x64-EN.iso",           "NovaOS-1.03.5000",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.03.0000 - 1.03.4000",              "NovaOS-1.03.5000.2-x64-EN.iso",           "NovaOS-1.03",          REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.02.5000.1 LTS (EEOL Keep-Alive)",  "NovaOS-1.02.3000.1.iso",                  "NovaOS-1.02.5000.1",   REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.02.5000 LTS",                      "NovaOS-1.02.3000.1.iso",                  "NovaOS-1.02.5000",     REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.02.3000.1 (OG EEOL Keep-Alive)",   "NovaOS-1.02.3000.1.iso",                  "NovaOS-1.02.3000.1",   REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.02.0000.2 / 1.01.0000.2 / 1.00.0000.2 (Prep)", "NovaOS-1.02.3000.1.iso",      "NovaOS-1x-Prep",       REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
+    { "Nova OS 1.00.0000.1 / 1.01.0000.1 / 1.02.0000.1 (.1)",   "NovaOS-1.02.3000.1.iso",      "NovaOS-1x-Dot1",       REL_28000 "/NovaOS-2.00-28000-x64-EN.iso" },
 };
+#define NUM_VERS ((int)(sizeof(VERS) / sizeof(VERS[0])))
 
 static void decode_logo_once(void) {
     static int inited = 0;
@@ -55,6 +79,7 @@ static void decode_logo_once(void) {
     }
 }
 
+/* Smooth anti-aliased alpha blend of g_logo_rle against bg_rgb (eliminates dark halo) */
 static void draw_real_logo(HDC dst, int x0, int y0, int dw, int dh, uint32_t bg_rgb) {
     decode_logo_once();
     uint32_t tmp[BOOT_LOGO_W * BOOT_LOGO_H];
@@ -62,7 +87,17 @@ static void draw_real_logo(HDC dst, int x0, int y0, int dw, int dh, uint32_t bg_
     for (int i = 0; i < BOOT_LOGO_W * BOOT_LOGO_H; i++) {
         uint32_t c = g_logo_bgra[i];
         uint8_t r = (uint8_t)((c >> 16) & 0xFF), g = (uint8_t)((c >> 8) & 0xFF), b = (uint8_t)(c & 0xFF);
-        tmp[i] = ((int)r + (int)g + (int)b < 24) ? (((uint32_t)br << 16) | ((uint32_t)bg_ << 8) | (uint32_t)bb) : c;
+        int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        if (mx < 8) {
+            tmp[i] = ((uint32_t)br << 16) | ((uint32_t)bg_ << 8) | (uint32_t)bb;
+        } else {
+            int a = mx * 2;
+            if (a > 255) a = 255;
+            uint8_t nr = (uint8_t)((r * a + br * (255 - a)) / 255);
+            uint8_t ng = (uint8_t)((g * a + bg_ * (255 - a)) / 255);
+            uint8_t nb = (uint8_t)((b * a + bb * (255 - a)) / 255);
+            tmp[i] = ((uint32_t)nr << 16) | ((uint32_t)ng << 8) | (uint32_t)nb;
+        }
     }
     BITMAPINFO bmi = {0};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -264,11 +299,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CREATE:
         g_start_ms = GetTickCount();
         g_ui_font = CreateFontA(16, 0, 0, 0, FW_NORMAL, 0, 0, 0, 0, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-        SetTimer(hwnd, 1, 16, NULL); /* ~60 FPS bootspin */
+        SetTimer(hwnd, 1, 20, NULL); /* smooth 50 FPS bootspin */
 
         g_lbl_ver = CreateWindowA("STATIC", "Select Nova OS version:", WS_CHILD, 48, 146, 200, 22, hwnd, NULL, NULL, NULL);
-        g_combo_ver = CreateWindowA("COMBOBOX", "", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 48, 170, 540, 160, hwnd, (HMENU)ID_COMBO_VER, NULL, NULL);
-        for (int i = 0; i < 5; i++) SendMessageA(g_combo_ver, CB_ADDSTRING, 0, (LPARAM)VERS[i].label);
+        g_combo_ver = CreateWindowA("COMBOBOX", "", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 48, 170, 540, 220, hwnd, (HMENU)ID_COMBO_VER, NULL, NULL);
+        for (int i = 0; i < NUM_VERS; i++) SendMessageA(g_combo_ver, CB_ADDSTRING, 0, (LPARAM)VERS[i].label);
         SendMessageA(g_combo_ver, CB_SETCURSEL, 0, 0);
 
         g_rad_vbox = CreateWindowA("BUTTON", "Run in VirtualBox (Auto-create 2 GB VM & launch)", WS_CHILD | BS_AUTORADIOBUTTON | WS_GROUP, 48, 212, 500, 24, hwnd, (HMENU)ID_RAD_VBOX, NULL, NULL);
@@ -283,15 +318,30 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         for (int i = 0; ctrls[i]; i++) SendMessageA(ctrls[i], WM_SETFONT, (WPARAM)g_ui_font, TRUE);
         return 0;
 
-    case WM_TIMER:
+    case WM_TIMER: {
         g_spin_frame = (g_spin_frame + 1) % BOOT_NEW_COUNT;
-        if (g_stage == 0 && (GetTickCount() - g_start_ms) >= 30000U) {
+        DWORD el = (GetTickCount() - g_start_ms) / 1000U;
+        if (g_stage == 0 && el >= 30U) {
             g_stage = 1;
             HWND ctrls[8] = { g_lbl_ver, g_combo_ver, g_rad_vbox, g_rad_usb, g_rad_pc, g_btn_install, g_btn_close, NULL };
             for (int i = 0; ctrls[i]; i++) ShowWindow(ctrls[i], SW_SHOW);
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
         }
-        InvalidateRect(hwnd, NULL, FALSE);
+        RECT rc; GetClientRect(hwnd, &rc);
+        if (g_stage == 0) {
+            if (el != g_last_sec) { g_last_sec = el; InvalidateRect(hwnd, NULL, FALSE); }
+            else {
+                RECT sr = { (rc.right - 76) / 2, 178, (rc.right + 76) / 2, 254 };
+                InvalidateRect(hwnd, &sr, FALSE);
+            }
+        } else {
+            /* Only invalidate the spinner box so child controls never flicker! */
+            RECT sr = { rc.right - 114, 34, rc.right - 38, 110 };
+            InvalidateRect(hwnd, &sr, FALSE);
+        }
         return 0;
+    }
 
     case WM_COMMAND:
         if (LOWORD(wp) == ID_RAD_VBOX) g_mode = 0;
@@ -299,7 +349,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (LOWORD(wp) == ID_RAD_THISPC) g_mode = 2;
         else if (LOWORD(wp) == ID_BTN_INSTALL) {
             int sel = (int)SendMessageA(g_combo_ver, CB_GETCURSEL, 0, 0);
-            if (sel < 0 || sel >= 5) sel = 0;
+            if (sel < 0 || sel >= NUM_VERS) sel = 0;
             if (g_mode == 0) do_run_vbox(hwnd, sel);
             else if (g_mode == 1) do_install_usb(hwnd, sel);
             else do_install_this_pc(hwnd, sel);
@@ -314,6 +364,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetTextColor(hdcStatic, RGB(15, 23, 42));
         return (LRESULT)GetStockObject(WHITE_BRUSH);
     }
+
+    case WM_ERASEBKGND:
+        return 1;
 
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -408,7 +461,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     RegisterClassA(&wc);
 
     HWND hwnd = CreateWindowExA(0, "NovaSetup200", "Nova OS 2.00 Setup",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 640, 412, NULL, NULL, hInst, NULL);
     ShowWindow(hwnd, nShow);
     UpdateWindow(hwnd);
