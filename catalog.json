@@ -235,6 +235,96 @@
       "size": "17 KB",
       "description": "Gmail & Outlook mail client with Inbox, Sent & Compose (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Mail.NOSP"
+    },
+    {
+      "id": "youtubetv",
+      "name": "YouTube TV",
+      "filename": "YouTubeTV.NOSP",
+      "version": "28000.2",
+      "size": "17 KB",
+      "description": "PS3/TV Leanback YouTube client pulling live from youtube.com/tv (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/YouTubeTV.NOSP"
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "filename": "Weather.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "Live wttr.in weather & city forecast (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Weather.NOSP"
+    },
+    {
+      "id": "news",
+      "name": "Nova News",
+      "filename": "News.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "Bare-metal Nova OS & tech headline reader (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/News.NOSP"
+    },
+    {
+      "id": "blocks",
+      "name": "Nova Blocks",
+      "filename": "Blocks.NOSP",
+      "version": "28000.2",
+      "size": "11 KB",
+      "description": "Classic falling-block puzzle game with AC'97 chimes (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Blocks.NOSP"
+    },
+    {
+      "id": "pong",
+      "name": "Nova Pong",
+      "filename": "Pong.NOSP",
+      "version": "28000.2",
+      "size": "11 KB",
+      "description": "Classic arcade paddle game vs AI (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Pong.NOSP"
+    },
+    {
+      "id": "radio",
+      "name": "Nova Radio",
+      "filename": "Radio.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "5-station AC'97/HDA synth & ambient radio player (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Radio.NOSP"
+    },
+    {
+      "id": "unitsplus",
+      "name": "Unit Studio",
+      "filename": "UnitsPlus.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "Interactive temperature, length, data & mass converter (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/UnitsPlus.NOSP"
+    },
+    {
+      "id": "stopwatch",
+      "name": "Stopwatch",
+      "filename": "Stopwatch.NOSP",
+      "version": "28000.2",
+      "size": "11 KB",
+      "description": "High-precision stopwatch with lap splits (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Stopwatch.NOSP"
+    },
+    {
+      "id": "docviewer",
+      "name": "DocViewer",
+      "filename": "DocViewer.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "Bare-metal Nova OS guide & Markdown viewer (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/DocViewer.NOSP"
+    },
+    {
+      "id": "reversi",
+      "name": "Nova Reversi",
+      "filename": "Reversi.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "8x8 Othello/Reversi strategy board game vs AI (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Reversi.NOSP"
     }
   ]
 }

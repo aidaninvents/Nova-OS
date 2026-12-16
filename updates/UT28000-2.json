@@ -1,0 +1,17 @@
+{
+  "package_id": "UT28000-2",
+  "target_build": "28000.1",
+  "beta_target": "28000.2",
+  "title": "Nova OS 2.00.2 Update (Dec 20, 2026): 10 New Bare-Metal Apps + YouTube TV (PS3 Leanback)",
+  "security_month": "2026-12-P13",
+  "channel": "MR",
+  "eol_soon": false,
+  "eol_date": "2027-01-20",
+  "notes": "Adds 10 new native .NOSP apps: YouTubeTV (PS3/TV UI from youtube.com/tv), Weather, Nova News, Nova Blocks, Nova Pong, Nova Radio, Unit Studio, Stopwatch, DocViewer, and Nova Reversi.",
+  "nosp_filename": "YouTubeTV.NOSP",
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.2-Update.bin",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.2-Update.bin",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_28000.2.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_28000.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-2.json"
+}
