@@ -46,7 +46,7 @@ Single Letter logo:
 
 > **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off.
 
-<!-- EOL-STATUS-DATE -->*Support status (`2026-12-15` UTC): ![Active](https://img.shields.io/badge/EOL-Active-16a34a) Active &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active*
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-16` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
