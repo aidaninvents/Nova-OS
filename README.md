@@ -104,7 +104,6 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 
 > Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date. When EOL ends, a final security update is released (`1.00–1.02.5000` receive minimal `.1` Update+Notifications builds) and App Shop closes (revive via Console: `open "appshop.nosp" - revive`).
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-15` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
 | Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -149,4 +148,4 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 | 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (10d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
 | 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (15d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
 | 2.00.27600 | Nova OS 2.00 Beta 7 (64-bit & 32-bit) | Polaris 7 | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (47d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| **2.00.27700** | **Nova OS 2.00 Beta 8 (64-bit & 32-bit)** | **Polaris 8** | **Dec 8, 2026** | **Feb 28, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (75d left) | **Feb 28, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (75d left) |
+| **2.00.27700** | **Nova OS 2.00 Beta 8 (64-bit & 32-bit)** | **Polaris 8** | **Dec 8, 2026** | **Feb 28, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (75d left) | **Mar 11, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (75d left) |
