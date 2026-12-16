@@ -212,6 +212,13 @@ ext_cmd_hook:
     lea rsi, [rel msg_revived]
     jmp .prt_ok
 
+.do_server:
+    mov byte [rel upd_state], 2
+    mov byte [rel shop_revived], 1
+    call try_com1_ping
+    lea rsi, [rel msg_srv_ok]
+    jmp .prt_ok
+
 .do_shop_stat:
 %if IS_EOL
     cmp byte [rel shop_revived], 1
@@ -747,6 +754,9 @@ ext_open_updater:
     je .u_st
     mov esi, 0x004ADE80
     lea rdi, [rel str_up_done]
+    cmp byte [rel upd_state], 1
+    je .u_st
+    lea rdi, [rel str_up_srv_ok]
 .u_st:
     call print_at
 
@@ -757,8 +767,13 @@ ext_open_updater:
     mov esi, 0x0016A34A
     lea rdi, [rel str_btn_up_chk]
     call draw_btn
-    add eax, 260
+    add eax, 252
     mov ecx, 180
+    mov esi, 0x002563EB
+    lea rdi, [rel str_btn_up_srv]
+    call draw_btn
+    add eax, 192
+    mov ecx, 140
     mov esi, 0x00475569
     lea rdi, [rel str_btn_nc_esc]
     call draw_btn
@@ -777,6 +792,8 @@ ext_open_updater:
     or al, 32
     cmp al, 'c'
     je .up_run
+    cmp al, 's'
+    je .up_srv
     jmp .up_lp
 .up_mm:
     call FN_DRAW_MOUSE
@@ -794,10 +811,18 @@ ext_open_updater:
     lea edx, [r12d + 270]
     cmp eax, edx
     jb .up_run
+    lea edx, [r12d + 462]
+    cmp eax, edx
+    jb .up_srv
     jmp .up_ex
 .up_run:
     call try_com1_ping
     mov byte [rel upd_state], 1
+    jmp .up_draw
+.up_srv:
+    call try_com1_ping
+    mov byte [rel upd_state], 2
+    mov byte [rel shop_revived], 1
     jmp .up_draw
 .up_ex:
     pop r13
@@ -954,6 +979,9 @@ cmd_tbl:
     dd cmd_eol_upd - vec_table,       ext_cmd_hook.do_upd - vec_table
     dd cmd_eol_st - vec_table,        ext_cmd_hook.do_eol_st - vec_table
     dd cmd_eol - vec_table,           ext_cmd_hook.do_eol_st - vec_table
+    dd cmd_connect - vec_table,       ext_cmd_hook.do_server - vec_table
+    dd cmd_novasrv - vec_table,       ext_cmd_hook.do_server - vec_table
+    dd cmd_setserver - vec_table,     ext_cmd_hook.do_server - vec_table
     dd 0
 
 eol_inited:      db 0
@@ -998,7 +1026,9 @@ str_up_cur:      db "Current: ", 0
 str_up_tgt:      db "Channel: ", 0
 str_up_ready:    db "Press [C/Enter] to check updates.json", 0
 str_up_done:     db "[OK] Checked nosp-repo-27500: Synced!", 0
+str_up_srv_ok:   db "[OK] NovaServer Connected (10.0.2.2:8099)!", 0
 str_btn_up_chk:  db "[C] Check / Sync", 0
+str_btn_up_srv:  db "[S] NovaServer", 0
 
 str_sc_hdr:      db "App Shop Closed (End of Support)", 0
 str_sc_body1:    db "App Shop closed after reaching End of Support.", 0
@@ -1015,8 +1045,12 @@ cmd_shop_lock:     db "open ",34,"appshop.nosp",34," - lock", 0
 cmd_eol:           db "eol", 0
 cmd_eol_st:        db "eol -status", 0
 cmd_eol_upd:       db "eol -update", 0
+cmd_connect:       db "connect", 0
+cmd_novasrv:       db "novaserver", 0
+cmd_setserver:     db "setserver", 0
 
 msg_revived:     db "[OK] App Shop revived! Open App Shop or type 'shop'.", 13, 10, 0
+msg_srv_ok:      db "[OK] Connected to NovaServer (10.0.2.2:8099) - EEOL Active.", 13, 10, 0
 msg_shop_cls_ln: db "[!] Shop CLOSED (EOL). Run: open ",34,"appshop.nosp",34," - revive", 13, 10, 0
 msg_shop_ok_ln:  db "[OK] App Shop status: ACTIVE.", 13, 10, 0
 msg_shop_locked: db "[OK] App Shop locked.", 13, 10, 0
