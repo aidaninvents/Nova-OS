@@ -50,8 +50,8 @@ Single Letter logo:
 
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **2.00.28000** | **Nova OS 2.00 (RTM)** | **Polaris RTM** | **Dec 13, 2026** | **Jan 13, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (29d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (60d left) |
-| **2.00.28000.1** | **Nova OS 2.00.1 (OTA Update)** | **Polaris 2.00.1 (30 MB)** | **Dec 15, 2026** | **Jan 15, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (31d left) | **Feb 15, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **2.00.28000** | **Nova OS 2.00 (RTM)** | **Plasma RTM** | **Dec 13, 2026** | **Jan 13, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (29d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (60d left) |
+| **2.00.28000.1** | **Nova OS 2.00.1 (OTA Update)** | **Plasma 2.00.1 (30 MB)** | **Dec 15, 2026** | **Jan 15, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (31d left) | **Feb 15, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
 | **2.00.28000.2** | **Nova OS 2.00.2 (Coming Dec 20)** | **Mystery Update** | **Dec 20, 2026** | **Jan 20, 2027** | ![Upcoming](https://img.shields.io/badge/Status-Coming%20Dec%2020-6366f1) | **Feb 20, 2027** | ![Upcoming](https://img.shields.io/badge/EEOL-Upcoming-6366f1) |
 
 ---
