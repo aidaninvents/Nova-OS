@@ -22,20 +22,22 @@ Single Letter logo:
 
 ## Support Lifecycle (`beta-2x` — `2026-12-15`)
 
+> **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off (use `NovaServer.exe` on supported `1.00.0000`–`1.02.5000.1` builds to stay connected).
+
 <!-- EOL-STATUS-DATE -->*Support status (`2026-12-15` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active*
 
-| Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |
+| Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (7d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (10d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (15d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27600 | Nova OS 2.00 Beta 7 (64-bit & 32-bit) | Polaris 7 | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (47d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27700 | Nova OS 2.00 Beta 8 (64-bit & 32-bit) | Polaris 8 | Dec 8, 2026 | Feb 28, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (75d left) | Feb 28, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (75d left) |
-| 2.00.27800 | Nova OS 2.00 Beta 9 (64-bit & 32-bit) | Polaris 9 | Dec 10, 2026 | Mar 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (106d left) | Mar 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (106d left) |
-| **2.00.27900** | **Nova OS 2.00 Final Beta (Beta 10)** | **Polaris 10 (Final Beta)** | **Dec 13, 2026** | **Apr 30, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (136d left) | **Apr 30, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (136d left) |
+| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (7d left) | Jan 22, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (38d left) |
+| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (10d left) | Jan 25, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (41d left) |
+| 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (15d left) | Jan 30, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (46d left) |
+| 2.00.27600 | Nova OS 2.00 Beta 7 (64-bit & 32-bit) | Polaris 7 | Dec 6, 2026 | Jan 6, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (22d left) | Feb 6, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (53d left) |
+| 2.00.27700 | Nova OS 2.00 Beta 8 (64-bit & 32-bit) | Polaris 8 | Dec 8, 2026 | Jan 8, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (24d left) | Feb 8, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (55d left) |
+| 2.00.27800 | Nova OS 2.00 Beta 9 (64-bit & 32-bit) | Polaris 9 | Dec 10, 2026 | Jan 10, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (26d left) | Feb 10, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
+| **2.00.27900** | **Nova OS 2.00 Final Beta (Beta 10)** | **Polaris 10 (Final Beta)** | **Dec 13, 2026** | **Jan 13, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (29d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (60d left) |
 
 ---
 
