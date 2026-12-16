@@ -113,8 +113,8 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 - **Nova OS 2.00 Beta 8 Build 27700** *(x64 64-bit & x86 32-bit — Real Live Web Chrome, 6 GB >4 GiB Downloads, Nova/Red Logo Wallpapers, 1,000 Offline + 1,000 GitHub Drivers [50% Ethernet])*
 - **Nova OS 2.00 Final Beta Build 27800** *(x64 64-bit & x86 32-bit — Full JS Web Fix, Login Passcode, Accounts & PIN Settings, Richer Setup, 11 New Usable Apps, Glossy App Badges, `Ctrl+D`/`Ctrl+T`/`F9` Shortcuts & Dynamic Update Detection)*
 - **Nova OS 2.00 Final Beta Build 27900** *(Beta 10 — Final 2.00 Beta: Intel HD Audio + HP `15-fd0xxx` 2024 support, 40+ Terminal commands, EEOL cutoff, `setup.exe`, `novaos-setup.deb`, `NovaServer.exe`)*
-- **Nova OS 2.00 RTM Build 28000** *(Releasing Dec 13, 2026 at 5:00 PM in the `2x` repo)*
-- **Nova OS 2.00.1 (Build 28000.1)** *(Releasing Dec 20, 2026 — 30 MB GitHub OTA Update: More Fonts, MB/GB Download Progress Bar, I-beam/Hand/Loading Cursors, Non-Freezing App Launch, Gmail & Outlook Accounts + `Mail.NOSP`)*
+- **Nova OS 2.00 RTM Build `28000`** *(Released Dec 13, 2026 in the [`2x` release](https://github.com/aidaninvents/Nova-OS/releases/tag/NovaOS_2.00_28000_Release))*
+- **Nova OS 2.00.1 (Build `28000.1`)** *(Releasing Dec 20, 2026 for Build `28000` — 30 MB GitHub OTA Update: More Fonts, MB/GB Download Progress Bar, I-beam/Hand/Loading Cursors, Non-Freezing App Launch, Gmail & Outlook Accounts + `Mail.NOSP`)*
 
 ---
 
@@ -190,19 +190,22 @@ Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, an
 
 ---
 
-## Self-Hosted Server Tutorial (`NovaServer.exe` — Keep Any EEOL Nova OS Alive)
+## Self-Hosted Server Tutorial (`NovaServer.exe` — Keep EEOL Nova OS Alive)
 
-When a Nova OS version reaches **EEOL**, official servers & internet access are shut off. You can keep your Nova OS PC alive by hosting your own local server with **`NovaServer.exe`** (included on every Build `27900` ISO and in `release_27500/`):
+When a Nova OS version reaches **EEOL**, official servers & internet access are shut off. You can keep legacy EEOL builds alive by hosting your own local server with **`NovaServer.exe`** (included in [NovaOS_2.00_28000_Release](https://github.com/aidaninvents/Nova-OS/releases/tag/NovaOS_2.00_28000_Release) alongside `NovaServer_EEOL_Tutorial.mp4` and in `release_27500/`).
 
-1. **Prepare a Genuine Nova OS `.iso`**: Have any genuine Nova OS `.iso` file ready on your Windows host PC (`NovaServer.exe` verifies the ISO9660 Volume ID is `NOVAOS_*` and rejects non-Nova ISOs).
+> **Supported Versions (Right Now):** `1.00.0000`, `1.00.0000.1`, `1.00.0000.2`, `1.01.0000`, `1.01.0000.1`, `1.01.0000.2`, `1.02.0000`, `1.02.0000.1`, `1.02.0000.2`, `1.02.1000`–`1.02.5000`, and `1.02.1000.1`–`1.02.5000.1`.
+
+1. **Prepare a Genuine Nova OS `.iso`**: Have any genuine Nova OS `.iso` file ready on your Windows host PC (`NovaServer.exe` verifies the ISO9660 Volume ID starts with `NOVA` and rejects non-Nova ISOs).
 2. **Start `NovaServer.exe`**:
    ```powershell
-   .\NovaServer.exe "C:\path\to\NovaOS-2.00-FinalBeta-27900-x64-EN.iso" 8099
+   .\NovaServer.exe "C:\path\to\NovaOS-2.00-28000-x64-EN.iso" 8099
    ```
    It verifies the ISO and starts serving `/updates.json`, `/notifications.json`, `/catalog.json`, and `/novaos.iso` on port `8099`.
-3. **Connect Your Nova OS PC**:
-   - In Nova OS, open **Terminal** and save your server URL to `C:\SYSTEM\CUSTOM_SERVER.INI`:
-     - **VirtualBox / QEMU**: `write C:\SYSTEM\CUSTOM_SERVER.INI http://10.0.2.2:8099`
-     - **Real Hardware (LAN, e.g. HP 15-fd0xxx)**: `write C:\SYSTEM\CUSTOM_SERVER.INI http://<HOST_PC_IP>:8099`
-   - Reboot or open **Settings → Update** — your Nova OS PC is now bridged to your self-hosted server and stays alive even past EEOL!
-| **2.00.27800** | **Nova OS 2.00 Final Beta (64-bit & 32-bit)** | **Polaris Final Beta** | **Dec 10, 2026** | **Mar 31, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (111d left) | **Mar 31, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (111d left) |
+3. **Connect Your EEOL Nova OS PC (`1.00.0000`–`1.02.5000.1`)**:
+   - **On Authentic OG `1.0x` Builds (`nova>` Terminal / Update Modal)**:
+     - Type `connect` (or `novaserver`) in the `nova>` Terminal, **OR** type `update` / click **Update Now** and press **`S`** (**`[S] NovaServer`**).
+   - **On `C:\SYSTEM\CUSTOM_SERVER.INI`-enabled Builds**:
+     - Open **Settings → Update** and click **Connect NovaServer (10.0.2.2)**, or run in Terminal:
+       - **VirtualBox / QEMU (NAT)**: `write C:\SYSTEM\CUSTOM_SERVER.INI http://10.0.2.2:8099`
+       - **Real Hardware (LAN, e.g. HP 15-fd0xxx)**: `write C:\SYSTEM\CUSTOM_SERVER.INI http://<HOST_PC_IP>:8099`
