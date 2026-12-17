@@ -1873,17 +1873,22 @@ static void upd_dl_progress_cb(size_t got, size_t total, void *ud) {
 
 static bool upd_http_get_fallback(const char *url, uint8_t **out, size_t *out_len, int *out_st,
                                   NetProgressFn prog, void *ud, char *err, size_t esz) {
-    if (net_http_get(url, out, out_len, out_st, prog, ud, err, esz) && *out) return true;
+    char rurl[320];
+    rurl[0] = '\0';
     const char *m = strstr(url, "nosp-repo/");
     if (!m) m = strstr(url, "nosp-repo-27500/");
     if (m) {
         const char *rel = strchr(m, '/');
-        if (rel && rel[1]) {
-            char rurl[320];
-            snprintf(rurl, sizeof(rurl), "http://10.0.2.2:8095/%s", rel + 1);
+        if (rel && rel[1]) snprintf(rurl, sizeof(rurl), "http://10.0.2.2:8095/%s", rel + 1);
+    }
+    for (int attempt = 0; attempt < 5; attempt++) {
+        if (*out) { free(*out); *out = NULL; }
+        if (net_http_get(url, out, out_len, out_st, prog, ud, err, esz) && *out) return true;
+        if (rurl[0]) {
             if (*out) { free(*out); *out = NULL; }
             if (net_http_get(rurl, out, out_len, out_st, prog, ud, err, esz) && *out) return true;
         }
+        sleep_ms(300);
     }
     return false;
 }

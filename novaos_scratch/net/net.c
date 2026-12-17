@@ -736,7 +736,7 @@ static bool http_req_once(const char *method, const char *url,
 
     uint8_t *raw = NULL;
     size_t raw_len = 0, raw_cap = 0;
-    const size_t MAX_HTTP_BYTES = 16U * 1024U * 1024U; /* Dec 2026 security cap for RAM fetches */
+    const size_t MAX_HTTP_BYTES = 64U * 1024U * 1024U; /* Allow 30+ MB OTA payloads in RAM */
 
     if (is_https) {
         br_ssl_client_context *sc = calloc(1, sizeof(*sc));
