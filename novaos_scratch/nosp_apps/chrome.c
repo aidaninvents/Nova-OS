@@ -164,6 +164,12 @@ typedef struct {
     char     pending_nav[320];
     int      defer_cnt;
     uint64_t nav_poll_ms;
+    bool     menu_open;
+    bool     devtools_open;
+    bool     disable_cache;
+    int      throttle_mode; /* 0=No throttling, 1=Fast 3G, 2=Slow 3G */
+    bool     ua_custom;
+    char     custom_ua[220];
 } ChromeApp;
 
 /* ---------- Minimal libc-free helpers (0 external symbols) ---------- */
@@ -510,12 +516,20 @@ static char g_relay_base[32] = "http://10.0.2.2:8095";
 static bool web_open_live(ChromeApp *app, const char *url) {
     uint64_t now = g_api ? g_api->timer_ms_fn() : 0;
     if (g_relay_dead_until && now < g_relay_dead_until) return false;
-    char eu[512], ep[640];
+    char eu[512], eua[320], ep[1024];
     url_encode(url, eu, sizeof(eu));
     s_copy(ep, g_relay_base, sizeof(ep));
     s_cat(ep, "/web_open?url=", sizeof(ep));
     s_cat(ep, eu, sizeof(ep));
     s_cat(ep, "&w=928", sizeof(ep));
+    if (app->disable_cache) s_cat(ep, "&nocache=1", sizeof(ep));
+    if (app->throttle_mode == 1) s_cat(ep, "&throttle=fast3g", sizeof(ep));
+    else if (app->throttle_mode == 2) s_cat(ep, "&throttle=slow3g", sizeof(ep));
+    if (app->ua_custom && app->custom_ua[0]) {
+        url_encode(app->custom_ua, eua, sizeof(eua));
+        s_cat(ep, "&ua=", sizeof(ep));
+        s_cat(ep, eua, sizeof(ep));
+    }
     if (web_fetch_relay(app, ep)) {
         g_relay_dead_until = 0;
         return true;
@@ -2426,7 +2440,8 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     if (app->url_focus && ((g_api->timer_ms_fn() / 450ULL) & 1ULL)) s_cat(udisp, "|", sizeof(udisp));
     g_api->draw_text_fn(F12_REG, bx + 132, by + 46, fg, udisp);
     g_api->clip_pop_fn();
-    g_api->draw_button_fn(bx + bw - 74, by + 38, 62, 30, "Go", true, mx, my);
+    g_api->draw_button_fn(bx + bw - 104, by + 38, 60, 30, "Go", true, mx, my);
+    g_api->draw_button_fn(bx + bw - 40,  by + 38, 30, 30, "...", app->menu_open || app->devtools_open, mx, my);
 
     /* Quick Bookmarks + Live Web / JS / Elements Toggle */
     g_api->draw_button_fn(bx + 10,  by + 74, 70,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
@@ -2701,6 +2716,34 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
         }
     }
     g_api->clip_pop_fn();
+
+    if (app->devtools_open) {
+        int dw = 360, dh = 266, dx = bx + bw - dw - 12, dy = by + 114;
+        g_api->fill_rrect_fn(dx, dy, dw, dh, 10, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
+        g_api->draw_text_fn(F14_BLD, dx + 14, dy + 12, fg, "DevTools - Network Conditions");
+        g_api->draw_button_fn(dx + dw - 36, dy + 8, 26, 24, "X", false, mx, my);
+        g_api->draw_button_fn(dx + 14, dy + 46, dw - 28, 30,
+                              app->disable_cache ? "Disable cache: ON" : "Disable cache: OFF", app->disable_cache, mx, my);
+        static const char * const TH_LBL[3] = {
+            "Network throttling: No throttling",
+            "Network throttling: Fast 3G",
+            "Network throttling: Slow 3G"
+        };
+        g_api->draw_button_fn(dx + 14, dy + 84, dw - 28, 30, TH_LBL[app->throttle_mode % 3], false, mx, my);
+        g_api->draw_button_fn(dx + 14, dy + 122, dw - 28, 30,
+                              app->ua_custom ? "User agent: Custom (SHIELD Android TV)" : "User agent: Use browser default",
+                              app->ua_custom, mx, my);
+        g_api->fill_rrect_fn(dx + 14, dy + 160, dw - 28, 46, 6, dk ? 0xFF0F172AU : 0xFFF1F5F9U);
+        g_api->draw_text_fn(F12_REG, dx + 20, dy + 168, sub,
+                            app->ua_custom ? app->custom_ua : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0");
+        g_api->draw_button_fn(dx + 14, dy + 218, dw - 28, 34, "Apply & Reload Page", true, mx, my);
+    }
+    if (app->menu_open) {
+        int mx0 = bx + bw - 210, my0 = by + 70;
+        g_api->fill_rrect_fn(mx0, my0, 200, 74, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
+        g_api->draw_button_fn(mx0 + 6, my0 + 6, 188, 28, "Developer Tools (Network)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 40, 188, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
+    }
 }
 
 static void submit_native_form(ChromeApp *app, int btn_idx) {
@@ -2824,9 +2867,39 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         return;
     }
     if (pt_in(ev->mx, ev->my, bx + 46, by + 38, 30, 30)) { chrome_navigate(app, app->url, false); return; }
-    if (pt_in(ev->mx, ev->my, bx + bw - 74, by + 38, 62, 30)) { chrome_navigate(app, app->url, true); return; }
+    if (app->menu_open) {
+        int mx0 = bx + bw - 210, my0 = by + 70;
+        app->menu_open = false;
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 6, 188, 28)) {
+            app->devtools_open = !app->devtools_open;
+            return;
+        }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 40, 188, 28)) {
+            app->disable_cache = true; app->throttle_mode = 0; app->ua_custom = true;
+            g_relay_dead_until = 0;
+            chrome_navigate(app, "https://www.youtube.com/tv", true);
+            return;
+        }
+    }
+    if (app->devtools_open) {
+        int dw = 360, dh = 266, dx = bx + bw - dw - 12, dy = by + 114;
+        if (pt_in(ev->mx, ev->my, dx, dy, dw, dh)) {
+            if (pt_in(ev->mx, ev->my, dx + dw - 36, dy + 8, 26, 24)) { app->devtools_open = false; return; }
+            if (pt_in(ev->mx, ev->my, dx + 14, dy + 46, dw - 28, 30)) { app->disable_cache = !app->disable_cache; return; }
+            if (pt_in(ev->mx, ev->my, dx + 14, dy + 84, dw - 28, 30)) { app->throttle_mode = (app->throttle_mode + 1) % 3; return; }
+            if (pt_in(ev->mx, ev->my, dx + 14, dy + 122, dw - 28, 30)) { app->ua_custom = !app->ua_custom; return; }
+            if (pt_in(ev->mx, ev->my, dx + 14, dy + 218, dw - 28, 34)) {
+                app->devtools_open = false; g_relay_dead_until = 0;
+                chrome_navigate(app, app->url, false);
+                return;
+            }
+            return;
+        }
+    }
+    if (pt_in(ev->mx, ev->my, bx + bw - 40, by + 38, 30, 30)) { app->menu_open = !app->menu_open; return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 104, by + 38, 60, 30)) { chrome_navigate(app, app->url, true); return; }
 
-    app->url_focus = pt_in(ev->mx, ev->my, bx + 84, by + 38, bw - 166, 30);
+    app->url_focus = pt_in(ev->mx, ev->my, bx + 84, by + 38, bw - 196, 30);
 
     if (pt_in(ev->mx, ev->my, bx + 10,  by + 74, 70,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
     if (pt_in(ev->mx, ev->my, bx + 84,  by + 74, 92,  26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
@@ -3058,6 +3131,7 @@ void app_main(const NovaAppApi *api, const char *arg) {
     g_app->use_live_web = true;
     g_app->js_enabled = true;
     g_app->focus_dom_idx = -1;
+    s_copy(g_app->custom_ua, "Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36", sizeof(g_app->custom_ua));
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
     g_app->url_len = (int)s_len(g_app->url);

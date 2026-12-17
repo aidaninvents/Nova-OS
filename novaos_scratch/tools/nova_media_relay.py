@@ -740,11 +740,31 @@ class CdpBrowser:
         ub = (dl_url or "").encode("utf-8", "ignore")[:800]
         return b"NWDL" + struct.pack("<II", len(fn), len(ub)) + fn + ub
 
-    def open_url(self, url: str, vw: int = 928) -> bytes:
+    def open_url(self, url: str, vw: int = 928, ua: str = "", nocache: bool = False, throttle: str = "none") -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure()
             self.pending_dl = None
+            self._cdp("Network.enable", {})
+            self._cdp("Network.setCacheDisabled", {"cacheDisabled": bool(nocache)})
+            if ua:
+                self._cdp("Network.setUserAgentOverride", {"userAgent": ua})
+            else:
+                self._cdp("Network.setUserAgentOverride", {
+                    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                })
+            if throttle == "fast3g":
+                self._cdp("Network.emulateNetworkConditions", {
+                    "offline": False, "latency": 150, "downloadThroughput": 187500, "uploadThroughput": 84375
+                })
+            elif throttle == "slow3g":
+                self._cdp("Network.emulateNetworkConditions", {
+                    "offline": False, "latency": 400, "downloadThroughput": 50000, "uploadThroughput": 25000
+                })
+            else:
+                self._cdp("Network.emulateNetworkConditions", {
+                    "offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1
+                })
             self._cdp("Emulation.setDeviceMetricsOverride", {
                 "width": self.vw, "height": 720, "deviceScaleFactor": 1, "mobile": False
             })
@@ -962,9 +982,12 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
         if pr.path == "/web_open":
             target = qs.get("url", ["https://example.com/"])[0]
             vw = int(qs.get("w", ["928"])[0])
+            ua = qs.get("ua", [""])[0]
+            nocache = qs.get("nocache", ["0"])[0] == "1"
+            throttle = qs.get("throttle", ["none"])[0]
             for attempt in range(2):
                 try:
-                    blob = _CDP.open_url(target, vw=vw)
+                    blob = _CDP.open_url(target, vw=vw, ua=ua, nocache=nocache, throttle=throttle)
                     self._send(200, "application/octet-stream", blob)
                     return
                 except Exception as e:

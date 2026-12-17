@@ -1,71 +1,141 @@
 #include "nosp_sdk.h"
 
-/* YouTube TV (PS3 / Leanback 10-foot UI) — pulls live from https://www.youtube.com/tv & runs at 60 FPS */
+#define SHIELD_TV_UA "Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36"
+#define YTV_URL      "https://www.youtube.com/tv"
+#define YTV_MAX_TILES 12
+
 typedef struct {
-    int      tab;          /* 0=Home, 1=Trending, 2=Music, 3=Gaming, 4=News */
-    int      sel_card;     /* 0..5 */
-    bool     playing;
-    uint32_t play_ms;
-    uint32_t last_ms;
-    uint32_t frame_cnt;
-    uint32_t fps_tick_ms;
-    int      fps_disp;
-    bool     fetched;
+    int       y, h;
+    uint32_t *argb;
+    int       img_w, img_h;
+} YtvTile;
+
+typedef struct {
     bool     live_ok;
+    bool     loading;
+    int      page_w, page_h;
+    int      scroll;
+    int      tile_cnt;
+    YtvTile  tiles[YTV_MAX_TILES];
     int      http_status;
-    size_t   fetched_bytes;
-    char     status_line[96];
-    char     page_title[64];
+    size_t   raw_bytes;
+    char     status[160];
+    char     raw_preview[1024];
 } YouTubeTVApp;
 
 static YouTubeTVApp *g_ytv = NULL;
 
-static const char *TABS[5] = { "Home", "Trending", "Music", "Gaming", "News" };
-
-static const char *CARD_TITLES[5][6] = {
-    { "Nova OS 2.00 Plasma Official Ad", "PS3 YouTube Leanback Tour", "Bare-Metal 64-Bit Kernel Demo",
-      "Lofi Coding Radio (24/7 Synth)", "Retro Console UI Showcase", "Building a Custom OS From Scratch" },
-    { "Nova OS 2.00.2 Mystery Update", "Top 10 Bare-Metal OS Features", "QuickJS ES2023 in 3.8 MB",
-      "Intel HDA Hardware Audio Live", "VirtualBox GPU & Aero Blur", "Archive.org 6 GB Streaming" },
-    { "Ambient C-Major Pad Mix", "Synthwave Night Drive 1984", "Chiptune 8-Bit Arcade Beats",
-      "Acoustic Study Session", "Deep Focus Piano 432Hz", "Midnight Jazz Lounge" },
-    { "Nova Blocks Championship", "Minesweeper World Record Run", "Sudoku Bare-Metal Speedsolve",
-      "Nova Pong vs AI Impossible", "Reversi Strategy Masterclass", "PS3 XMB & TV UI Nostalgia" },
-    { "Nova OS 2.00 Released Today", "Weekly .1/.2 Cadence Explained", "EEOL Keep-Alive Server Guide",
-      "HP 15-fd0xxx 2024 Audio Ready", "64-Bit & 32-Bit Dual Kernels", "GitHub nosp-repo Unified" },
-};
-
-static const char *CARD_CHANS[6] = {
-    "Aidan Airways", "NovaOS Official", "BareMetal Tech", "RetroConsole", "AudioLab", "OpenKernel"
-};
-
-static void ytv_fetch_live(YouTubeTVApp *y) {
-    uint8_t *dat = NULL;
-    size_t sz = 0;
-    int st = 0;
-    char err[96];
-    err[0] = '\0';
-    s_copy(y->status_line, "Pulling https://www.youtube.com/tv ...", sizeof(y->status_line));
-    bool ok = g_api->http_get_fn("https://www.youtube.com/tv", &dat, &sz, &st, err, sizeof(err));
-    y->fetched = true;
-    y->http_status = st;
-    if (ok && dat && sz > 0) {
-        y->live_ok = true;
-        y->fetched_bytes = sz;
-        s_copy(y->page_title, "YouTube TV (Live from youtube.com/tv)", sizeof(y->page_title));
-        char nb[16];
-        s_copy(y->status_line, "Live: youtube.com/tv HTTP ", sizeof(y->status_line));
-        i_toa(st, nb, sizeof(nb)); s_cat(y->status_line, nb, sizeof(y->status_line));
-        s_cat(y->status_line, " (", sizeof(y->status_line));
-        i_toa((int64_t)(sz / 1024), nb, sizeof(nb)); s_cat(y->status_line, nb, sizeof(y->status_line));
-        s_cat(y->status_line, " KB) • 60 FPS", sizeof(y->status_line));
-        g_api->free_fn(dat);
-    } else {
-        y->live_ok = false;
-        s_copy(y->page_title, "YouTube TV (PS3 Leanback 60 FPS)", sizeof(y->page_title));
-        s_copy(y->status_line, err[0] ? err : "youtube.com/tv offline — 60 FPS Leanback cache", sizeof(y->status_line));
-        if (dat) g_api->free_fn(dat);
+static void ytv_free_tiles(YouTubeTVApp *y) {
+    for (int i = 0; i < y->tile_cnt; i++) {
+        if (y->tiles[i].argb) { g_api->free_fn(y->tiles[i].argb); y->tiles[i].argb = NULL; }
     }
+    y->tile_cnt = 0;
+}
+
+static uint32_t rd_le32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void url_enc(const char *s, char *out, size_t max) {
+    static const char hex[] = "0123456789ABCDEF";
+    size_t k = 0;
+    for (size_t i = 0; s[i] && k + 4 < max; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out[k++] = (char)c;
+        } else {
+            out[k++] = '%';
+            out[k++] = hex[(c >> 4) & 0xF];
+            out[k++] = hex[c & 0xF];
+        }
+    }
+    out[k] = '\0';
+}
+
+static bool ytv_parse_nweb(YouTubeTVApp *y, const uint8_t *blob, size_t len) {
+    if (!blob || len < 24 || memcmp(blob, "NWEB", 4) != 0) return false;
+    ytv_free_tiles(y);
+    uint32_t pw = rd_le32(blob + 4);
+    uint32_t ph = rd_le32(blob + 8);
+    uint32_t nt = rd_le32(blob + 12);
+    uint32_t nh = rd_le32(blob + 16);
+    uint32_t tlen = rd_le32(blob + 20);
+    size_t pos = 24;
+    if (pos + tlen > len) return false;
+    pos += tlen;
+    y->page_w = (int)pw;
+    y->page_h = (int)ph;
+    for (uint32_t t = 0; t < nt && t < YTV_MAX_TILES; t++) {
+        if (pos + 12 > len) break;
+        uint32_t ty = rd_le32(blob + pos);
+        uint32_t th = rd_le32(blob + pos + 4);
+        uint32_t jlen = rd_le32(blob + pos + 8);
+        pos += 12;
+        if (pos + jlen > len) break;
+        int iw = 0, ih = 0;
+        uint32_t *argb = g_api->decode_jpg_fn(blob + pos, jlen, &iw, &ih);
+        pos += jlen;
+        if (argb) {
+            YtvTile *wt = &y->tiles[y->tile_cnt++];
+            wt->y = (int)ty; wt->h = (int)th;
+            wt->argb = argb; wt->img_w = iw; wt->img_h = ih;
+        }
+    }
+    (void)nh;
+    return y->tile_cnt > 0;
+}
+
+static void ytv_load_real(YouTubeTVApp *y) {
+    y->loading = true;
+    y->scroll = 0;
+    s_copy(y->status, "Loading https://www.youtube.com/tv (SHIELD Android TV UA)...", sizeof(y->status));
+
+    char eu[128], eua[320], ep[560];
+    url_enc(YTV_URL, eu, sizeof(eu));
+    url_enc(SHIELD_TV_UA, eua, sizeof(eua));
+    s_copy(ep, "http://10.0.2.2:8095/web_open?url=", sizeof(ep));
+    s_cat(ep, eu, sizeof(ep));
+    s_cat(ep, "&w=928&nocache=1&ua=", sizeof(ep));
+    s_cat(ep, eua, sizeof(ep));
+
+    uint8_t *blob = NULL; size_t blen = 0; int st = 0; char err[96]; err[0] = '\0';
+    if (g_api->http_get_fn(ep, &blob, &blen, &st, err, sizeof(err)) && blob) {
+        if (st == 200 && ytv_parse_nweb(y, blob, blen)) {
+            y->live_ok = true;
+            y->http_status = 200;
+            y->loading = false;
+            s_copy(y->status, "Live: https://www.youtube.com/tv (SHIELD Android TV)", sizeof(y->status));
+            g_api->free_fn(blob);
+            return;
+        }
+        g_api->free_fn(blob);
+    }
+
+    /* Direct BearSSL HTTPS fetch if no host relay is running */
+    y->live_ok = false;
+    uint8_t *raw = NULL; size_t rlen = 0; st = 0; err[0] = '\0';
+    if (g_api->http_get_fn(YTV_URL, &raw, &rlen, &st, err, sizeof(err)) && raw) {
+        y->http_status = st;
+        y->raw_bytes = rlen;
+        size_t copy_n = rlen < sizeof(y->raw_preview) - 1 ? rlen : sizeof(y->raw_preview) - 1;
+        for (size_t i = 0; i < copy_n; i++) {
+            unsigned char c = raw[i];
+            y->raw_preview[i] = (c >= 0x20 && c < 0x7F) || c == '\n' ? (char)c : ' ';
+        }
+        y->raw_preview[copy_n] = '\0';
+        g_api->free_fn(raw);
+        char nb[16];
+        s_copy(y->status, "Direct HTTPS HTTP ", sizeof(y->status));
+        i_toa(st, nb, sizeof(nb)); s_cat(y->status, nb, sizeof(y->status));
+        s_cat(y->status, " (", sizeof(y->status));
+        i_toa((int64_t)(rlen / 1024), nb, sizeof(nb)); s_cat(y->status, nb, sizeof(y->status));
+        s_cat(y->status, " KB) - Full TV SPA requires JS/WebGL engine (10.0.2.2:8095)", sizeof(y->status));
+    } else {
+        s_copy(y->status, err[0] ? err : "Failed to reach https://www.youtube.com/tv", sizeof(y->status));
+        if (raw) g_api->free_fn(raw);
+    }
+    y->loading = false;
 }
 
 static void ytv_render(void *win, int bx, int by, int bw, int bh) {
@@ -73,160 +143,81 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     YouTubeTVApp *y = g_ytv; if (!y) return;
     int mx = 0, my = 0, mb = 0; g_api->get_mouse_fn(&mx, &my, &mb);
 
-    uint32_t now = (uint32_t)g_api->timer_ms_fn();
-    if (y->playing) {
-        if (now - y->last_ms >= 16U) {
-            uint32_t dt = now - y->last_ms;
-            y->last_ms = now;
-            y->play_ms += dt;
-            if (y->play_ms >= 180000U) y->play_ms = 0;
-            y->frame_cnt++;
-        }
-        if (now - y->fps_tick_ms >= 1000U) {
-            y->fps_disp = (int)y->frame_cnt;
-            y->frame_cnt = 0;
-            y->fps_tick_ms = now;
-        }
-    }
-
-    /* PS3 / Smart TV dark stage */
     g_api->fill_rect_fn(bx, by, bw, bh, 0xFF0F0F0FU);
+    /* Minimal top bar: Reload + URL + UA indicator (no fake UI) */
+    g_api->fill_rect_fn(bx, by, bw, 36, 0xFF181818U);
+    g_api->draw_button_fn(bx + 8, by + 4, 72, 28, "Reload", true, mx, my);
+    g_api->draw_text_fn(F12_REG, bx + 90, by + 11, 0xFFE2E8F0U, y->status);
 
-    /* Left PS3 Leanback Rail */
-    g_api->fill_rect_fn(bx, by, 148, bh, 0xFF181818U);
-    g_api->fill_rrect_fn(bx + 16, by + 16, 44, 28, 6, 0xFFFF0000U);
-    g_api->draw_text_fn(F14_BLD, bx + 26, by + 22, 0xFFFFFFFFU, "TV");
-    g_api->draw_text_fn(F14_BLD, bx + 68, by + 20, 0xFFFFFFFFU, "YouTube");
-
-    for (int i = 0; i < 5; i++) {
-        int ty = by + 68 + i * 44;
-        bool act = (y->tab == i && !y->playing);
-        if (act) g_api->fill_rrect_fn(bx + 12, ty, 124, 36, 8, 0xFFE5E5E5U);
-        g_api->draw_text_fn(F14_BLD, bx + 24, ty + 10, act ? 0xFF0F0F0FU : 0xFFAAAAAAU, TABS[i]);
-    }
-    g_api->draw_button_fn(bx + 14, by + bh - 46, 120, 32, "Sync TV", true, mx, my);
-
-    int cx = bx + 166, cw = bw - 182;
-    g_api->draw_text_fn(F14_BLD, cx, by + 16, 0xFFFFFFFFU, y->page_title);
-    g_api->draw_text_fn(F12_REG, cx, by + 38, y->live_ok ? 0xFF4ADE80U : 0xFF94A3B8U, y->status_line);
-
-    if (y->playing) {
-        /* 60 FPS PS3 Leanback Player View */
-        int vw = cw, vh = bh - 140;
-        g_api->fill_rrect_fn(cx, by + 64, vw, vh, 12, 0xFF000000U);
-
-        /* Smooth 60 FPS animated equalizer/motion bars inside video stage */
-        int phase = (int)((y->play_ms / 16U) % 120U);
-        for (int b = 0; b < 14; b++) {
-            int hbar = 22 + (((phase * 7 + b * 19) % 70));
-            int rx = cx + 28 + b * ((vw - 56) / 14);
-            g_api->fill_rrect_fn(rx, by + 64 + vh - 68 - hbar, 18, hbar, 4,
-                                 (b & 1) ? 0xFFEF4444U : 0xFF38BDF8U);
+    int vx = bx, vy = by + 36, vw = bw, vh = bh - 36;
+    g_api->clip_push_fn(vx, vy, vw, vh);
+    if (y->live_ok && y->tile_cnt > 0) {
+        int wx = vx + (vw - y->page_w) / 2;
+        if (wx < vx) wx = vx;
+        for (int t = 0; t < y->tile_cnt; t++) {
+            const YtvTile *wt = &y->tiles[t];
+            int dy = vy + wt->y - y->scroll;
+            if (dy + wt->img_h < vy || dy > vy + vh) continue;
+            if (wt->argb) g_api->draw_argb_fn(wx, dy, wt->img_w, wt->img_h, wt->argb);
         }
-
-        g_api->draw_text_fn(F22_BLD, cx + 28, by + 84, 0xFFFFFFFFU, CARD_TITLES[y->tab][y->sel_card]);
-        g_api->draw_text_fn(F14_REG, cx + 28, by + 118, 0xFFAAAAAAU, CARD_CHANS[y->sel_card]);
-
-        char fps_b[24], nb[16];
-        s_copy(fps_b, "60 FPS (", sizeof(fps_b));
-        i_toa(y->fps_disp > 0 ? y->fps_disp : 60, nb, sizeof(nb));
-        s_cat(fps_b, nb, sizeof(fps_b)); s_cat(fps_b, " Hz)", sizeof(fps_b));
-        g_api->fill_rrect_fn(cx + vw - 130, by + 76, 112, 26, 6, 0xFF16A34AU);
-        g_api->draw_text_fn(F14_BLD, cx + vw - 120, by + 82, 0xFFFFFFFFU, fps_b);
-
-        /* Smooth 60 FPS Scrubber */
-        int sw = vw - 56;
-        g_api->fill_rrect_fn(cx + 28, by + bh - 102, sw, 8, 4, 0xFF333333U);
-        int pw = (int)(((uint64_t)y->play_ms * (uint64_t)sw) / 180000ULL);
-        if (pw > 4) g_api->fill_rrect_fn(cx + 28, by + bh - 102, pw, 8, 4, 0xFFFF0000U);
-
-        g_api->draw_button_fn(cx, by + bh - 54, 140, 36, "Back to Grid", false, mx, my);
-        return;
+    } else {
+        g_api->draw_text_fn(F14_BLD, bx + 20, vy + 24, 0xFFFFFFFFU, "https://www.youtube.com/tv");
+        g_api->draw_text_fn(F12_REG, bx + 20, vy + 50, 0xFF94A3B8U, y->status);
+        g_api->draw_text_fn(F12_REG, bx + 20, vy + 74, 0xFF64748BU, "User-Agent: " SHIELD_TV_UA);
     }
-
-    /* 2x3 16:9 PS3 Leanback Video Grid */
-    int card_w = (cw - 24) / 3;
-    int card_h = 148;
-    for (int i = 0; i < 6; i++) {
-        int col = i % 3, row = i / 3;
-        int x = cx + col * (card_w + 12);
-        int yy = by + 68 + row * (card_h + 16);
-        bool sel = (y->sel_card == i);
-        if (sel) g_api->fill_rrect_fn(x - 3, yy - 3, card_w + 6, card_h + 6, 12, 0xFFFFFFFFU);
-        g_api->fill_rrect_fn(x, yy, card_w, card_h, 10, 0xFF212121U);
-
-        uint32_t th_col = (i % 3 == 0) ? 0xFF991B1BU : ((i % 3 == 1) ? 0xFF1E3A8AU : 0xFF065F46U);
-        g_api->fill_rrect_fn(x + 8, yy + 8, card_w - 16, 82, 8, th_col);
-        g_api->draw_text_fn(F14_BLD, x + 16, yy + 38, 0xFFFFFFFFU, "YouTube TV 60p");
-
-        g_api->clip_push_fn(x + 8, yy + 96, card_w - 16, 44);
-        g_api->draw_text_fn(F14_BLD, x + 8, yy + 98, 0xFFFFFFFFU, CARD_TITLES[y->tab][i]);
-        g_api->draw_text_fn(F12_REG, x + 8, yy + 118, 0xFFAAAAAAU, CARD_CHANS[i]);
-        g_api->clip_pop_fn();
-    }
+    g_api->clip_pop_fn();
 }
 
 static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int bh) {
     (void)win;
     YouTubeTVApp *y = g_ytv; if (!y) return;
-    int cx = bx + 166, cw = bw - 182;
-
-    if (ev->type == EV_KEY_DOWN) {
-        if (ev->ch == 27 && y->playing) { y->playing = false; return; }
-        if (ev->ch == '\n' || ev->ch == '\r') {
-            y->playing = true; y->play_ms = 0; y->frame_cnt = 0;
-            y->last_ms = (uint32_t)g_api->timer_ms_fn();
-            y->fps_tick_ms = y->last_ms;
-            g_api->audio_tone_fn(660, 80);
-            return;
-        }
-        if (ev->scancode == 0x4D && y->sel_card < 5) y->sel_card++;
-        if (ev->scancode == 0x4B && y->sel_card > 0) y->sel_card--;
-        if (ev->scancode == 0x50 && y->sel_card < 3) y->sel_card += 3;
-        if (ev->scancode == 0x48 && y->sel_card >= 3) y->sel_card -= 3;
+    if (ev->type == EV_MOUSE_WHEEL) {
+        y->scroll -= ev->wheel * 48;
+        if (y->scroll < 0) y->scroll = 0;
+        if (y->page_h > bh - 36 && y->scroll > y->page_h - (bh - 36)) y->scroll = y->page_h - (bh - 36);
         return;
     }
-
-    if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
-
-    for (int i = 0; i < 5; i++) {
-        if (pt_in(ev->mx, ev->my, bx + 12, by + 68 + i * 44, 124, 36)) {
-            y->tab = i; y->playing = false; g_api->audio_tone_fn(520, 40); return;
-        }
-    }
-    if (pt_in(ev->mx, ev->my, bx + 14, by + bh - 46, 120, 32)) {
-        ytv_fetch_live(y); return;
-    }
-    if (y->playing) {
-        if (pt_in(ev->mx, ev->my, cx, by + bh - 54, 140, 36)) { y->playing = false; return; }
-        return;
-    }
-    int card_w = (cw - 24) / 3;
-    int card_h = 148;
-    for (int i = 0; i < 6; i++) {
-        int col = i % 3, row = i / 3;
-        int x = cx + col * (card_w + 12);
-        int yy = by + 68 + row * (card_h + 16);
-        if (pt_in(ev->mx, ev->my, x, yy, card_w, card_h)) {
-            y->sel_card = i;
-            y->playing = true;
-            y->play_ms = 0;
-            y->frame_cnt = 0;
-            y->last_ms = (uint32_t)g_api->timer_ms_fn();
-            y->fps_tick_ms = y->last_ms;
-            g_api->audio_tone_fn(660, 80);
+    if (ev->type == EV_MOUSE_DOWN && ev->btn == 1) {
+        if (pt_in(ev->mx, ev->my, bx + 8, by + 4, 72, 28)) {
+            ytv_load_real(y);
             return;
+        }
+        if (y->live_ok && ev->my >= by + 36) {
+            int wx = bx + (bw - y->page_w) / 2;
+            if (wx < bx) wx = bx;
+            int px = ev->mx - wx;
+            int py = (ev->my - (by + 36)) + y->scroll;
+            if (px >= 0 && py >= 0) {
+                char ep[160], nb[16];
+                s_copy(ep, "http://10.0.2.2:8095/web_click?x=", sizeof(ep));
+                i_toa(px, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
+                s_cat(ep, "&y=", sizeof(ep));
+                i_toa(py, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
+                s_cat(ep, "&w=928", sizeof(ep));
+                uint8_t *blob = NULL; size_t blen = 0; int st = 0; char err[64];
+                if (g_api->http_get_fn(ep, &blob, &blen, &st, err, sizeof(err)) && blob) {
+                    if (st == 200) ytv_parse_nweb(y, blob, blen);
+                    g_api->free_fn(blob);
+                }
+            }
         }
     }
 }
 
-static void ytv_close(void *win) { (void)win; if (g_ytv) { g_api->free_fn(g_ytv); g_ytv = NULL; } }
+static void ytv_close(void *win) {
+    (void)win;
+    if (g_ytv) {
+        ytv_free_tiles(g_ytv);
+        g_api->free_fn(g_ytv);
+        g_ytv = NULL;
+    }
+}
 
 void app_main(const NovaAppApi *api, const char *arg) {
     (void)arg;
     g_api = api;
     g_ytv = (YouTubeTVApp *)api->malloc_fn(sizeof(YouTubeTVApp));
     m_set(g_ytv, 0, sizeof(YouTubeTVApp));
-    ytv_fetch_live(g_ytv);
-    api->win_create_fn("youtubetv", "YouTube TV (PS3 Leanback 60 FPS)", 740, 430, g_ytv, ytv_render, ytv_ev, ytv_close);
+    ytv_load_real(g_ytv);
+    api->win_create_fn("youtubetv", "YouTube TV (youtube.com/tv)", 940, 600, g_ytv, ytv_render, ytv_ev, ytv_close);
 }
