@@ -512,20 +512,16 @@ static bool web_open_live(ChromeApp *app, const char *url) {
     if (g_relay_dead_until && now < g_relay_dead_until) return false;
     char eu[512], ep[640];
     url_encode(url, eu, sizeof(eu));
-    static const char * const BASES[2] = { "http://10.0.2.2:8095", "http://127.0.0.1:8095" };
-    for (int bi = 0; bi < 2; bi++) {
-        const char *b = (bi == 0) ? g_relay_base : (s_cmp(g_relay_base, BASES[0]) == 0 ? BASES[1] : BASES[0]);
-        s_copy(ep, b, sizeof(ep));
-        s_cat(ep, "/web_open?url=", sizeof(ep));
-        s_cat(ep, eu, sizeof(ep));
-        s_cat(ep, "&w=928", sizeof(ep));
-        if (web_fetch_relay(app, ep)) {
-            s_copy(g_relay_base, b, sizeof(g_relay_base));
-            g_relay_dead_until = 0;
-            return true;
-        }
+    s_copy(ep, g_relay_base, sizeof(ep));
+    s_cat(ep, "/web_open?url=", sizeof(ep));
+    s_cat(ep, eu, sizeof(ep));
+    s_cat(ep, "&w=928", sizeof(ep));
+    if (web_fetch_relay(app, ep)) {
+        g_relay_dead_until = 0;
+        return true;
     }
-    g_relay_dead_until = now + 800ULL;
+    /* Back off 30s on real hardware / absent relay so direct HTTPS+HTML5 loads immediately */
+    g_relay_dead_until = now + 30000ULL;
     return false;
 }
 
@@ -2840,6 +2836,7 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
     if (pt_in(ev->mx, ev->my, bx + 408, by + 74, 88,  26)) { chrome_navigate(app, "novaos://downloads", true); return; }
     if (pt_in(ev->mx, ev->my, bx + 500, by + 74, 88,  26)) {
         app->use_live_web = !app->use_live_web;
+        if (app->use_live_web) g_relay_dead_until = 0;
         chrome_navigate(app, app->url, false);
         return;
     }

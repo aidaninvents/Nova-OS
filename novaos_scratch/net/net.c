@@ -520,9 +520,10 @@ static bool tcp_connect(uint32_t ip, uint16_t port, uint32_t timeout_ms) {
     g_tcp.snd_una = g_tcp.snd_nxt;
     g_tcp.state = TCP_SYN_SENT;
 
-    /* Fast connect probe for host relay (10.0.2.2) so absent relay does not stall UTM SE / VBox UI */
-    int retries = (ip == 0x0A000202U || ip == g_ns.gateway) ? 1 : 3;
-    uint32_t per_try = (ip == 0x0A000202U || ip == g_ns.gateway) ? 500U : (timeout_ms / 3U);
+    /* Fast connect probe for host relay (10.0.2.2 / 127.0.0.1) so absent relay does not stall real hardware / VBox UI */
+    bool is_probe = (ip == 0x0A000202U || ip == 0x7F000001U || ip == g_ns.gateway);
+    int retries = is_probe ? 1 : 3;
+    uint32_t per_try = is_probe ? 400U : (timeout_ms / 3U);
     if (per_try < 350U) per_try = 350U;
 
     for (int retry = 0; retry < retries; retry++) {

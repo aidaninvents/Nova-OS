@@ -1152,7 +1152,7 @@ typedef struct {
 } SettingsCtx;
 
 static void settings_seed_default_vers(SettingsCtx *sc) {
-    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; bool has_nosp; } defs[37] = {
+    static const struct { const char *ver; const char *lbl; const char *eol; const char *pkg; bool has_nosp; } defs[40] = {
         {"1.00.0000",   "1.00.0000 (OG Nov 2026)",   "2026-12-07", "VER-1.00.0000",   false},
         {"1.00.0000.1", "1.00.0000.1 (.1 Notif EOL)","2027-01-31", "VER-1.00.0000.1", true},
         {"1.00.0000.2", "1.00.0000.2 (.2 Fix)",      "2027-01-31", "VER-1.00.0000.2", true},
@@ -1189,16 +1189,19 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
         {"27600.1",     "27600.1 (Beta 7 JS Fix)",   "2027-01-31", "VER-27600.1",     true},
         {"27600.2",     "27600.2 (.2 Simpl Settings)","2027-01-31", "VER-27600.2",    true},
         {"27700",       "27700 (2.00 Beta 8)",       "2027-02-28", "VER-27700",       true},
-        {"27800",       "27800 (2.00 Final Beta)",   "2027-03-31", "VER-27800",       true}
+        {"27800",       "27800 (2.00 Beta 9)",       "2027-03-31", "VER-27800",       true},
+        {"27900",       "27900 (2.00 Final Beta)",   "2027-04-30", "VER-27900",       true},
+        {"28000",       "28000 (2.00 Plasma RTM)",   "2027-06-30", "VER-28000",       true},
+        {"28000.1",     "28000.1 (2.00.1 Update)",   "2027-01-15", "VER-28000.1",     true}
     };
-    sc->ver_raw_cnt = 37;
-    for (int i = 0; i < 37; i++) {
+    sc->ver_raw_cnt = 40;
+    for (int i = 0; i < 40; i++) {
         UpdVerOpt *o = &sc->ver_raw[i];
         memset(o, 0, sizeof(*o));
         snprintf(o->version, sizeof(o->version), "%s", defs[i].ver);
         snprintf(o->label, sizeof(o->label), "%s", defs[i].lbl);
         snprintf(o->eol_date, sizeof(o->eol_date), "%s", defs[i].eol);
-        snprintf(o->max_target, sizeof(o->max_target), "27800");
+        snprintf(o->max_target, sizeof(o->max_target), "28000.1");
         snprintf(o->pkg_id, sizeof(o->pkg_id), "%s", defs[i].pkg);
         snprintf(o->dl_url, sizeof(o->dl_url),
                  "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/%s.json", defs[i].pkg);
@@ -1213,8 +1216,8 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
                      "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
         }
     }
-    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "27800");
-    if (!sc->req_next_ver[0]) snprintf(sc->req_next_ver, sizeof(sc->req_next_ver), "27800");
+    if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "28000.1");
+    if (!sc->req_next_ver[0]) snprintf(sc->req_next_ver, sizeof(sc->req_next_ver), "28000.1");
     if (!sc->req_min_ram[0]) snprintf(sc->req_min_ram, sizeof(sc->req_min_ram), "256 MB");
     if (!sc->req_min_cpu[0]) snprintf(sc->req_min_cpu, sizeof(sc->req_min_cpu), "1.0 GHz x86 / x86_64");
     if (!sc->req_tpm[0]) snprintf(sc->req_tpm, sizeof(sc->req_tpm), "None Required");
@@ -1274,10 +1277,11 @@ static const struct { const char *lbl; int delta_min; } TIME_ADJ_BTNS[6] = {
     {"+1 Min", 1}, {"+1 Hr", 60}, {"+1 Day", 1440}
 };
 
-static const char *BETA_TARGET_BUILDS[9] = { "", "27800", "27700", "27600", "27500", "27400", "27300", "27200", "27100" };
-static const char *BETA_TARGET_LABELS[9] = {
+static const char *BETA_TARGET_BUILDS[10] = { "", "27900", "27800", "27700", "27600", "27500", "27400", "27300", "27200", "27100" };
+static const char *BETA_TARGET_LABELS[10] = {
     "Beta Target: Auto (Latest)",
-    "Target: Final Beta (27800)",
+    "Target: Final Beta (27900)",
+    "Target: Beta 9 (27800)",
     "Target: Beta 8 (27700)",
     "Target: Beta 7 (27600)",
     "Target: Beta 6 (27500)",
@@ -1541,7 +1545,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             ui_draw_button(px + 160, py + 64, 178, 32,
                            g_state.beta_opt_out ? "Rejoin Beta Testing" : "Cancel Beta Testing",
                            g_state.beta_opt_out, dark, mx, my);
-            ui_draw_button(px + 346, py + 64, pw - 346, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 9], false, dark, mx, my);
+            ui_draw_button(px + 346, py + 64, pw - 346, 32, BETA_TARGET_LABELS[sc->upd_beta_idx % 10], false, dark, mx, my);
 
             ui_draw_button(px, py + 106, 200, 32, "Apply DVD/USB Patch", false, dark, mx, my);
             ui_draw_button(px + 210, py + 106, 230, 32, "View PC Requirements (Chrome)", false, dark, mx, my);
@@ -1552,7 +1556,7 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
             gfx_draw_text(FONT_12_REG, px + 16, py + 194, 0xFF64748BU,
                           "Need an earlier build? You can roll back to any still-supported version");
             gfx_draw_text(FONT_12_REG, px + 16, py + 212, 0xFF64748BU,
-                          "(authentic 1.00 - 1.03 OG ISOs, .1/.2 security releases, or Beta 1 - Beta 8).");
+                          "(authentic 1.00 - 1.03 OG ISOs, .1/.2 security releases, Beta 1 - 27900, or 2.00.1).");
             ui_draw_button(px + 16, py + 248, 230, 38, "Revert to Older Versions", true, dark, mx, my);
             if (sc->upd_msg[0]) {
                 gfx_clip_push(px, py + 324, pw, 48);
@@ -1728,7 +1732,7 @@ static void settings_check_updates(SettingsCtx *sc) {
     int cur_num = atoi(g_state.build);
     int max_num = atoi(sc->upd_max_build);
     if (!g_state.beta_opt_out && !g_state.stay_current_os) {
-        if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 9) {
+        if (sc->upd_beta_idx > 0 && sc->upd_beta_idx < 10) {
             want_beta = BETA_TARGET_BUILDS[sc->upd_beta_idx];
         } else if (g_state.beta_enrolled || strcmp(g_state.update_channel, "SR") == 0) {
             if (!is_103_ui() && cur_num >= 27000 && max_num > cur_num) {
@@ -2236,7 +2240,7 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
                 state_save(&g_state);
                 settings_check_updates(sc);
             } else if (pt_in_rect(ev->mx, ev->my, px + 346, py + 64, pw - 346, 32)) {
-                sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 9;
+                sc->upd_beta_idx = (sc->upd_beta_idx + 1) % 10;
                 if (sc->upd_beta_idx > 0) {
                     g_state.beta_enrolled = true; g_state.beta_opt_out = false; g_state.stay_current_os = false;
                     snprintf(g_state.update_channel, 8, "SR");
