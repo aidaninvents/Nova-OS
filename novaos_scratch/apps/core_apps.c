@@ -1755,10 +1755,11 @@ static void settings_check_updates(SettingsCtx *sc) {
         if (!ob || (arr_end && ob >= arr_end)) break;
         const char *cb = strchr(ob, '}');
         if (!cb || (arr_end && cb >= arr_end)) break;
-        char target[32], btarget[32], pkg[64], title[96], patch[24], min_dt[24], exp_dt[24];
+        char target[32], btarget[32], nbuild[32], pkg[64], title[96], patch[24], min_dt[24], exp_dt[24];
         char url[256], nurl[256], nurl32[256], nname[64], kurl[256], kurl32[256];
         wifi_jstr(ob, cb, "target_build", target, sizeof(target));
         wifi_jstr(ob, cb, "beta_target", btarget, sizeof(btarget));
+        wifi_jstr(ob, cb, "next_build", nbuild, sizeof(nbuild));
         wifi_jstr(ob, cb, "package_id", pkg, sizeof(pkg));
         wifi_jstr(ob, cb, "title", title, sizeof(title));
         wifi_jstr(ob, cb, "security_month", patch, sizeof(patch));
@@ -1799,7 +1800,8 @@ static void settings_check_updates(SettingsCtx *sc) {
 #endif
             snprintf(sc->upd_nosp_name, sizeof(sc->upd_nosp_name), "%s", nname[0] ? nname : "Chrome.NOSP");
             snprintf(sc->upd_sec_month, sizeof(sc->upd_sec_month), "%s", patch[0] ? patch : "2026-12-P3");
-            snprintf(sc->upd_target_build, sizeof(sc->upd_target_build), "%s", btarget[0] ? btarget : target);
+            snprintf(sc->upd_target_build, sizeof(sc->upd_target_build), "%s",
+                     nbuild[0] ? nbuild : (btarget[0] ? btarget : target));
             sc->upd_available = true;
             if (!want_beta && strcmp(g_state.last_update_pkg, pkg) == 0 &&
                 strcmp(g_state.security_patch, sc->upd_sec_month) == 0) {
@@ -1869,12 +1871,29 @@ static void upd_dl_progress_cb(size_t got, size_t total, void *ud) {
     }
 }
 
+static bool upd_http_get_fallback(const char *url, uint8_t **out, size_t *out_len, int *out_st,
+                                  NetProgressFn prog, void *ud, char *err, size_t esz) {
+    if (net_http_get(url, out, out_len, out_st, prog, ud, err, esz) && *out) return true;
+    const char *m = strstr(url, "nosp-repo/");
+    if (!m) m = strstr(url, "nosp-repo-27500/");
+    if (m) {
+        const char *rel = strchr(m, '/');
+        if (rel && rel[1]) {
+            char rurl[320];
+            snprintf(rurl, sizeof(rurl), "http://10.0.2.2:8095/%s", rel + 1);
+            if (*out) { free(*out); *out = NULL; }
+            if (net_http_get(rurl, out, out_len, out_st, prog, ud, err, esz) && *out) return true;
+        }
+    }
+    return false;
+}
+
 static void settings_download_and_install(SettingsCtx *sc) {
     if (!sc->upd_available || !sc->upd_pkg_url[0]) return;
     sc->dl_active = true; sc->dl_got = 0; sc->dl_total = 0; sc->dl_pct = 5;
-    snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Downloading %s from GitHub...", sc->upd_pkg_name);
+    snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Downloading %s from Update Server...", sc->upd_pkg_name);
     uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[128] = {0};
-    if (!net_http_get(sc->upd_pkg_url, &dat, &len, &st, upd_dl_progress_cb, sc, err, sizeof(err)) || !dat) {
+    if (!upd_http_get_fallback(sc->upd_pkg_url, &dat, &len, &st, upd_dl_progress_cb, sc, err, sizeof(err)) || !dat) {
         if (!sc->upd_kernel_url[0]) {
             sc->dl_active = false;
             snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Update download failed: %s", err);
@@ -1905,7 +1924,7 @@ static void settings_download_and_install(SettingsCtx *sc) {
     size_t total_dl = len;
     if (nurl[0]) {
         uint8_t *npkg = NULL; size_t nlen = 0; int nst = 0;
-        if (net_http_get(nurl, &npkg, &nlen, &nst, upd_dl_progress_cb, sc, err, sizeof(err)) && npkg) {
+        if (upd_http_get_fallback(nurl, &npkg, &nlen, &nst, upd_dl_progress_cb, sc, err, sizeof(err)) && npkg) {
             char ppath[128]; snprintf(ppath, sizeof(ppath), "C:\\Packages\\%s", nname[0] ? nname : "Chrome.NOSP");
             vfs_write_file(ppath, npkg, nlen);
             char aid[32] = {0};
@@ -1919,7 +1938,7 @@ static void settings_download_and_install(SettingsCtx *sc) {
     }
     if (kurl[0]) {
         uint8_t *kdat = NULL; size_t klen = 0; int kst = 0;
-        if (net_http_get(kurl, &kdat, &klen, &kst, upd_dl_progress_cb, sc, err, sizeof(err)) && kdat) {
+        if (upd_http_get_fallback(kurl, &kdat, &klen, &kst, upd_dl_progress_cb, sc, err, sizeof(err)) && kdat) {
             if (klen > 50000 && kdat[0] == 0x7F && kdat[1] == 'E' && kdat[2] == 'L' && kdat[3] == 'F') {
                 vfs_write_file("C:\\BOOT\\NOVAOS.ELF.NEW", kdat, klen);
                 kern_ok = vfs_write_file("C:\\BOOT\\NOVAOS.ELF", kdat, klen);
@@ -1929,6 +1948,7 @@ static void settings_download_and_install(SettingsCtx *sc) {
         }
     }
     if (!nosp_ok && !kern_ok && (nurl[0] || kurl[0])) {
+        sc->dl_active = false;
         snprintf(sc->upd_msg, sizeof(sc->upd_msg), "Payload download failed (%s) - retry!", err);
         return;
     }

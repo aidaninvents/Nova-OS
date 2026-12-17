@@ -931,10 +931,12 @@ def main():
     upd_dir.mkdir(parents=True, exist_ok=True)
     chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP"
     updates = [
-        {
+        *([{
             "package_id": "UT28000-2",
             "target_build": "28000.1",
-            "beta_target": "28000.2",
+            "beta_target": "",
+            "next_build": "28000.2",
+            "min_apply_date": "2026-12-20",
             "title": "Nova OS 2.00.2 Update (Dec 20, 2026): 10 New Bare-Metal Apps + YouTube TV (PS3 Leanback)",
             "security_month": "2026-12-P13",
             "channel": "MR",
@@ -947,12 +949,13 @@ def main():
             "kernel_url": kern_urls.get("28000.2", k2801_url),
             "kernel_url_x86": kern32_urls.get("28000.2", k2801_url32),
             "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-2.json",
-        },
+        }] if today >= _date(2026, 12, 20) else []),
         {
             "package_id": "UT28000-1",
             "target_build": "28000",
-            "beta_target": "28000.1",
-            "title": "Nova OS 2.00.1 Update (30.0 MB — Dec 20, 2026): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
+            "beta_target": "",
+            "next_build": "28000.1",
+            "title": "Nova OS 2.00.1 Update (30.0 MB): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
             "security_month": "2026-12-P12",
             "channel": "MR",
             "eol_soon": is_eol_soon("2027-06-30"),
@@ -1399,7 +1402,7 @@ def main():
         ("27900",       "27900 (2.00 Final Beta)",    "2027-04-30", True),
         ("28000",       "28000 (2.00 RTM)",           "2027-06-30", True),
         ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-01-15", True),
-        ("28000.2",     "28000.2 (2.00.2 10 New Apps + YouTubeTV)", "2027-01-20", True),
+        *([("28000.2",    "28000.2 (2.00.2 10 New Apps + YouTubeTV)", "2027-01-20", True)] if today >= _date(2026, 12, 20) else []),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
