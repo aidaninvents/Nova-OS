@@ -914,9 +914,13 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                 self.send_error(400, "Invalid download URL")
                 return
             try:
-                import http.cookiejar
+                import http.cookiejar, ssl
                 cj = http.cookiejar.CookieJar()
-                opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+                ctx = ssl._create_unverified_context()
+                opener = urllib.request.build_opener(
+                    urllib.request.HTTPCookieProcessor(cj),
+                    urllib.request.HTTPSHandler(context=ctx),
+                )
                 req = urllib.request.Request(
                     target,
                     headers={

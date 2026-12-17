@@ -160,6 +160,11 @@ static void files_launch_buf_or_path(FilesCtx *fc, const char *name, const uint8
         }
         return;
     }
+    if (n > 4 && strcasecmp(name + n - 4, ".wav") == 0 && fat_path) {
+        ui_launch_app("musicplayer", fat_path);
+        snprintf(fc->status, sizeof(fc->status), "Playing %s in Music Player...", name);
+        return;
+    }
     char tmp[192] = {0};
     if (!fat_path && raw) {
         vfs_mkdir_p("C:\\Downloads");
