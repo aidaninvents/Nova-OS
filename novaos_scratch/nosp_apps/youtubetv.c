@@ -53,17 +53,32 @@ static void url_enc(const char *s, char *out, size_t max) {
     out[k] = '\0';
 }
 
+static uint16_t rd_le16(const uint8_t *p) {
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
 static bool ytv_parse_nweb(YouTubeTVApp *y, const uint8_t *blob, size_t len) {
-    if (!blob || len < 24 || memcmp(blob, "NWEB", 4) != 0) return false;
+    if (!g_api->decode_jpg_fn || !blob || len < 32 || memcmp(blob, "NWEB", 4) != 0) return false;
     ytv_free_tiles(y);
-    uint32_t pw = rd_le32(blob + 4);
-    uint32_t ph = rd_le32(blob + 8);
-    uint32_t nt = rd_le32(blob + 12);
-    uint32_t nh = rd_le32(blob + 16);
-    uint32_t tlen = rd_le32(blob + 20);
-    size_t pos = 24;
-    if (pos + tlen > len) return false;
-    pos += tlen;
+    uint32_t pw  = rd_le32(blob + 4);
+    uint32_t ph  = rd_le32(blob + 8);
+    uint32_t tl  = rd_le32(blob + 12);
+    uint32_t ul  = rd_le32(blob + 16);
+    uint32_t avl = rd_le32(blob + 24);
+    size_t pos = 28 + tl + ul + avl;
+    if (pos + 4 > len) return false;
+    uint32_t hcnt = rd_le32(blob + pos);
+    pos += 4;
+    for (uint32_t i = 0; i < hcnt && pos + 24 <= len; i++) {
+        uint16_t ll = rd_le16(blob + pos + 18);
+        uint32_t hl = rd_le32(blob + pos + 20);
+        pos += 24;
+        if (pos + ll + hl > len) return false;
+        pos += ll + hl;
+    }
+    if (pos + 4 > len) return false;
+    uint32_t nt = rd_le32(blob + pos);
+    pos += 4;
     y->page_w = (int)pw;
     y->page_h = (int)ph;
     for (uint32_t t = 0; t < nt && t < YTV_MAX_TILES; t++) {
@@ -82,7 +97,6 @@ static bool ytv_parse_nweb(YouTubeTVApp *y, const uint8_t *blob, size_t len) {
             wt->argb = argb; wt->img_w = iw; wt->img_h = ih;
         }
     }
-    (void)nh;
     return y->tile_cnt > 0;
 }
 
