@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 OUT="/var/tmp/n276_v1"
 OUT32="/var/tmp/n276_32_v1"
 REL_DIR="${REL_DIR:-$ROOT/../release_27500}"

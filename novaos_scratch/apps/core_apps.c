@@ -621,7 +621,7 @@ static void wifi_fetch_repo_drivers(WifiCtx *wc) {
     wc->repo_cnt = 0;
     snprintf(wc->drv_status, sizeof(wc->drv_status), "Fetching 1000 Ethernet & Wi-Fi drivers from GitHub...");
     const char *urls[2] = {
-        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi_drivers.json",
+        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/wifi_drivers.json",
         "http://10.0.2.2:8095/wifi_drivers.json"
     };
     uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[96] = {0};
@@ -1204,16 +1204,16 @@ static void settings_seed_default_vers(SettingsCtx *sc) {
         snprintf(o->max_target, sizeof(o->max_target), "28000.1");
         snprintf(o->pkg_id, sizeof(o->pkg_id), "%s", defs[i].pkg);
         snprintf(o->dl_url, sizeof(o->dl_url),
-                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/%s.json", defs[i].pkg);
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/%s.json", defs[i].pkg);
         snprintf(o->kurl, sizeof(o->kurl),
-                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_%s.elf", defs[i].ver);
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_%s.elf", defs[i].ver);
         snprintf(o->kurl_x86, sizeof(o->kurl_x86),
-                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_%s.elf", defs[i].ver);
+                 "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_%s.elf", defs[i].ver);
         if (defs[i].has_nosp) {
             snprintf(o->nurl, sizeof(o->nurl),
-                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages/Chrome.NOSP");
+                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/packages/Chrome.NOSP");
             snprintf(o->nurl_x86, sizeof(o->nurl_x86),
-                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP");
+                     "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/packages32/Chrome.NOSP");
         }
     }
     if (!sc->upd_max_build[0]) snprintf(sc->upd_max_build, sizeof(sc->upd_max_build), "28000.1");
@@ -1671,8 +1671,8 @@ static void settings_check_updates(SettingsCtx *sc) {
     bool has_custom = state_has_custom_server(custom_srv, sizeof(custom_srv));
     if (has_custom) snprintf(custom_upd, sizeof(custom_upd), "%s/updates.json", custom_srv);
     const char *urls[3] = {
-        has_custom ? custom_upd : "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates.json",
-        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates.json",
+        has_custom ? custom_upd : "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates.json",
+        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates.json",
         "http://10.0.2.2:8095/updates.json"
     };
     uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[128] = {0};
@@ -2417,7 +2417,7 @@ static void store_fetch(StoreCtx *sc) {
         if (!sc->drvs) sc->drvs = calloc(1100, sizeof(RemoteWifiDrv));
         sc->drv_cnt = 0; sc->online = false;
         const char *urls[2] = {
-            "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi_drivers.json",
+            "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/wifi_drivers.json",
             "http://10.0.2.2:8095/wifi_drivers.json"
         };
         uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[128] = {0};
@@ -2453,7 +2453,7 @@ static void store_fetch(StoreCtx *sc) {
     sc->count = 0; sc->online = false;
     uint8_t *dat = NULL; size_t len = 0; int st = 0; char err[128] = {0};
     const char *urls[2] = {
-        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/catalog.json",
+        "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/catalog.json",
         "http://10.0.2.2:8095/catalog27500.json"
     };
     const char *src_name = "";

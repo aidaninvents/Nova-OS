@@ -1018,17 +1018,6 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                 with open(local_cand, "rb") as f:
                     data = f.read()
             if not data:
-                try:
-                    req = urllib.request.Request(
-                        f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/{rel}",
-                        headers={"User-Agent": "NovaOS-Relay/1.0"},
-                    )
-                    with urllib.request.urlopen(req, timeout=8) as resp:
-                        if resp.status == 200:
-                            data = resp.read()
-                except Exception:
-                    data = b""
-            if not data:
                 for base_dir in ("/var/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_p2", "/tmp/nosp_repo_27500_out", "/tmp/nosp_repo_27500"):
                     cand = f"{base_dir}/{rel}"
                     if USE_WSL:
@@ -1039,6 +1028,17 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                             data = f.read()
                     if data:
                         break
+            if not data:
+                try:
+                    req = urllib.request.Request(
+                        f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/{rel}",
+                        headers={"User-Agent": "NovaOS-Relay/1.0"},
+                    )
+                    with urllib.request.urlopen(req, timeout=8) as resp:
+                        if resp.status == 200:
+                            data = resp.read()
+                except Exception:
+                    data = b""
             if data:
                 ct = "application/json" if rel.endswith(".json") else "application/octet-stream"
                 self._send(200, ct, data)
