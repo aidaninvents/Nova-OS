@@ -445,6 +445,18 @@ static void term_render(void *win, int bx, int by, int bw, int bh) {
 static void term_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int bh) {
     (void)win; (void)bx; (void)by; (void)bw; (void)bh;
     TermApp *t = g_tm; if (!t || ev->type != EV_KEY_DOWN) return;
+    if (ev->ctrl && (ev->ch == 'v' || ev->ch == 'V' || ev->scancode == 0x2F)) {
+        uint8_t *cb = NULL; size_t csz = 0;
+        if (g_api->vfs_read_fn("C:\\SYSTEM\\CLIPBOARD.TXT", &cb, &csz) && cb && csz > 0) {
+            for (size_t i = 0; i < csz && t->clen < 250; i++) {
+                char ch = (char)cb[i];
+                if (ch >= 0x20 && ch < 0x7F) t->cmd[t->clen++] = ch;
+            }
+            t->cmd[t->clen] = '\0';
+            g_api->free_fn(cb);
+        }
+        return;
+    }
     if (ev->ch == '\n') { term_exec(t, t->cmd); t->cmd[0] = '\0'; t->clen = 0; }
     else if (ev->ch == '\b') { if (t->clen > 0) t->cmd[--t->clen] = '\0'; }
     else if (ev->ch >= 0x20 && ev->ch < 0x7F && t->clen < 250) {
@@ -455,12 +467,15 @@ static void term_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int 
 static void term_close(void *win) { (void)win; if (g_tm) { g_api->free_fn(g_tm); g_tm = NULL; } }
 
 void app_main(const NovaAppApi *api, const char *arg) {
-    (void)arg;
+    bool is_admin = (arg && s_cmp(arg, "admin") == 0);
     g_api = api;
     g_tm = (TermApp *)api->malloc_fn(sizeof(TermApp));
     m_set(g_tm, 0, sizeof(TermApp));
     s_copy(g_tm->cwd, "C:\\", sizeof(g_tm->cwd));
-    s_copy(g_tm->out, "Nova OS Bare-Metal Console (40+ Commands)\nType 'help' or open \"appshop.nosp\" - revive\n\n", sizeof(g_tm->out));
+    s_copy(g_tm->out, is_admin
+        ? "Administrator: Nova OS Command Prompt\nElevated privileges active (Ctrl+V pastes copied file addresses).\n\n"
+        : "Nova OS Bare-Metal Console (40+ Commands)\nType 'help' or Ctrl+V to paste copied file path\n\n", sizeof(g_tm->out));
     call_ctl(g_tm, "eol_status", "", NULL);
-    api->win_create_fn("terminal", "Terminal (.NOSP)", 700, 460, g_tm, term_render, term_ev, term_close);
+    api->win_create_fn("terminal", is_admin ? "Administrator: Command Prompt (.NOSP)" : "Terminal (.NOSP)",
+                       700, 460, g_tm, term_render, term_ev, term_close);
 }

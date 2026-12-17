@@ -107,6 +107,16 @@ void app_open_wifi(void);
 void app_open_settings(const char *tab);
 void app_open_appstore(void);
 
+/* Clipboard & UAC Elevation (2.00.2) */
+void ui_clipboard_set_text(const char *txt);
+const char *ui_clipboard_get_text(void);
+void ui_clipboard_set_file(const char *name, const char *full_path, int src_mode, uint32_t sf_root, bool is_dir);
+bool ui_clipboard_has_file(void);
+bool ui_clipboard_get_file(char *name_out, size_t nsz, char *path_out, size_t psz, int *mode_out, uint32_t *sf_out, bool *dir_out);
+bool ui_is_system_path(const char *path);
+typedef void (*UiUacFn)(bool allowed, void *ud);
+void ui_request_uac(const char *app_name, const char *detail, UiUacFn cb, void *ud);
+
 /* Installer & Setup entry (returns true to continue to desktop, false if rebooted) */
 bool run_setup_wizard(NovaBootInfo *bi);
 bool run_setup_wizard_from_source(NovaBootInfo *bi, bool in_os_mode);

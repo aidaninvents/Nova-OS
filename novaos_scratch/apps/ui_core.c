@@ -62,6 +62,83 @@ static void tray_layout(int sw, char *tstr, size_t tsz, const char **nstr_out,
 }
 
 static UiInput g_start_search = {0};
+static char     g_start_sel_id[32] = {0};
+static char     g_start_sel_lbl[48] = {0};
+static uint64_t g_start_last_click_ms = 0;
+static char     g_start_last_id[32] = {0};
+static bool     g_start_admin_menu = false;
+
+static int      g_desk_sel = -1;
+static int      g_desk_last_idx = -1;
+static uint64_t g_desk_last_ms = 0;
+
+/* Clipboard & UAC Elevation (2.00.2) */
+static char     g_clip_text[512] = {0};
+static struct {
+    bool     active;
+    char     name[96];
+    char     path[320];
+    int      mode;
+    uint32_t sf_root;
+    bool     is_dir;
+} g_clip_file = {0};
+
+static bool     g_uac_open = false;
+static char     g_uac_app[64] = {0};
+static char     g_uac_detail[192] = {0};
+static UiUacFn  g_uac_cb = NULL;
+static void    *g_uac_ud = NULL;
+
+void ui_clipboard_set_text(const char *txt) {
+    if (!txt) { g_clip_text[0] = '\0'; return; }
+    snprintf(g_clip_text, sizeof(g_clip_text), "%s", txt);
+    vfs_mkdir_p("C:\\SYSTEM");
+    vfs_write_file("C:\\SYSTEM\\CLIPBOARD.TXT", g_clip_text, strlen(g_clip_text));
+}
+const char *ui_clipboard_get_text(void) { return g_clip_text; }
+
+void ui_clipboard_set_file(const char *name, const char *full_path, int src_mode, uint32_t sf_root, bool is_dir) {
+    g_clip_file.active = (name && name[0] && full_path && full_path[0]);
+    if (!g_clip_file.active) return;
+    snprintf(g_clip_file.name, sizeof(g_clip_file.name), "%s", name);
+    snprintf(g_clip_file.path, sizeof(g_clip_file.path), "%s", full_path);
+    g_clip_file.mode = src_mode;
+    g_clip_file.sf_root = sf_root;
+    g_clip_file.is_dir = is_dir;
+    ui_clipboard_set_text(full_path);
+}
+bool ui_clipboard_has_file(void) { return g_clip_file.active; }
+bool ui_clipboard_get_file(char *name_out, size_t nsz, char *path_out, size_t psz, int *mode_out, uint32_t *sf_out, bool *dir_out) {
+    if (!g_clip_file.active) return false;
+    if (name_out && nsz) snprintf(name_out, nsz, "%s", g_clip_file.name);
+    if (path_out && psz) snprintf(path_out, psz, "%s", g_clip_file.path);
+    if (mode_out) *mode_out = g_clip_file.mode;
+    if (sf_out) *sf_out = g_clip_file.sf_root;
+    if (dir_out) *dir_out = g_clip_file.is_dir;
+    return true;
+}
+bool ui_is_system_path(const char *path) {
+    if (!path || !path[0]) return false;
+    static const char * const SYS_DIRS[5] = {
+        "C:\\BOOT", "C:\\SYSTEM", "C:\\Drivers", "C:\\Apps", "C:\\Packages"
+    };
+    for (int i = 0; i < 5; i++) {
+        size_t l = strlen(SYS_DIRS[i]);
+        if (strncasecmp(path, SYS_DIRS[i], l) == 0 && (path[l] == '\0' || path[l] == '\\')) return true;
+    }
+    return false;
+}
+void ui_request_uac(const char *app_name, const char *detail, UiUacFn cb, void *ud) {
+    g_uac_open = true;
+    snprintf(g_uac_app, sizeof(g_uac_app), "%s", (app_name && app_name[0]) ? app_name : "Nova OS App");
+    snprintf(g_uac_detail, sizeof(g_uac_detail), "%s", (detail && detail[0]) ? detail : "System folder modification");
+    g_uac_cb = cb;
+    g_uac_ud = ud;
+}
+static void uac_launch_admin_cb(bool allowed, void *ud) {
+    const char *app_id = (const char *)ud;
+    if (allowed && app_id && app_id[0]) ui_launch_app(app_id, "admin");
+}
 
 static char g_toast_title[64] = {0};
 static char g_toast_msg[220] = {0};
@@ -141,6 +218,18 @@ void ui_input_handle_key(UiInput *in, const NovaEvent *ev) {
     if (!in || !in->focused || ev->type != EV_KEY_DOWN) return;
     if (ev->ch == '\b') {
         if (in->len > 0) in->buf[--in->len] = '\0';
+        return;
+    }
+    if (ev->ctrl && (ev->ch == 'c' || ev->ch == 'C' || ev->scancode == 0x2E)) {
+        ui_clipboard_set_text(in->buf);
+        return;
+    }
+    if (ev->ctrl && (ev->ch == 'v' || ev->ch == 'V' || ev->scancode == 0x2F)) {
+        const char *ct = ui_clipboard_get_text();
+        for (int i = 0; ct && ct[i] && in->len < (int)sizeof(in->buf) - 2; i++) {
+            if (ct[i] >= 0x20 && ct[i] < 0x7F) in->buf[in->len++] = ct[i];
+        }
+        in->buf[in->len] = '\0';
         return;
     }
     if (ev->ctrl && (ev->ch == 'a' || ev->ch == 'A' || ev->scancode == 0x1E)) {
@@ -768,9 +857,11 @@ static void draw_start_menu(bool dark, int mx, int my) {
         }
         int bx = mx0 + 16 + col * 156;
         int by = ty + row * 48;
+        bool sel = (g_start_admin_menu && strcmp(g_start_sel_id, all[i].id) == 0);
         bool hov = pt_in_rect(mx, my, bx, by, 148, 42);
-        uint32_t cbg = hov ? (dark ? 0xFF283A56U : 0xFFE0EEFFU) : (dark ? 0xFF1C273AU : 0xFFF1F5F9U);
+        uint32_t cbg = sel ? 0x440078D4U : (hov ? (dark ? 0xFF283A56U : 0xFFE0EEFFU) : (dark ? 0xFF1C273AU : 0xFFF1F5F9U));
         gfx_fill_round_rect(bx, by, 148, 42, 8, cbg);
+        if (sel) gfx_stroke_round_rect(bx, by, 148, 42, 8, active_accent());
         ui_draw_app_icon(all[i].id, bx + 8, by + 7, 28);
         gfx_clip_push(bx + 42, by + 4, 100, 34);
         gfx_draw_text(FONT_14_REG, bx + 42, by + 12, fg, lbl);
@@ -779,6 +870,17 @@ static void draw_start_menu(bool dark, int mx, int my) {
         if (col >= 3) { col = 0; row++; }
     }
     gfx_clip_pop();
+
+    if (g_start_admin_menu && g_start_sel_id[0]) {
+        int ay = my0 + mh - 92;
+        gfx_fill_round_rect(mx0 + 14, ay, mw - 28, 36, 8, dark ? 0xFF1E293BU : 0xFFE2E8F0U);
+        gfx_stroke_round_rect(mx0 + 14, ay, mw - 28, 36, 8, active_accent());
+        gfx_clip_push(mx0 + 22, ay + 6, 174, 24);
+        gfx_draw_text(FONT_12_REG, mx0 + 22, ay + 10, fg, g_start_sel_lbl);
+        gfx_clip_pop();
+        ui_draw_button(mx0 + 202, ay + 4, 118, 28, "Run Regular", false, dark, mx, my);
+        ui_draw_button(mx0 + 326, ay + 4, 146, 28, "Run as Administrator", true, dark, mx, my);
+    }
 
     /* Bottom bar: Settings / Lock / Restart / Shut Down */
     int py = my0 + mh - 48;
@@ -936,7 +1038,29 @@ void ui_run_desktop(NovaBootInfo *bi) {
             ui_handle_global_event(&ev);
             if (g_locked) {
                 int sw = gfx_w(), sh = gfx_h();
+                if (g_uac_open) {
+                int usw = gfx_w(), ush = gfx_h();
+                int uw = 440, uh = 210, ux = (usw - uw) / 2, uy = (ush - uh) / 2;
                 if (ev.type == EV_KEY_DOWN) {
+                    if (ev.ch == '\n' || ev.ch == 'y' || ev.ch == 'Y') {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(true, ud);
+                    } else if (ev.ch == 27 || ev.ch == 'n' || ev.ch == 'N') {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(false, ud);
+                    }
+                } else if (ev.type == EV_MOUSE_DOWN && ev.btn == 1) {
+                    if (pt_in_rect(ev.mx, ev.my, ux + uw - 236, uy + uh - 52, 106, 36)) {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(true, ud);
+                    } else if (pt_in_rect(ev.mx, ev.my, ux + uw - 122, uy + uh - 52, 104, 36)) {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(false, ud);
+                    }
+                }
+                continue;
+            }
+            if (ev.type == EV_KEY_DOWN) {
                     if (ev.ch == '\n' || (!g_state.has_pin && ev.ch == ' ')) {
                         if (!g_state.has_pin || strcmp(g_lock_pin_in.buf, g_state.pin) == 0) {
                             g_locked = false;
@@ -967,6 +1091,28 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         }
                     } else {
                         g_locked = false;
+                    }
+                }
+                continue;
+            }
+            if (g_uac_open) {
+                int usw = gfx_w(), ush = gfx_h();
+                int uw = 440, uh = 210, ux = (usw - uw) / 2, uy = (ush - uh) / 2;
+                if (ev.type == EV_KEY_DOWN) {
+                    if (ev.ch == '\n' || ev.ch == 'y' || ev.ch == 'Y') {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(true, ud);
+                    } else if (ev.ch == 27 || ev.ch == 'n' || ev.ch == 'N') {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(false, ud);
+                    }
+                } else if (ev.type == EV_MOUSE_DOWN && ev.btn == 1) {
+                    if (pt_in_rect(ev.mx, ev.my, ux + uw - 236, uy + uh - 52, 106, 36)) {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(true, ud);
+                    } else if (pt_in_rect(ev.mx, ev.my, ux + uw - 122, uy + uh - 52, 104, 36)) {
+                        UiUacFn cb = g_uac_cb; void *ud = g_uac_ud; g_uac_open = false;
+                        if (cb) cb(false, ud);
                     }
                 }
                 continue;
@@ -1263,6 +1409,21 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         int mx0 = 12, my0 = sh - 52 - mh;
                         if (pt_in_rect(ev.mx, ev.my, mx0, my0, mw, mh)) {
                             g_start_search.focused = pt_in_rect(ev.mx, ev.my, mx0 + 16, my0 + 56, mw - 32, 32);
+                            if (g_start_admin_menu && g_start_sel_id[0]) {
+                                int ay = my0 + mh - 92;
+                                if (pt_in_rect(ev.mx, ev.my, mx0 + 202, ay + 4, 118, 28)) {
+                                    g_start_open = false; g_start_admin_menu = false;
+                                    ui_launch_app(g_start_sel_id, NULL);
+                                    continue;
+                                }
+                                if (pt_in_rect(ev.mx, ev.my, mx0 + 326, ay + 4, 146, 28)) {
+                                    static char admin_app_buf[32];
+                                    snprintf(admin_app_buf, sizeof(admin_app_buf), "%s", g_start_sel_id);
+                                    g_start_open = false; g_start_admin_menu = false;
+                                    ui_request_uac(g_start_sel_lbl, "Run with Administrator privileges (system folder access)", uac_launch_admin_cb, admin_app_buf);
+                                    continue;
+                                }
+                            }
                             int ty = my0 + 98, col = 0, row = 0, all_n = 0;
                             const NovaAppDef *all = state_all_apps(&all_n);
                             for (int i = 0; i < all_n; i++) {
@@ -1277,8 +1438,17 @@ void ui_run_desktop(NovaBootInfo *bi) {
                                 }
                                 int bx = mx0 + 16 + col * 156, by = ty + row * 48;
                                 if (pt_in_rect(ev.mx, ev.my, bx, by, 148, 42)) {
-                                    g_start_open = false;
-                                    ui_launch_app(all[i].id, NULL);
+                                    uint64_t now_c = timer_ms();
+                                    if (strcmp(g_start_last_id, all[i].id) == 0 && (now_c - g_start_last_click_ms) <= 500ULL) {
+                                        g_start_open = false; g_start_admin_menu = false;
+                                        ui_launch_app(all[i].id, NULL);
+                                    } else {
+                                        snprintf(g_start_sel_id, sizeof(g_start_sel_id), "%s", all[i].id);
+                                        snprintf(g_start_sel_lbl, sizeof(g_start_sel_lbl), "%s", lbl);
+                                        snprintf(g_start_last_id, sizeof(g_start_last_id), "%s", all[i].id);
+                                        g_start_last_click_ms = now_c;
+                                        g_start_admin_menu = true;
+                                    }
                                     handled = true; break;
                                 }
                                 col++; if (col >= 3) { col = 0; row++; }
@@ -1392,14 +1562,28 @@ void ui_run_desktop(NovaBootInfo *bi) {
                 }
                 if (handled) continue;
 
-                /* 6. Desktop Icons or Right-Click Context Menu */
+                /* 6. Desktop Icons or Right-Click Context Menu (Double-Click to Open) */
                 if (ev.btn == 1 && g_state.show_desktop_icons) {
+                    int hit_di = -1;
                     for (int i = 0; i < g_dicon_cnt; i++) {
                         DeskIcon *di = &g_dicons[i];
                         if (pt_in_rect(ev.mx, ev.my, di->x, di->y, di->w, di->h)) {
-                            ui_launch_app(di->id, NULL);
-                            break;
+                            hit_di = i; break;
                         }
+                    }
+                    if (hit_di >= 0) {
+                        uint64_t now_d = timer_ms();
+                        if (g_desk_last_idx == hit_di && (now_d - g_desk_last_ms) <= 500ULL) {
+                            g_desk_sel = hit_di;
+                            g_desk_last_idx = -1;
+                            ui_launch_app(g_dicons[hit_di].id, NULL);
+                        } else {
+                            g_desk_sel = hit_di;
+                            g_desk_last_idx = hit_di;
+                            g_desk_last_ms = now_d;
+                        }
+                    } else {
+                        g_desk_sel = -1;
                     }
                 } else if (ev.btn == 2) {
                     g_ctx_open = true;
@@ -1499,9 +1683,9 @@ void ui_run_desktop(NovaBootInfo *bi) {
             if (g_state.show_desktop_icons) {
             for (int i = 0; i < g_dicon_cnt; i++) {
                 DeskIcon *di = &g_dicons[i];
-                if (pt_in_rect(mx, my, di->x, di->y, di->w, di->h)) {
-                    gfx_fill_round_rect(di->x, di->y, di->w, di->h, 12, 0x38FFFFFFU);
-                    gfx_stroke_round_rect(di->x, di->y, di->w, di->h, 12, 0x60FFFFFFU);
+                if (i == g_desk_sel || pt_in_rect(mx, my, di->x, di->y, di->w, di->h)) {
+                    gfx_fill_round_rect(di->x, di->y, di->w, di->h, 12, i == g_desk_sel ? 0x520078D4U : 0x38FFFFFFU);
+                    gfx_stroke_round_rect(di->x, di->y, di->w, di->h, 12, i == g_desk_sel ? 0xCCFFFFFFU : 0x60FFFFFFU);
                 }
                 ui_draw_app_icon(di->id, di->x + (di->w - 56) / 2, di->y + 12, 56);
                 int tw = gfx_measure_text(FONT_14_REG, di->label);
@@ -1703,6 +1887,28 @@ void ui_run_desktop(NovaBootInfo *bi) {
                         gfx_fill_round_rect(g_ctx_x + 4, iy, 228, 30, 6, 0x330078D4U);
                     gfx_draw_text(FONT_14_REG, g_ctx_x + 14, iy + 6, dark ? 0xFFF1F5F9U : 0xFF0F172AU, items[k]);
                 }
+            }
+
+            /* 7b. UAC Elevation Prompt Modal */
+            if (g_uac_open) {
+                gfx_fill_rect_alpha(0, 0, sw, sh, 0x7A000000U);
+                int uw = 440, uh = 210, ux = (sw - uw) / 2, uy = (sh - uh) / 2;
+                gfx_draw_shadow(ux, uy, uw, uh, 14);
+                gfx_fill_round_rect(ux, uy, uw, uh, 12, dark ? 0xFF1E293BU : 0xFFFFFFFFU);
+                gfx_fill_round_rect_ex(ux, uy, uw, 42, 12, 0, 0xFF0078D4U);
+                gfx_stroke_round_rect(ux, uy, uw, uh, 12, 0xFF0078D4U);
+                gfx_draw_text(FONT_14_BLD, ux + 16, uy + 13, 0xFFFFFFFFU, "User Account Control");
+                uint32_t ufg = dark ? 0xFFF8FAFCU : 0xFF0F172AU;
+                uint32_t usub = dark ? 0xFF94A3B8U : 0xFF475569U;
+                gfx_draw_text(FONT_14_BLD, ux + 18, uy + 58, ufg, "Do you want to allow this app to make");
+                gfx_draw_text(FONT_14_BLD, ux + 18, uy + 78, ufg, "changes to your device?");
+                char uapp[96]; snprintf(uapp, sizeof(uapp), "App: %s", g_uac_app);
+                gfx_draw_text(FONT_12_REG, ux + 18, uy + 108, 0xFF0284C7U, uapp);
+                gfx_clip_push(ux + 18, uy + 126, uw - 36, 22);
+                gfx_draw_text(FONT_12_REG, ux + 18, uy + 128, usub, g_uac_detail);
+                gfx_clip_pop();
+                ui_draw_button(ux + uw - 236, uy + uh - 52, 106, 36, "Yes (Allow)", true, dark, mx, my);
+                ui_draw_button(ux + uw - 122, uy + uh - 52, 104, 36, "No (Cancel)", false, dark, mx, my);
             }
 
             /* 8. Floating Drag & Drop pill + Mouse cursor + flush */

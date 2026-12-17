@@ -56,9 +56,23 @@ typedef struct {
     uint32_t      media_gen;
     int           selected;
     bool          mouse_down_item;
+    bool          moved_since_down;
     int           down_idx, down_x, down_y;
+    int           last_click_idx;
+    uint64_t      last_click_ms;
     bool          prompt_mkdir;
     bool          prompt_dl;
+    bool          prompt_rename;
+    char          rename_old[384];
+    bool          ctx_open;
+    int           ctx_x, ctx_y, ctx_idx;
+    bool          prop_open;
+    char          prop_name[96];
+    char          prop_path[384];
+    char          prop_type[48];
+    uint64_t      prop_size;
+    bool          prop_is_dir;
+    bool          prop_is_sys;
     UiInput       in_box;
     char          status[160];
 } FilesCtx;
@@ -261,6 +275,139 @@ static void files_on_drop(NovaWin *w, const NovaDragFile *df, int mx, int my) {
     files_reload(fc);
 }
 
+static bool files_item_info(FilesCtx *fc, int idx, char *name_out, size_t nsz, char *path_out, size_t psz, uint64_t *sz_out, bool *dir_out) {
+    if (idx < 0) return false;
+    if (fc->mode == 1 && fc->sf_cnt > 0 && idx < fc->sf_ent_cnt) {
+        if (name_out) snprintf(name_out, nsz, "%s", fc->sf_ents[idx].name);
+        if (path_out) {
+            if (fc->cur_dir[0]) snprintf(path_out, psz, "%s\\%s", fc->cur_dir, fc->sf_ents[idx].name);
+            else snprintf(path_out, psz, "%s", fc->sf_ents[idx].name);
+        }
+        if (sz_out) *sz_out = fc->sf_ents[idx].size;
+        if (dir_out) *dir_out = fc->sf_ents[idx].is_dir;
+        return true;
+    }
+    if (fc->mode >= 2 && fc->mode <= 5 && idx < fc->mfile_cnt) {
+        if (name_out) snprintf(name_out, nsz, "%s", fc->mfiles[idx].name);
+        if (path_out) snprintf(path_out, psz, "%s", fc->mfiles[idx].path);
+        if (sz_out) *sz_out = fc->mfiles[idx].size;
+        if (dir_out) *dir_out = fc->mfiles[idx].is_dir;
+        return true;
+    }
+    if (fc->mode == 0 && fc->cur_dir[0] && idx < fc->entry_cnt) {
+        if (name_out) snprintf(name_out, nsz, "%s", fc->entries[idx].name);
+        if (path_out) {
+            if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(path_out, psz, "C:\\%s", fc->entries[idx].name);
+            else snprintf(path_out, psz, "%s\\%s", fc->cur_dir, fc->entries[idx].name);
+        }
+        if (sz_out) *sz_out = fc->entries[idx].size;
+        if (dir_out) *dir_out = fc->entries[idx].is_dir;
+        return true;
+    }
+    return false;
+}
+
+static void files_do_copy_selected(FilesCtx *fc, int idx) {
+    char nm[96] = {0}, fp[384] = {0}; uint64_t sz = 0; bool isd = false;
+    if (!files_item_info(fc, idx, nm, sizeof(nm), fp, sizeof(fp), &sz, &isd) || isd) {
+        snprintf(fc->status, sizeof(fc->status), "Select a file to copy.");
+        return;
+    }
+    ui_clipboard_set_file(nm, fp, fc->mode, fc->cur_sf_root, isd);
+    snprintf(fc->status, sizeof(fc->status), "Copied '%s' (Ctrl+V in another folder to paste)", nm);
+}
+
+static void files_do_paste_exec(FilesCtx *fc) {
+    char nm[96] = {0}, sp[320] = {0}; int sm = 0; uint32_t sf = 0; bool isd = false;
+    if (!ui_clipboard_get_file(nm, sizeof(nm), sp, sizeof(sp), &sm, &sf, &isd) || isd) return;
+    if (fc->mode != 0 || !fc->cur_dir[0]) {
+        snprintf(fc->status, sizeof(fc->status), "Open a C:\\ folder to paste into.");
+        return;
+    }
+    uint8_t *raw = NULL; size_t sz = 0; bool ok = false;
+    if (sm == 0) ok = vfs_read_file(sp, &raw, &sz);
+    else if (sm == 1 && sf) ok = vbox_sf_read_file(sf, sp, &raw, &sz);
+    else if (sm == 5) ok = iso_mount_read_file(sp, &raw, &sz);
+    else if (sm >= 2 && sm <= 4) ok = media_read_file(sm == 2 ? MEDIA_DVD : (sm == 3 ? MEDIA_USB : MEDIA_FLOPPY), sp, &raw, &sz);
+    if (!ok || !raw) {
+        snprintf(fc->status, sizeof(fc->status), "Paste failed: could not read %s", nm);
+        return;
+    }
+    char dst[384];
+    if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(dst, sizeof(dst), "C:\\%s", nm);
+    else snprintf(dst, sizeof(dst), "%s\\%s", fc->cur_dir, nm);
+    if (strcmp(dst, sp) == 0) {
+        if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(dst, sizeof(dst), "C:\\Copy_%s", nm);
+        else snprintf(dst, sizeof(dst), "%s\\Copy_%s", fc->cur_dir, nm);
+    }
+    bool w_ok = vfs_write_file(dst, raw, sz);
+    free(raw);
+    if (w_ok) {
+        files_reload(fc);
+        snprintf(fc->status, sizeof(fc->status), "Pasted %s (%u B) -> %s", nm, (unsigned)sz, fc->cur_dir);
+    } else {
+        snprintf(fc->status, sizeof(fc->status), "Paste write failed: %s", dst);
+    }
+}
+static void files_uac_paste_cb(bool allowed, void *ud) {
+    FilesCtx *fc = (FilesCtx *)ud;
+    if (allowed && fc) files_do_paste_exec(fc);
+    else if (fc) snprintf(fc->status, sizeof(fc->status), "Paste cancelled (Administrator permission denied).");
+}
+
+static void files_do_delete_exec(FilesCtx *fc) {
+    if (fc->mode != 0 || !fc->cur_dir[0] || fc->selected < 0 || fc->selected >= fc->entry_cnt) return;
+    char full[384];
+    if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(full, sizeof(full), "C:\\%s", fc->entries[fc->selected].name);
+    else snprintf(full, sizeof(full), "%s\\%s", fc->cur_dir, fc->entries[fc->selected].name);
+    vfs_delete(full);
+    files_reload(fc);
+}
+static void files_uac_delete_cb(bool allowed, void *ud) {
+    FilesCtx *fc = (FilesCtx *)ud;
+    if (allowed && fc) files_do_delete_exec(fc);
+    else if (fc) snprintf(fc->status, sizeof(fc->status), "Delete cancelled (Administrator permission denied).");
+}
+
+static void files_do_rename_exec(FilesCtx *fc) {
+    if (!fc->rename_old[0] || fc->in_box.len <= 0) { fc->prompt_rename = false; return; }
+    char new_p[384];
+    if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(new_p, sizeof(new_p), "C:\\%s", fc->in_box.buf);
+    else snprintf(new_p, sizeof(new_p), "%s\\%s", fc->cur_dir, fc->in_box.buf);
+    uint8_t *raw = NULL; size_t sz = 0;
+    if (vfs_read_file(fc->rename_old, &raw, &sz) && raw) {
+        if (vfs_write_file(new_p, raw, sz)) {
+            vfs_delete(fc->rename_old);
+            snprintf(fc->status, sizeof(fc->status), "Renamed -> %s", fc->in_box.buf);
+        }
+        free(raw);
+    }
+    fc->prompt_rename = false;
+    files_reload(fc);
+}
+static void files_uac_rename_cb(bool allowed, void *ud) {
+    FilesCtx *fc = (FilesCtx *)ud;
+    if (allowed && fc) files_do_rename_exec(fc);
+    else if (fc) { fc->prompt_rename = false; snprintf(fc->status, sizeof(fc->status), "Rename cancelled."); }
+}
+
+static void files_open_properties(FilesCtx *fc, int idx) {
+    char nm[96] = {0}, fp[384] = {0}; uint64_t sz = 0; bool isd = false;
+    if (!files_item_info(fc, idx, nm, sizeof(nm), fp, sizeof(fp), &sz, &isd)) return;
+    snprintf(fc->prop_name, sizeof(fc->prop_name), "%s", nm);
+    snprintf(fc->prop_path, sizeof(fc->prop_path), "%s", fp);
+    fc->prop_size = sz;
+    fc->prop_is_dir = isd;
+    fc->prop_is_sys = ui_is_system_path(fp);
+    if (isd) snprintf(fc->prop_type, sizeof(fc->prop_type), "File Folder");
+    else {
+        const char *dot = strrchr(nm, '.');
+        if (dot) snprintf(fc->prop_type, sizeof(fc->prop_type), "%s File", dot);
+        else snprintf(fc->prop_type, sizeof(fc->prop_type), "File");
+    }
+    fc->prop_open = true;
+}
+
 static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
     FilesCtx *fc = (FilesCtx *)w->user_data;
     if (fc->media_gen != media_generation()) files_reload(fc);
@@ -291,8 +438,10 @@ static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
     }
 
     int rx = bx + 184, ry = by + 50, rw = bw - 196;
-    if (fc->prompt_mkdir || fc->prompt_dl) {
-        gfx_draw_text(FONT_14_BLD, rx, ry, fg, fc->prompt_dl ? "Enter HTTP/HTTPS URL to download into Downloads:" : "New Folder Name:");
+    if (fc->prompt_mkdir || fc->prompt_dl || fc->prompt_rename) {
+        const char *plbl = fc->prompt_dl ? "Enter HTTP/HTTPS URL to download into Downloads:"
+                                         : (fc->prompt_rename ? "Rename selected file to:" : "New Folder Name:");
+        gfx_draw_text(FONT_14_BLD, rx, ry, fg, plbl);
         ui_draw_input(&fc->in_box, rx, ry + 26, rw - 110, 34, dark);
         ui_draw_button(rx + rw - 102, ry + 26, 94, 34, "Go", true, dark, mx, my);
         ry += 72;
@@ -364,19 +513,84 @@ static void files_render(NovaWin *w, int bx, int by, int bw, int bh) {
 
     gfx_fill_rect(bx, by + bh - 26, bw, 26, sb);
     gfx_draw_text(FONT_12_REG, bx + 10, by + bh - 20, 0xFF64748BU, fc->status);
+
+    /* File Properties Modal */
+    if (fc->prop_open) {
+        int pw = 420, ph = 266, px0 = bx + (bw - pw) / 2, py0 = by + (bh - ph) / 2;
+        gfx_draw_shadow(px0, py0, pw, ph, 12);
+        gfx_fill_round_rect(px0, py0, pw, ph, 10, dark ? 0xFF1E293BU : 0xFFFFFFFFU);
+        gfx_fill_round_rect_ex(px0, py0, pw, 38, 10, 0, 0xFF0078D4U);
+        gfx_stroke_round_rect(px0, py0, pw, ph, 10, 0xFF0078D4U);
+        gfx_draw_text(FONT_14_BLD, px0 + 14, py0 + 11, 0xFFFFFFFFU, "File Properties");
+        gfx_draw_text(FONT_14_BLD, px0 + 16, py0 + 52, fg, fc->prop_name);
+        char l1[96], l2[96], l3[96];
+        snprintf(l1, sizeof(l1), "Type: %s", fc->prop_type);
+        if (fc->prop_is_dir) snprintf(l2, sizeof(l2), "Size: Directory");
+        else if (fc->prop_size >= (1024ULL * 1024ULL))
+            snprintf(l2, sizeof(l2), "Size: %llu MB (%llu bytes)", (unsigned long long)(fc->prop_size >> 20), (unsigned long long)fc->prop_size);
+        else if (fc->prop_size >= 1024ULL)
+            snprintf(l2, sizeof(l2), "Size: %llu KB (%llu bytes)", (unsigned long long)(fc->prop_size >> 10), (unsigned long long)fc->prop_size);
+        else snprintf(l2, sizeof(l2), "Size: %llu bytes", (unsigned long long)fc->prop_size);
+        snprintf(l3, sizeof(l3), "Attributes: %s", fc->prop_is_sys ? "System (Admin Protected)" : "Normal");
+        gfx_draw_text(FONT_12_REG, px0 + 16, py0 + 82, fg, l1);
+        gfx_draw_text(FONT_12_REG, px0 + 16, py0 + 104, fg, l2);
+        gfx_draw_text(FONT_12_REG, px0 + 16, py0 + 126, 0xFF64748BU, l3);
+        gfx_draw_text(FONT_12_REG, px0 + 16, py0 + 150, 0xFF64748BU, "Address:");
+        gfx_clip_push(px0 + 16, py0 + 168, pw - 32, 24);
+        gfx_draw_text(FONT_12_REG, px0 + 16, py0 + 170, 0xFF0284C7U, fc->prop_path);
+        gfx_clip_pop();
+        ui_draw_button(px0 + 16, py0 + ph - 50, 150, 34, "Copy Address", false, dark, mx, my);
+        ui_draw_button(px0 + pw - 116, py0 + ph - 50, 100, 34, "Close", true, dark, mx, my);
+    }
+
+    /* Right-Click Context Menu */
+    if (fc->ctx_open) {
+        static const char * const citems[7] = {
+            "Open", "Copy (Ctrl+C)", "Paste (Ctrl+V)", "Copy Address", "Rename", "Delete", "Properties"
+        };
+        int cw = 186, ch = 224;
+        int cx = (fc->ctx_x + cw > bx + bw) ? (bx + bw - cw - 6) : fc->ctx_x;
+        int cy = (fc->ctx_y + ch > by + bh) ? (by + bh - ch - 6) : fc->ctx_y;
+        gfx_draw_shadow(cx, cy, cw, ch, 8);
+        gfx_fill_round_rect(cx, cy, cw, ch, 8, dark ? 0xFF1E293BU : 0xFFFFFFFFU);
+        gfx_stroke_round_rect(cx, cy, cw, ch, 8, dark ? 0xFF475569U : 0xFFCBD5E1U);
+        for (int k = 0; k < 7; k++) {
+            int iy = cy + 6 + k * 30;
+            if (pt_in_rect(mx, my, cx + 4, iy, cw - 8, 28))
+                gfx_fill_round_rect(cx + 4, iy, cw - 8, 28, 6, 0x330078D4U);
+            gfx_draw_text(FONT_12_REG, cx + 12, iy + 7, fg, citems[k]);
+        }
+    }
 }
 
 static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw, int bh) {
-    (void)bh;
     FilesCtx *fc = (FilesCtx *)w->user_data;
-    if (ev->type == EV_KEY_DOWN && (fc->prompt_mkdir || fc->prompt_dl)) {
+    if (ev->type == EV_KEY_DOWN && (fc->prompt_mkdir || fc->prompt_dl || fc->prompt_rename)) {
         if (ev->ch == '\n') goto do_prompt;
+        if (ev->ch == 27) { fc->prompt_mkdir = fc->prompt_dl = fc->prompt_rename = false; return; }
         ui_input_handle_key(&fc->in_box, ev);
         return;
+    }
+    if (ev->type == EV_KEY_DOWN) {
+        if (ev->ctrl && (ev->ch == 'c' || ev->ch == 'C' || ev->scancode == 0x2E)) {
+            files_do_copy_selected(fc, fc->selected);
+            return;
+        }
+        if (ev->ctrl && (ev->ch == 'v' || ev->ch == 'V' || ev->scancode == 0x2F)) {
+            if (ui_clipboard_has_file() && fc->mode == 0 && fc->cur_dir[0]) {
+                if (ui_is_system_path(fc->cur_dir)) {
+                    ui_request_uac("File Explorer", fc->cur_dir, files_uac_paste_cb, fc);
+                } else {
+                    files_do_paste_exec(fc);
+                }
+            }
+            return;
+        }
     }
     if (ev->type == EV_MOUSE_MOVE && fc->mouse_down_item && !ui_get_drag_file()) {
         int dx = ev->mx - fc->down_x, dy = ev->my - fc->down_y;
         if (dx * dx + dy * dy > 36 && fc->down_idx >= 0) {
+            fc->moved_since_down = true;
             if (fc->mode == 0 && fc->cur_dir[0] && fc->down_idx < fc->entry_cnt && !fc->entries[fc->down_idx].is_dir) {
                 char full[320];
                 if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(full, sizeof(full), "C:\\%s", fc->entries[fc->down_idx].name);
@@ -399,8 +613,74 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
         if (fc->mfile_cnt > 12 && fc->scroll > fc->mfile_cnt - 12) fc->scroll = fc->mfile_cnt - 12;
         return;
     }
-    if (ev->type == EV_MOUSE_UP) { fc->mouse_down_item = false; return; }
-    if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
+    if (ev->type == EV_MOUSE_UP) {
+        if (fc->mouse_down_item && ev->btn == 1 && !fc->moved_since_down && fc->down_idx >= 0) {
+            uint64_t now_c = timer_ms();
+            if (fc->last_click_idx == fc->down_idx && (now_c - fc->last_click_ms) <= 500ULL) {
+                fc->last_click_idx = -1;
+                files_open_item(fc, fc->down_idx);
+            } else {
+                fc->selected = fc->down_idx;
+                fc->last_click_idx = fc->down_idx;
+                fc->last_click_ms = now_c;
+            }
+        }
+        fc->mouse_down_item = false;
+        return;
+    }
+    if (ev->type != EV_MOUSE_DOWN) return;
+
+    if (fc->prop_open && ev->btn == 1) {
+        int pw = 420, ph = 266, px0 = bx + (bw - pw) / 2, py0 = by + (bh - ph) / 2;
+        if (pt_in_rect(ev->mx, ev->my, px0 + 16, py0 + ph - 50, 150, 34)) {
+            ui_clipboard_set_text(fc->prop_path);
+            snprintf(fc->status, sizeof(fc->status), "Copied address: %s", fc->prop_path);
+        } else if (pt_in_rect(ev->mx, ev->my, px0 + pw - 116, py0 + ph - 50, 100, 34) ||
+                   !pt_in_rect(ev->mx, ev->my, px0, py0, pw, ph)) {
+            fc->prop_open = false;
+        }
+        return;
+    }
+
+    if (fc->ctx_open && ev->btn == 1) {
+        int cw = 186, ch = 224;
+        int cx = (fc->ctx_x + cw > bx + bw) ? (bx + bw - cw - 6) : fc->ctx_x;
+        int cy = (fc->ctx_y + ch > by + bh) ? (by + bh - ch - 6) : fc->ctx_y;
+        int cidx = fc->ctx_idx;
+        fc->ctx_open = false;
+        if (pt_in_rect(ev->mx, ev->my, cx, cy, cw, ch)) {
+            int k = (ev->my - cy - 6) / 30;
+            if (k == 0) files_open_item(fc, cidx);
+            else if (k == 1) files_do_copy_selected(fc, cidx);
+            else if (k == 2) {
+                if (ui_clipboard_has_file() && fc->mode == 0 && fc->cur_dir[0]) {
+                    if (ui_is_system_path(fc->cur_dir)) ui_request_uac("File Explorer", fc->cur_dir, files_uac_paste_cb, fc);
+                    else files_do_paste_exec(fc);
+                }
+            } else if (k == 3) {
+                char nm[96] = {0}, fp[384] = {0}; uint64_t sz = 0; bool isd = false;
+                if (files_item_info(fc, cidx, nm, sizeof(nm), fp, sizeof(fp), &sz, &isd)) {
+                    ui_clipboard_set_text(fp);
+                    snprintf(fc->status, sizeof(fc->status), "Copied address: %s (Ctrl+V in Terminal)", fp);
+                }
+            } else if (k == 4 && fc->mode == 0 && fc->cur_dir[0]) {
+                char nm[96] = {0}, fp[384] = {0}; uint64_t sz = 0; bool isd = false;
+                if (files_item_info(fc, cidx, nm, sizeof(nm), fp, sizeof(fp), &sz, &isd) && !isd) {
+                    snprintf(fc->rename_old, sizeof(fc->rename_old), "%s", fp);
+                    fc->prompt_rename = true; fc->prompt_mkdir = false; fc->prompt_dl = false;
+                    ui_input_set(&fc->in_box, nm); fc->in_box.focused = true;
+                }
+            } else if (k == 5 && fc->mode == 0 && fc->cur_dir[0]) {
+                fc->selected = cidx;
+                if (ui_is_system_path(fc->cur_dir)) ui_request_uac("File Explorer", fc->cur_dir, files_uac_delete_cb, fc);
+                else files_do_delete_exec(fc);
+            } else if (k == 6) {
+                files_open_properties(fc, cidx);
+            }
+            return;
+        }
+    }
+    if (ev->btn != 1 && ev->btn != 2) return;
 
     if (pt_in_rect(ev->mx, ev->my, bx + 10, by + 6, 70, 30)) {
         if (fc->mode == 5) {
@@ -445,10 +725,9 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
             return;
         }
         if (fc->mode == 0 && fc->cur_dir[0]) {
-            char full[384];
-            if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(full, sizeof(full), "C:\\%s", fc->entries[fc->selected].name);
-            else snprintf(full, sizeof(full), "%s\\%s", fc->cur_dir, fc->entries[fc->selected].name);
-            vfs_delete(full); files_reload(fc); return;
+            if (ui_is_system_path(fc->cur_dir)) ui_request_uac("File Explorer", fc->cur_dir, files_uac_delete_cb, fc);
+            else files_do_delete_exec(fc);
+            return;
         }
     }
 
@@ -471,10 +750,13 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
     }
 
     int rx = bx + 184, ry = by + 50, rw = bw - 196;
-    if (fc->prompt_mkdir || fc->prompt_dl) {
+    if (fc->prompt_mkdir || fc->prompt_dl || fc->prompt_rename) {
         if (pt_in_rect(ev->mx, ev->my, rx + rw - 102, ry + 26, 94, 34)) {
         do_prompt:
-            if (fc->prompt_mkdir && fc->in_box.len > 0) {
+            if (fc->prompt_rename) {
+                if (ui_is_system_path(fc->cur_dir)) ui_request_uac("File Explorer", fc->cur_dir, files_uac_rename_cb, fc);
+                else files_do_rename_exec(fc);
+            } else if (fc->prompt_mkdir && fc->in_box.len > 0) {
                 if (!fc->cur_dir[0]) { fc->mode = 0; snprintf(fc->cur_dir, 256, "C:\\"); }
                 char np[384];
                 if (strcmp(fc->cur_dir, "C:\\") == 0) snprintf(np, sizeof(np), "C:\\%s", fc->in_box.buf);
@@ -513,11 +795,18 @@ static void files_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
         int iy = ry + (i - start_i) * 32;
         if (iy > 900) break;
         if (pt_in_rect(ev->mx, ev->my, rx, iy, rw, 28)) {
-            fc->mouse_down_item = true; fc->down_idx = i; fc->down_x = ev->mx; fc->down_y = ev->my;
-            if (fc->selected == i) files_open_item(fc, i);
-            else fc->selected = i;
+            fc->selected = i;
+            if (ev->btn == 2) {
+                fc->ctx_open = true; fc->ctx_x = ev->mx; fc->ctx_y = ev->my; fc->ctx_idx = i;
+                return;
+            }
+            fc->mouse_down_item = true; fc->moved_since_down = false;
+            fc->down_idx = i; fc->down_x = ev->mx; fc->down_y = ev->my;
             return;
         }
+    }
+    if (ev->btn == 2) {
+        fc->ctx_open = true; fc->ctx_x = ev->mx; fc->ctx_y = ev->my; fc->ctx_idx = fc->selected;
     }
 }
 
