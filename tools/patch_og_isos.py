@@ -84,7 +84,7 @@ TARGETS = {
             ("NovaOS 1.00 26Q4 (Build 26110.0000)",  "NovaOS 1.00.0000.3 (Final Updater)"),
             ("NovaOS 1.00 26Q4 Build 26110.0000",    "NovaOS 1.00.0000.3 (Build 26110)"),
             ("1.00 26Q4 Build 26110.0000",           "1.00.0000.3 Build 26110.3"),
-            ("NovaOS 1.00 26Q4",                     "1.00.0000.3 Final"),
+            ("NovaOS 1.00 26Q4",                     "1.00.0000.3 EOL"),
             ("NovaOS 1.00",                          "1.00.0000.3"),
         ],
     },
@@ -165,10 +165,10 @@ for build, tag, eol_d, eos_str in [
             "upd_target": "1.03.5000.2 LTS / 2.00 (Final 1.02.x)",
             "include_apps": True,
             "str_repls": [
-                (f"Nova OS {build} (Build 5000)", f"Nova OS {dot2} (Final YT+Chrome)"),
-                (f"NovaOS {build} (Build 5000)",  f"NovaOS {dot2} (Final YT+Chrome)"),
-                ("NovaOS 1.02.4000 26Q4 (Build 26110.4000)", f"NovaOS {dot2} (Final YT+Chrome)"),
-                ("NovaOS 1.02.4000 (Build 26110.4000)",      f"NovaOS {dot2} (Final YT+Chrome)"),
+                (f"Nova OS {build} (Build 5000)", f"Nova OS {dot2} (Final)"),
+                (f"NovaOS {build} (Build 5000)",  f"NovaOS {dot2} (Final)"),
+                ("NovaOS 1.02.4000 26Q4 (Build 26110.4000)", f"NovaOS {dot2} (Final)"),
+                ("NovaOS 1.02.4000 (Build 26110.4000)",      f"NovaOS {dot2} (Final)"),
                 (f"NovaOS {build}", f"{dot2}"),
             ],
         }
@@ -196,8 +196,8 @@ for build, tag, eol_d, eos_str in [
             "upd_target": "1.03.5000.2 LTS / 2.00",
             "include_apps": True,
             "str_repls": [
-                (f"Nova OS {build}", f"Nova OS {dot2} (YT+Chrome)"),
-                (f"NovaOS {build}",  f"NovaOS {dot2}"),
+                (f"Nova OS {build}", f"{dot2} Final"),
+                (f"NovaOS {build}",  f"{dot2}"),
             ],
         }
 
