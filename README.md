@@ -50,6 +50,8 @@ Single Letter logo:
 
 ![Nova OS Release Cycle](assets/novaos-release-cycle.svg)
 
+[See every version individually (all .1+ updates)](assets/novaos-release-cycle-all.svg) • [Interactive Zoom & Date Viewer](https://htmlpreview.github.io/?https://github.com/aidaninvents/Nova-OS/blob/2x/docs/release-cycle.html)
+
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **2.00.28000** | **Nova OS 2.00 (RTM)** | **Plasma 1** | **Dec 13, 2026** | **Jan 13, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (26d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
