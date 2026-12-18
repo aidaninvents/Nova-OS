@@ -182,6 +182,9 @@ typedef struct {
     bool     console_open;
     char     console_cmd[160];
     bool     console_focus;
+    bool     find_open;
+    char     find_q[64];
+    bool     find_focus;
 } ChromeApp;
 
 static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist);
@@ -2170,6 +2173,79 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
     s_copy(app->load_stage, "Loaded", sizeof(app->load_stage));
 }
 
+static void chrome_find_next(ChromeApp *app) {
+    if (!app || !app->find_q[0]) return;
+    for (int i = 0; i < app->dom_cnt; i++) {
+        if (s_find_ci(app->dom[i].text, app->find_q) != NULL) {
+            app->scroll = app->dom[i].y > 40 ? app->dom[i].y - 40 : 0;
+            s_copy(app->status, "Found match: ", sizeof(app->status));
+            s_cat(app->status, app->find_q, sizeof(app->status));
+            return;
+        }
+    }
+    s_copy(app->status, "No match for: ", sizeof(app->status));
+    s_cat(app->status, app->find_q, sizeof(app->status));
+}
+
+static void chrome_open_bookmarks_page(ChromeApp *app) {
+    app->loading = false; app->load_pct = 100; app->http_status = 200;
+    app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
+    s_copy(app->title, "Bookmarks", sizeof(app->title));
+    s_copy(app->status, "chrome://bookmarks", sizeof(app->status));
+    char html[2048];
+    s_copy(html, "<!DOCTYPE html><html><head><title>Bookmarks</title><style>body{margin:0;padding:24px;font-family:Segoe UI,Arial,sans-serif;background:#eef2f7;color:#0f172a;}.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;}a{color:#2563eb;font-weight:bold;}</style></head><body><div class='card'><h1>Saved Bookmarks</h1>", sizeof(html));
+    uint8_t *d = NULL; size_t sz = 0;
+    if (g_api && g_api->vfs_read_fn && g_api->vfs_read_fn("C:\\SYSTEM\\CHROME_BM.TXT", &d, &sz) && d) {
+        size_t i = 0;
+        while (i < sz) {
+            char ttl[64], u[240]; size_t tk = 0, uk = 0;
+            while (i < sz && d[i] != '|' && d[i] != '\n') { if (tk + 1 < sizeof(ttl)) ttl[tk++] = (char)d[i]; i++; }
+            ttl[tk] = '\0';
+            if (i < sz && d[i] == '|') i++;
+            while (i < sz && d[i] != '\n' && d[i] != '\r') { if (uk + 1 < sizeof(u)) u[uk++] = (char)d[i]; i++; }
+            u[uk] = '\0';
+            while (i < sz && (d[i] == '\n' || d[i] == '\r')) i++;
+            if (uk > 0) {
+                s_cat(html, "<p><a href='", sizeof(html)); s_cat(html, u, sizeof(html));
+                s_cat(html, "'>", sizeof(html)); s_cat(html, ttl[0] ? ttl : u, sizeof(html));
+                s_cat(html, "</a> &mdash; ", sizeof(html)); s_cat(html, u, sizeof(html)); s_cat(html, "</p>", sizeof(html));
+            }
+        }
+        g_api->free_fn(d);
+    } else {
+        s_cat(html, "<p>No bookmarks yet. Press <b>Ctrl+D</b> or use <b>... &rarr; Bookmark This Page</b>.</p>", sizeof(html));
+    }
+    s_cat(html, "</div></body></html>", sizeof(html));
+    parse_html_dom(app, app->url, html, s_len(html));
+    if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
+        app->lh_active = true; app->doc_height = browser_get_height();
+    }
+    layout_dom(app, 928);
+}
+
+static void chrome_open_history_page(ChromeApp *app) {
+    app->loading = false; app->load_pct = 100; app->http_status = 200;
+    app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
+    s_copy(app->title, "History", sizeof(app->title));
+    s_copy(app->status, "chrome://history", sizeof(app->status));
+    char html[2048];
+    s_copy(html, "<!DOCTYPE html><html><head><title>History</title><style>body{margin:0;padding:24px;font-family:Segoe UI,Arial,sans-serif;background:#eef2f7;color:#0f172a;}.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;}a{color:#2563eb;font-weight:bold;}</style></head><body><div class='card'><h1>Session History</h1>", sizeof(html));
+    if (app->hist_cnt == 0) {
+        s_cat(html, "<p>No session history entries yet.</p>", sizeof(html));
+    } else {
+        for (int i = app->hist_cnt - 1; i >= 0; i--) {
+            s_cat(html, "<p><a href='", sizeof(html)); s_cat(html, app->hist[i], sizeof(html));
+            s_cat(html, "'>", sizeof(html)); s_cat(html, app->hist[i], sizeof(html)); s_cat(html, "</a></p>", sizeof(html));
+        }
+    }
+    s_cat(html, "</div></body></html>", sizeof(html));
+    parse_html_dom(app, app->url, html, s_len(html));
+    if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
+        app->lh_active = true; app->doc_height = browser_get_height();
+    }
+    layout_dom(app, 928);
+}
+
 static void chrome_navigate_now(ChromeApp *app, const char *url) {
     s_copy(app->url, url, sizeof(app->url));
     app->url_len = (int)s_len(app->url);
@@ -2182,6 +2258,14 @@ static void chrome_navigate_now(ChromeApp *app, const char *url) {
 
     if (s_starts_ci(app->url, "novaos://system-requirements") || s_starts_ci(app->url, "chrome://system-requirements")) {
         chrome_open_sysreq_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://bookmarks")) {
+        chrome_open_bookmarks_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://history")) {
+        chrome_open_history_page(app);
         return;
     }
     if (s_starts_ci(app->url, "novaos://downloads") || s_starts_ci(app->url, "chrome://downloads")) {
@@ -2829,14 +2913,26 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
         g_api->draw_text_fn(F12_REG, cx + 18, cy + 183, 0xFFF8FAFCU, cdisp);
         g_api->draw_button_fn(cx + cw - 68, cy + 174, 56, 32, "Run", true, mx, my);
     }
+    if (app->find_open) {
+        int fw = 270, fh = 38, fx = bx + bw - fw - 18, fy = by + 114;
+        g_api->fill_rrect_fn(fx, fy, fw, fh, 8, dk ? 0xF01E293BU : 0xF0FFFFFFU);
+        g_api->fill_rrect_fn(fx + 8, fy + 5, 176, 28, 6, dk ? 0xFF0F172AU : 0xFFF1F5F9U);
+        char fdisp[70]; s_copy(fdisp, app->find_q[0] ? app->find_q : "Find...", sizeof(fdisp));
+        if (app->find_focus && ((g_api->timer_ms_fn() / 450ULL) & 1ULL)) s_cat(fdisp, "|", sizeof(fdisp));
+        g_api->draw_text_fn(F12_REG, fx + 14, fy + 12, fg, fdisp);
+        g_api->draw_button_fn(fx + 190, fy + 5, 42, 28, "Find", true, mx, my);
+        g_api->draw_button_fn(fx + 236, fy + 5, 26, 28, "X", false, mx, my);
+    }
     if (app->menu_open) {
         int mx0 = bx + bw - 220, my0 = by + 70;
-        g_api->fill_rrect_fn(mx0, my0, 210, 176, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
+        g_api->fill_rrect_fn(mx0, my0, 210, 244, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
         g_api->draw_button_fn(mx0 + 6, my0 + 6,   198, 28, "Developer Tools (Network)", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 40,  198, 28, "DevTools Console (JS)", false, mx, my);
-        g_api->draw_button_fn(mx0 + 6, my0 + 74,  198, 28, "Bookmark This Page", false, mx, my);
-        g_api->draw_button_fn(mx0 + 6, my0 + 108, 198, 28, "New Tab (Ctrl+T)", false, mx, my);
-        g_api->draw_button_fn(mx0 + 6, my0 + 142, 198, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 74,  198, 28, "Bookmark Page (Ctrl+D)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 108, 198, 28, "View Bookmarks", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 142, 198, 28, "History (Ctrl+H)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 176, 198, 28, "Find in Page (Ctrl+F)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 210, 198, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
     }
 }
 
@@ -2890,8 +2986,20 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
     if (ev->type == EV_KEY_DOWN) {
         if (ev->ctrl && (ev->ch == 't' || ev->ch == 'T')) { chrome_tab_new(app, "https://www.google.com/"); return; }
         if (ev->ctrl && (ev->ch == 'w' || ev->ch == 'W')) { chrome_tab_close(app, app->active_tab); return; }
+        if (ev->ctrl && (ev->ch == 'd' || ev->ch == 'D')) { chrome_bookmark_save(app); return; }
+        if (ev->ctrl && (ev->ch == 'h' || ev->ch == 'H')) { chrome_navigate(app, "chrome://history", true); return; }
+        if (ev->ctrl && (ev->ch == 'f' || ev->ch == 'F')) { app->find_open = !app->find_open; app->find_focus = app->find_open; return; }
         if (ev->scancode == 0x3F) { chrome_navigate(app, app->url, false); return; } /* F5 */
         if (ev->scancode == 0x58) { app->devtools_open = !app->devtools_open; return; } /* F12 */
+        if (app->find_focus && app->find_open) {
+            int len = (int)s_len(app->find_q);
+            if (ev->ch == '\n') chrome_find_next(app);
+            else if (ev->ch == '\b') { if (len > 0) app->find_q[len - 1] = '\0'; }
+            else if (ev->ch >= 32 && ev->ch < 127 && len + 1 < (int)sizeof(app->find_q)) {
+                app->find_q[len++] = ev->ch; app->find_q[len] = '\0';
+            }
+            return;
+        }
         if (ev->ctrl && (ev->ch == 'l' || ev->ch == 'L')) {
             app->url_focus = true;
             app->console_focus = false;
@@ -2997,14 +3105,26 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         return;
     }
     if (pt_in(ev->mx, ev->my, bx + 46, by + 38, 30, 30)) { chrome_navigate(app, app->url, false); return; }
+    if (app->find_open) {
+        int fw = 270, fh = 38, fx = bx + bw - fw - 18, fy = by + 114;
+        if (pt_in(ev->mx, ev->my, fx, fy, fw, fh)) {
+            if (pt_in(ev->mx, ev->my, fx + 236, fy + 5, 26, 28)) { app->find_open = false; app->find_focus = false; return; }
+            if (pt_in(ev->mx, ev->my, fx + 190, fy + 5, 42, 28)) { chrome_find_next(app); return; }
+            app->find_focus = pt_in(ev->mx, ev->my, fx + 8, fy + 5, 176, 28);
+            app->url_focus = false; app->console_focus = false;
+            return;
+        }
+    }
     if (app->menu_open) {
         int mx0 = bx + bw - 220, my0 = by + 70;
         app->menu_open = false;
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 6, 198, 28)) { app->devtools_open = !app->devtools_open; return; }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 40, 198, 28)) { app->console_open = !app->console_open; return; }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 74, 198, 28)) { chrome_bookmark_save(app); return; }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 108, 198, 28)) { chrome_tab_new(app, "https://www.google.com/"); return; }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 142, 198, 28)) {
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 6,   198, 28)) { app->devtools_open = !app->devtools_open; return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 40,  198, 28)) { app->console_open = !app->console_open; return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 74,  198, 28)) { chrome_bookmark_save(app); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 108, 198, 28)) { chrome_navigate(app, "chrome://bookmarks", true); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 142, 198, 28)) { chrome_navigate(app, "chrome://history", true); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 176, 198, 28)) { app->find_open = !app->find_open; app->find_focus = app->find_open; return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 210, 198, 28)) {
             app->disable_cache = true; app->throttle_mode = 0; app->ua_custom = true;
             g_relay_dead_until = 0;
             chrome_navigate(app, "https://www.youtube.com/tv", true);
