@@ -201,6 +201,12 @@ void app_main(const NovaAppApi *api, const char *arg) {
     g_mu = (MusicApp *)api->malloc_fn(sizeof(MusicApp));
     m_set(g_mu, 0, sizeof(MusicApp));
     g_mu->pcm = (int16_t *)api->malloc_fn(12000U * 4U);
-    if (arg && arg[0]) mu_load_wav(g_mu, arg);
+    if (arg && arg[0]) {
+        if (mu_load_wav(g_mu, arg)) {
+            g_mu->playing = true;
+            g_mu->last_ms = (uint32_t)api->timer_ms_fn();
+            mu_play_step(g_mu);
+        }
+    }
     api->win_create_fn("musicplayer", "Music Player (.NOSP)", 450, 376, g_mu, mu_render, mu_ev, mu_close);
 }

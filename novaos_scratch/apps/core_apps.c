@@ -3039,7 +3039,24 @@ static void store_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int bw,
         bool inst = state_has_app(&g_state, it->id);
         if (inst) {
             if (pt_in_rect(ev->mx, ev->my, bx + bw - 188, ry + 9, 74, 30)) {
-                ui_launch_app(it->id, NULL); return;
+                if (!nosp_launch_elf(it->id, NULL)) {
+                    snprintf(sc->status, sizeof(sc->status), "Fetching %s to launch...", it->filename);
+                    uint8_t *pkg = NULL; size_t plen = 0; int st = 0; char err[128] = {0}, aid[32] = {0};
+                    if (net_http_get(it->url, &pkg, &plen, &st, NULL, NULL, err, sizeof(err))) {
+                        vfs_mkdir_p("C:\\Packages"); vfs_mkdir_p("C:\\Apps");
+                        char ppath[128]; snprintf(ppath, sizeof(ppath), "C:\\Packages\\%s", it->filename);
+                        vfs_write_file(ppath, pkg, plen);
+                        if (nosp_unpack_to_apps(pkg, plen, aid, sizeof(aid), err, sizeof(err))) {
+                            ui_launch_app(it->id, NULL);
+                        } else {
+                            snprintf(sc->status, sizeof(sc->status), "Unpack error: %s", err);
+                        }
+                        free(pkg);
+                    } else {
+                        snprintf(sc->status, sizeof(sc->status), "Download failed: %s", err);
+                    }
+                }
+                return;
             }
             if (pt_in_rect(ev->mx, ev->my, bx + bw - 106, ry + 9, 82, 30)) {
                 state_remove_app(&g_state, it->id);
