@@ -9,16 +9,16 @@
       "version": "27800.202612",
       "size": "11 KB",
       "description": "Bare-metal Setup, Upgrade & Partition Wizard + 1000 Offline Drivers",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Setup.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Setup.NOSP"
     },
     {
       "id": "chrome",
       "name": "Nova Chrome",
       "filename": "Chrome.NOSP",
       "version": "27800.202612",
-      "size": "6734 KB",
+      "size": "6758 KB",
       "description": "Any-Website Chromium Live Web + Full JavaScript + 6 GB Downloads + 11 TTF Fonts",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP"
     },
     {
       "id": "exetonosp",
@@ -27,7 +27,7 @@
       "version": "27500.202612",
       "size": "22 KB",
       "description": "PE32/PE32+ analyzer, .NOSP wrapper & Win32 runner",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/EXEtoNOSP.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/EXEtoNOSP.NOSP"
     },
     {
       "id": "calculator",
@@ -36,7 +36,7 @@
       "version": "27500.202612",
       "size": "12 KB",
       "description": "Desktop keypad & keyboard calculator (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Calculator.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Calculator.NOSP"
     },
     {
       "id": "clock",
@@ -45,7 +45,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Live CMOS RTC clock & stopwatch (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Clock.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Clock.NOSP"
     },
     {
       "id": "terminal",
@@ -54,7 +54,7 @@
       "version": "27500.202612p4",
       "size": "22 KB",
       "description": "Nova Console (open \"appshop.nosp\" - revive, eol, FAT32 & ping)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Terminal.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Terminal.NOSP"
     },
     {
       "id": "notepad",
@@ -63,7 +63,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Persistent FAT32 text editor (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Notepad.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Notepad.NOSP"
     },
     {
       "id": "sysmonitor",
@@ -72,7 +72,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Kernel uptime, disk & .NOSP diagnostics (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/SystemMonitor.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/SystemMonitor.NOSP"
     },
     {
       "id": "diskutil",
@@ -81,7 +81,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Storage & FAT32 partition inspector (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/DiskManager.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/DiskManager.NOSP"
     },
     {
       "id": "nettools",
@@ -90,7 +90,7 @@
       "version": "27500.202612",
       "size": "12 KB",
       "description": "ICMP ping & BearSSL TLS 1.2 probe (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NetTools.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NetTools.NOSP"
     },
     {
       "id": "paintstudio",
@@ -99,7 +99,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Interactive pixel art studio (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/PaintStudio.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/PaintStudio.NOSP"
     },
     {
       "id": "snake",
@@ -108,7 +108,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Classic Snake arcade game (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Snake.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Snake.NOSP"
     },
     {
       "id": "game2048",
@@ -117,7 +117,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "2048 sliding number puzzle (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Game2048.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Game2048.NOSP"
     },
     {
       "id": "tictactoe",
@@ -126,7 +126,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Classic 3x3 board game vs CPU (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/TicTacToe.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/TicTacToe.NOSP"
     },
     {
       "id": "converter",
@@ -135,7 +135,7 @@
       "version": "27500.202612",
       "size": "11 KB",
       "description": "Storage, temperature & distance converter (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Converter.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Converter.NOSP"
     },
     {
       "id": "mines",
@@ -144,7 +144,7 @@
       "version": "27800.202612",
       "size": "12 KB",
       "description": "Classic 9x9 Minesweeper with flags & timer (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Minesweeper.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Minesweeper.NOSP"
     },
     {
       "id": "sticky",
@@ -153,16 +153,16 @@
       "version": "27800.202612",
       "size": "12 KB",
       "description": "Colorful persistent desktop notes saved to C:\\Documents (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/StickyNotes.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/StickyNotes.NOSP"
     },
     {
       "id": "musicplayer",
       "name": "Music Player",
       "filename": "MusicPlayer.NOSP",
       "version": "27800.202612",
-      "size": "12 KB",
+      "size": "16 KB",
       "description": "AC'97 synth music player with live visualizer (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/MusicPlayer.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/MusicPlayer.NOSP"
     },
     {
       "id": "calendar",
@@ -171,7 +171,7 @@
       "version": "27800.202612",
       "size": "16 KB",
       "description": "Month calendar with saved daily reminders (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Calendar.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Calendar.NOSP"
     },
     {
       "id": "colorstudio",
@@ -180,7 +180,7 @@
       "version": "27800.202612",
       "size": "11 KB",
       "description": "RGB color picker, HEX codes & swatches (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/ColorStudio.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/ColorStudio.NOSP"
     },
     {
       "id": "sudoku",
@@ -189,7 +189,7 @@
       "version": "27800.202612",
       "size": "16 KB",
       "description": "9x9 Sudoku puzzle with 3 difficulties, hints & timer (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Sudoku.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Sudoku.NOSP"
     },
     {
       "id": "memory",
@@ -198,7 +198,7 @@
       "version": "27800.202612",
       "size": "12 KB",
       "description": "4x4 card matching game with move counter & AC'97 chimes (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/MemoryMatch.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/MemoryMatch.NOSP"
     },
     {
       "id": "pomodoro",
@@ -207,7 +207,7 @@
       "version": "27800.202612",
       "size": "11 KB",
       "description": "Pomodoro focus & break timer with progress bar & chime (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/FocusTimer.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/FocusTimer.NOSP"
     },
     {
       "id": "sysbench",
@@ -216,7 +216,7 @@
       "version": "27800.202612",
       "size": "12 KB",
       "description": "Bare-metal CPU ALU, RAM bandwidth & FAT32 disk benchmark (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaBench.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaBench.NOSP"
     },
     {
       "id": "piano",
@@ -225,7 +225,7 @@
       "version": "27800.202612",
       "size": "12 KB",
       "description": "14-key interactive AC'97 synthesizer piano (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaPiano.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaPiano.NOSP"
     },
     {
       "id": "mail",
@@ -234,16 +234,16 @@
       "version": "28000.1",
       "size": "17 KB",
       "description": "Gmail & Outlook mail client with Inbox, Sent & Compose (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Mail.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Mail.NOSP"
     },
     {
       "id": "youtubetv",
       "name": "YouTube TV",
       "filename": "YouTubeTV.NOSP",
       "version": "28000.2",
-      "size": "17 KB",
+      "size": "22 KB",
       "description": "PS3/TV Leanback YouTube client pulling live from youtube.com/tv (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/YouTubeTV.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/YouTubeTV.NOSP"
     },
     {
       "id": "weather",
@@ -252,7 +252,7 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "Live wttr.in weather & city forecast (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Weather.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Weather.NOSP"
     },
     {
       "id": "news",
@@ -261,7 +261,7 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "Bare-metal Nova OS & tech headline reader (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/News.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/News.NOSP"
     },
     {
       "id": "blocks",
@@ -270,7 +270,7 @@
       "version": "28000.2",
       "size": "11 KB",
       "description": "Classic falling-block puzzle game with AC'97 chimes (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Blocks.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Blocks.NOSP"
     },
     {
       "id": "pong",
@@ -279,7 +279,7 @@
       "version": "28000.2",
       "size": "11 KB",
       "description": "Classic arcade paddle game vs AI (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Pong.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Pong.NOSP"
     },
     {
       "id": "radio",
@@ -288,7 +288,7 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "5-station AC'97/HDA synth & ambient radio player (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Radio.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Radio.NOSP"
     },
     {
       "id": "unitsplus",
@@ -297,7 +297,7 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "Interactive temperature, length, data & mass converter (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/UnitsPlus.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/UnitsPlus.NOSP"
     },
     {
       "id": "stopwatch",
@@ -306,7 +306,7 @@
       "version": "28000.2",
       "size": "11 KB",
       "description": "High-precision stopwatch with lap splits (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Stopwatch.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Stopwatch.NOSP"
     },
     {
       "id": "docviewer",
@@ -315,7 +315,7 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "Bare-metal Nova OS guide & Markdown viewer (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/DocViewer.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/DocViewer.NOSP"
     },
     {
       "id": "reversi",
@@ -324,7 +324,61 @@
       "version": "28000.2",
       "size": "12 KB",
       "description": "8x8 Othello/Reversi strategy board game vs AI (ELF64)",
-      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Reversi.NOSP"
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Reversi.NOSP"
+    },
+    {
+      "id": "quicksketch",
+      "name": "QuickSketch",
+      "filename": "QuickSketch.NOSP",
+      "version": "28000.2",
+      "size": "11 KB",
+      "description": "Interactive color pixel & brush sketch studio (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/QuickSketch.NOSP"
+    },
+    {
+      "id": "synthbeat",
+      "name": "SynthBeat",
+      "filename": "SynthBeat.NOSP",
+      "version": "28000.2",
+      "size": "12 KB",
+      "description": "8-step 4-track AC'97 drum & synth sequencer (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/SynthBeat.NOSP"
+    },
+    {
+      "id": "sysdash",
+      "name": "System Dashboard",
+      "filename": "SysDash.NOSP",
+      "version": "28000.2",
+      "size": "11 KB",
+      "description": "Live uptime, storage, theme & ping dashboard (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/SysDash.NOSP"
+    },
+    {
+      "id": "hexview",
+      "name": "HexViewer 2.01",
+      "filename": "HexViewer.NOSP",
+      "version": "28010",
+      "size": "11 KB",
+      "description": "Bare-metal file hex & ASCII inspector (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/HexViewer.NOSP"
+    },
+    {
+      "id": "hashcheck",
+      "name": "HashCheck 2.01",
+      "filename": "HashCheck.NOSP",
+      "version": "28010",
+      "size": "11 KB",
+      "description": "CRC32 file integrity verifier (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/HashCheck.NOSP"
+    },
+    {
+      "id": "perfmon",
+      "name": "PerfMonitor 2.01",
+      "filename": "PerfMonitor.NOSP",
+      "version": "28010",
+      "size": "11 KB",
+      "description": "Live compositor FPS & performance graph (ELF64)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/PerfMonitor.NOSP"
     }
   ]
 }

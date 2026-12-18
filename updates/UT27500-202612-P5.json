@@ -9,7 +9,7 @@
   "eol_date": "2026-12-30",
   "notes": "Upgrades Chrome.NOSP to QuickJS ES2023, DejaVu TrueType fonts, NanoSVG vectors, STB PNG/JPEG/GIF, rounded borders & CSS3 gradients",
   "nosp_filename": "Chrome.NOSP",
-  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
-  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf",
-  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P5.json"
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27500.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27500-202612-P5.json"
 }

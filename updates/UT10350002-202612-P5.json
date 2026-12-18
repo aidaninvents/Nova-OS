@@ -8,7 +8,7 @@
   "eol_date": "2027-12-05",
   "notes": "1.03.5000.2 bugfix LTS + framebuffer alpha fix + Chrome QuickJS ES2023 + TrueType + SVG/PNG + CSS3 gradients",
   "nosp_filename": "Chrome.NOSP",
-  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
-  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf",
-  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350002-202612-P5.json"
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_1.03.5000.2.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT10350002-202612-P5.json"
 }

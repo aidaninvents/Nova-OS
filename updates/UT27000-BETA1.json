@@ -9,7 +9,7 @@
   "eol_date": "2026-12-21",
   "notes": "Upgrade Beta 1 (27000) to Beta 6 (27500) kernel + upgraded Chrome.NOSP",
   "nosp_filename": "Chrome.NOSP",
-  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP",
-  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf",
-  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27000-BETA1.json"
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27500.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27000-BETA1.json"
 }

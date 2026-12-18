@@ -1,8 +1,9 @@
 {
   "package_id": "UT28000-1",
   "target_build": "28000",
-  "beta_target": "28000.1",
-  "title": "Nova OS 2.00.1 Update (30.0 MB \u2014 Dec 20, 2026): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
+  "beta_target": "",
+  "next_build": "28000.1",
+  "title": "Nova OS 2.00.1 Update (30.0 MB): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
   "security_month": "2026-12-P12",
   "channel": "MR",
   "eol_soon": false,
@@ -11,9 +12,9 @@
   "size_label": "30.0 MB",
   "notes": "30.0 MB weekly .1 feature & security release for Nova OS 2.00 (28000): extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
   "nosp_filename": "Mail.NOSP",
-  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin",
-  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin",
-  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_28000.1.elf",
-  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf",
-  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-1.json"
+  "nosp_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.1-Update.bin",
+  "nosp_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.1-Update.bin",
+  "kernel_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_28000.1.elf",
+  "kernel_url_x86": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27900.elf",
+  "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-1.json"
 }
