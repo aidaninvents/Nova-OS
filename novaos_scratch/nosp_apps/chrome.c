@@ -185,6 +185,7 @@ typedef struct {
     bool     find_open;
     char     find_q[64];
     bool     find_focus;
+    char     last_html[4096];
 } ChromeApp;
 
 static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist);
@@ -2118,6 +2119,9 @@ static void chrome_finish_loaded_doc(ChromeApp *app) {
             }
         } else {
             s_copy(app->title, "Nova Chrome", sizeof(app->title));
+            size_t lh_cp = rlen < sizeof(app->last_html) - 1 ? rlen : sizeof(app->last_html) - 1;
+            m_cpy(app->last_html, html, lh_cp);
+            app->last_html[lh_cp] = '\0';
             g_lh_fetch_cnt = 0;
             parse_html_dom(app, app->url, html, rlen);
             g_lh_fetch_cnt = 0;
@@ -2246,6 +2250,49 @@ static void chrome_open_history_page(ChromeApp *app) {
     layout_dom(app, 928);
 }
 
+static void chrome_open_source_page(ChromeApp *app) {
+    app->loading = false; app->load_pct = 100; app->http_status = 200;
+    app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
+    s_copy(app->title, "Page Source", sizeof(app->title));
+    s_copy(app->status, "chrome://source", sizeof(app->status));
+    char html[6144];
+    s_copy(html, "<!DOCTYPE html><html><head><title>Page Source</title><style>body{margin:0;padding:18px;font-family:Consolas,monospace;background:#0f172a;color:#e2e8f0;}pre{white-space:pre-wrap;font-size:12px;line-height:1.45;background:#020617;padding:14px;border-radius:10px;border:1px solid #334155;}</style></head><body><h2>Source Preview</h2><pre>", sizeof(html));
+    size_t k = s_len(html);
+    for (size_t i = 0; app->last_html[i] && k + 8 < sizeof(html) - 32; i++) {
+        char c = app->last_html[i];
+        if (c == '<') { m_cpy(html + k, "&lt;", 4); k += 4; }
+        else if (c == '>') { m_cpy(html + k, "&gt;", 4); k += 4; }
+        else if (c == '&') { m_cpy(html + k, "&amp;", 5); k += 5; }
+        else { html[k++] = c; }
+    }
+    html[k] = '\0';
+    if (!app->last_html[0]) s_cat(html, "(no external HTML loaded yet)", sizeof(html));
+    s_cat(html, "</pre></body></html>", sizeof(html));
+    parse_html_dom(app, app->url, html, s_len(html));
+    if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
+        app->lh_active = true; app->doc_height = browser_get_height();
+    }
+    layout_dom(app, 928);
+}
+
+static void chrome_open_settings_page(ChromeApp *app) {
+    app->loading = false; app->load_pct = 100; app->http_status = 200;
+    app->load_bar_until = g_api->timer_ms_fn() + 600ULL;
+    s_copy(app->title, "Chrome Settings", sizeof(app->title));
+    s_copy(app->status, "chrome://settings", sizeof(app->status));
+    char html[2048];
+    s_copy(html, "<!DOCTYPE html><html><head><title>Chrome Settings</title><style>body{margin:0;padding:24px;font-family:Segoe UI,Arial,sans-serif;background:#eef2f7;color:#0f172a;}.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:12px;}a{color:#2563eb;font-weight:bold;}</style></head><body><div class='card'><h1>Nova Chrome Settings</h1>", sizeof(html));
+    s_cat(html, "<p><b>Web Mode:</b> ", sizeof(html)); s_cat(html, app->use_live_web ? "Live Web" : "HTML5+CSS3", sizeof(html));
+    s_cat(html, " &nbsp;|&nbsp; <b>JavaScript:</b> ", sizeof(html)); s_cat(html, app->js_enabled ? "ON (QuickJS ES2023)" : "OFF", sizeof(html));
+    s_cat(html, "</p><p><b>User-Agent:</b> ", sizeof(html)); s_cat(html, app->ua_custom ? app->custom_ua : "Browser Default", sizeof(html));
+    s_cat(html, "</p><p><a href='chrome://bookmarks'>View Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://history'>View History</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-bookmarks'>Clear Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-history'>Clear History</a></p></div></body></html>", sizeof(html));
+    parse_html_dom(app, app->url, html, s_len(html));
+    if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
+        app->lh_active = true; app->doc_height = browser_get_height();
+    }
+    layout_dom(app, 928);
+}
+
 static void chrome_navigate_now(ChromeApp *app, const char *url) {
     s_copy(app->url, url, sizeof(app->url));
     app->url_len = (int)s_len(app->url);
@@ -2266,6 +2313,26 @@ static void chrome_navigate_now(ChromeApp *app, const char *url) {
     }
     if (s_starts_ci(app->url, "chrome://history")) {
         chrome_open_history_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://source")) {
+        chrome_open_source_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://settings")) {
+        chrome_open_settings_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://clear-bookmarks")) {
+        if (g_api && g_api->vfs_delete_fn) g_api->vfs_delete_fn("C:\\SYSTEM\\CHROME_BM.TXT");
+        chrome_open_settings_page(app);
+        s_copy(app->status, "Cleared saved bookmarks", sizeof(app->status));
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://clear-history")) {
+        app->hist_cnt = 0;
+        chrome_open_settings_page(app);
+        s_copy(app->status, "Cleared session history", sizeof(app->status));
         return;
     }
     if (s_starts_ci(app->url, "novaos://downloads") || s_starts_ci(app->url, "chrome://downloads")) {
@@ -2877,6 +2944,16 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     }
     g_api->clip_pop_fn();
 
+    /* Thin vertical scrollbar thumb when content exceeds viewport */
+    if (app->doc_height > vh && vh > 32) {
+        int th = (vh * vh) / app->doc_height;
+        if (th < 24) th = 24;
+        if (th > vh) th = vh;
+        int maxs = app->doc_height - vh;
+        int ty = vy + (maxs > 0 ? (app->scroll * (vh - th)) / maxs : 0);
+        g_api->fill_rrect_fn(vx + vw - 7, ty, 5, th, 2, dk ? 0x9064748BU : 0x9094A3B8U);
+    }
+
     if (app->devtools_open) {
         int dw = 360, dh = 266, dx = bx + bw - dw - 12, dy = by + 114;
         g_api->fill_rrect_fn(dx, dy, dw, dh, 10, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
@@ -2925,14 +3002,16 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     }
     if (app->menu_open) {
         int mx0 = bx + bw - 220, my0 = by + 70;
-        g_api->fill_rrect_fn(mx0, my0, 210, 244, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
+        g_api->fill_rrect_fn(mx0, my0, 210, 312, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
         g_api->draw_button_fn(mx0 + 6, my0 + 6,   198, 28, "Developer Tools (Network)", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 40,  198, 28, "DevTools Console (JS)", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 74,  198, 28, "Bookmark Page (Ctrl+D)", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 108, 198, 28, "View Bookmarks", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 142, 198, 28, "History (Ctrl+H)", false, mx, my);
         g_api->draw_button_fn(mx0 + 6, my0 + 176, 198, 28, "Find in Page (Ctrl+F)", false, mx, my);
-        g_api->draw_button_fn(mx0 + 6, my0 + 210, 198, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 210, 198, 28, "View Source (Ctrl+U)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 244, 198, 28, "Settings", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 278, 198, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
     }
 }
 
@@ -2989,6 +3068,7 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         if (ev->ctrl && (ev->ch == 'd' || ev->ch == 'D')) { chrome_bookmark_save(app); return; }
         if (ev->ctrl && (ev->ch == 'h' || ev->ch == 'H')) { chrome_navigate(app, "chrome://history", true); return; }
         if (ev->ctrl && (ev->ch == 'f' || ev->ch == 'F')) { app->find_open = !app->find_open; app->find_focus = app->find_open; return; }
+        if (ev->ctrl && (ev->ch == 'u' || ev->ch == 'U')) { chrome_navigate(app, "chrome://source", true); return; }
         if (ev->scancode == 0x3F) { chrome_navigate(app, app->url, false); return; } /* F5 */
         if (ev->scancode == 0x58) { app->devtools_open = !app->devtools_open; return; } /* F12 */
         if (app->find_focus && app->find_open) {
@@ -3124,7 +3204,9 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
         if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 108, 198, 28)) { chrome_navigate(app, "chrome://bookmarks", true); return; }
         if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 142, 198, 28)) { chrome_navigate(app, "chrome://history", true); return; }
         if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 176, 198, 28)) { app->find_open = !app->find_open; app->find_focus = app->find_open; return; }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 210, 198, 28)) {
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 210, 198, 28)) { chrome_navigate(app, "chrome://source", true); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 244, 198, 28)) { chrome_navigate(app, "chrome://settings", true); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 278, 198, 28)) {
             app->disable_cache = true; app->throttle_mode = 0; app->ua_custom = true;
             g_relay_dead_until = 0;
             chrome_navigate(app, "https://www.youtube.com/tv", true);
