@@ -1705,8 +1705,21 @@ static void settings_render(NovaWin *w, int bx, int by, int bw, int bh) {
                            strstr(g_state.boot_spinner, "old") ? "Boot Spinner: Old (Classic)" : "Boot Spinner: New Segoe",
                            false, dark, mx, my);
         }
-        gfx_draw_text(FONT_12_REG, px, py + 342, 0xFF64748BU,
-                      "Aero Classic = glossy glass | Aero Blur = live blurred glass backdrop");
+        ui_draw_button(px + 260, py + 302, 130, 30,
+                       g_state.show_desktop_icons ? "Icons: Shown" : "Icons: Hidden",
+                       g_state.show_desktop_icons, dark, mx, my);
+        ui_draw_button(px + 398, py + 302, 130, 30,
+                       g_state.notif_sounds ? "Sounds: ON" : "Sounds: OFF",
+                       g_state.notif_sounds, dark, mx, my);
+        {
+            char al[32];
+            if (g_state.auto_lock_min == 0) snprintf(al, sizeof(al), "Auto-Lock: Never");
+            else snprintf(al, sizeof(al), "Auto-Lock: %dm", (int)g_state.auto_lock_min);
+            ui_draw_button(px, py + 338, 165, 28, al, g_state.auto_lock_min > 0, dark, mx, my);
+        }
+        ui_draw_button(px + 175, py + 338, 130, 28, "Reset Theme", false, dark, mx, my);
+        gfx_draw_text(FONT_12_REG, px + 315, py + 345, 0xFF64748BU,
+                      "Aero Blur = live frosted glass");
     } else if (sc->tab == 3) {
         gfx_draw_text(FONT_22_BLD, px, py, fg, "Time & Date Settings");
         NovaRtcTime lt, hw;
@@ -2436,6 +2449,28 @@ static void settings_event(NovaWin *w, const NovaEvent *ev, int bx, int by, int 
         } else if (!is_103_ui() && pt_in_rect(ev->mx, ev->my, px, py + 302, 250, 30)) {
             snprintf(g_state.boot_spinner, 32, "%s",
                      strstr(g_state.boot_spinner, "old") ? "newbootspin.fnt" : "oldbootspin.fnt");
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 260, py + 302, 130, 30)) {
+            g_state.show_desktop_icons = !g_state.show_desktop_icons;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 398, py + 302, 130, 30)) {
+            g_state.notif_sounds = !g_state.notif_sounds;
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px, py + 338, 165, 28)) {
+            static const uint8_t AL_STEPS[5] = {0, 1, 3, 5, 10};
+            int nxt = 0;
+            for (int i = 0; i < 5; i++) {
+                if (AL_STEPS[i] == g_state.auto_lock_min) { nxt = (i + 1) % 5; break; }
+            }
+            g_state.auto_lock_min = AL_STEPS[nxt];
+            state_save(&g_state);
+        } else if (pt_in_rect(ev->mx, ev->my, px + 175, py + 338, 130, 28)) {
+            g_state.theme_preset = 0;
+            g_state.aero_mode = 2;
+            g_state.aero = true;
+            g_state.wallpaper_id = 6;
+            g_state.accent_color = 0xFF0078D4U;
+            snprintf(g_state.theme, 16, "light");
             state_save(&g_state);
         } else {
             for (int i = 0; i < 7; i++) {

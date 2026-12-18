@@ -60,6 +60,9 @@ CATALOG_META = [
     ("stopwatch",  "Stopwatch",       "Stopwatch.NOSP",    "28000.2",      "High-precision stopwatch with lap splits (ELF64)"),
     ("docviewer",  "DocViewer",       "DocViewer.NOSP",    "28000.2",      "Bare-metal Nova OS guide & Markdown viewer (ELF64)"),
     ("reversi",    "Nova Reversi",    "Reversi.NOSP",      "28000.2",      "8x8 Othello/Reversi strategy board game vs AI (ELF64)"),
+    ("quicksketch","QuickSketch",     "QuickSketch.NOSP",  "28000.2",      "Interactive color pixel & brush sketch studio (ELF64)"),
+    ("synthbeat",  "SynthBeat",       "SynthBeat.NOSP",    "28000.2",      "8-step 4-track AC'97 drum & synth sequencer (ELF64)"),
+    ("sysdash",    "System Dashboard","SysDash.NOSP",      "28000.2",      "Live uptime, storage, theme & ping dashboard (ELF64)"),
 ]
 
 WIFI_FAMILIES = [
