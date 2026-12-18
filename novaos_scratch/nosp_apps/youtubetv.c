@@ -19,6 +19,7 @@ typedef struct {
     int      frame_cnt;
     int      fps_disp;
     int      page_w, page_h;
+    int      vw, vh;
     int      scroll;
     int      tile_cnt;
     YtvTile  tiles[YTV_MAX_TILES];
@@ -161,19 +162,22 @@ static void ytv_load_real(YouTubeTVApp *y) {
     y->loading = false;
 }
 
-static void ytv_poll_frame(YouTubeTVApp *y) {
+static void ytv_poll_frame(YouTubeTVApp *y, int vw, int vh) {
     uint8_t *jpg = NULL; size_t jlen = 0; int st = 0; char err[64];
-    if (g_api->http_get_fn("http://10.0.2.2:8095/web_frame?w=464", &jpg, &jlen, &st, err, sizeof(err)) && jpg) {
+    if (g_api->http_get_fn("http://10.0.2.2:8095/web_frame?w=400", &jpg, &jlen, &st, err, sizeof(err)) && jpg) {
         if (st == 200 && jlen > 100 && g_api->decode_jpg_fn) {
             int iw = 0, ih = 0;
             uint32_t *argb = g_api->decode_jpg_fn(jpg, jlen, &iw, &ih);
             if (argb) {
                 uint32_t *draw_buf = argb;
                 int dw = iw, dh = ih;
-                if (iw < 900 && g_api->scale_argb_fn) {
-                    int sw = 928, sh = (ih * 928) / (iw > 0 ? iw : 1);
-                    uint32_t *sc = g_api->scale_argb_fn(argb, iw, ih, sw, sh);
-                    if (sc) { g_api->free_fn(argb); draw_buf = sc; dw = sw; dh = sh; }
+                if (iw > 0 && ih > 0 && vw > 0 && vh > 0 && g_api->scale_argb_fn) {
+                    int sw = vw, sh = (ih * vw) / iw;
+                    if (sh > vh) { sh = vh; sw = (iw * vh) / ih; }
+                    if (sw > 0 && sh > 0 && (sw != iw || sh != ih)) {
+                        uint32_t *sc = g_api->scale_argb_fn(argb, iw, ih, sw, sh);
+                        if (sc) { g_api->free_fn(argb); draw_buf = sc; dw = sw; dh = sh; }
+                    }
                 }
                 ytv_free_tiles(y);
                 y->tiles[0].y = 0; y->tiles[0].h = dh;
@@ -192,10 +196,13 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     YouTubeTVApp *y = g_ytv; if (!y) return;
     int mx = 0, my = 0, mb = 0; g_api->get_mouse_fn(&mx, &my, &mb);
 
+    int vx = bx, vy = by + 36, vw = bw, vh = bh - 36;
+    y->vw = vw; y->vh = vh;
+
     uint64_t now = g_api->timer_ms_fn();
     if (y->live_ok && y->stream_on && (now - y->last_frame_ms >= 16ULL)) {
         y->last_frame_ms = now;
-        ytv_poll_frame(y);
+        ytv_poll_frame(y, vw, vh);
         if (now - y->fps_tick_ms >= 1000ULL) {
             y->fps_disp = y->frame_cnt;
             y->frame_cnt = 0;
@@ -203,7 +210,7 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
             char nb[16];
             s_copy(y->status, "Live: youtube.com/tv (", sizeof(y->status));
             i_toa(y->fps_disp, nb, sizeof(nb)); s_cat(y->status, nb, sizeof(y->status));
-            s_cat(y->status, " FPS • SHIELD TV)", sizeof(y->status));
+            s_cat(y->status, " FPS - SHIELD TV)", sizeof(y->status));
         }
     }
 
@@ -216,7 +223,6 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     g_api->draw_button_fn(bx + 188, by + 4, 76, 28, y->stream_on ? "Live: ON" : "Live: OFF", y->stream_on, mx, my);
     g_api->draw_text_fn(F12_REG, bx + 272, by + 11, 0xFFE2E8F0U, y->status);
 
-    int vx = bx, vy = by + 36, vw = bw, vh = bh - 36;
     g_api->clip_push_fn(vx, vy, vw, vh);
     if (y->live_ok && y->tile_cnt > 0) {
         int wx = vx + (vw - y->page_w) / 2;
@@ -287,12 +293,14 @@ static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int b
             if (wx < bx) wx = bx;
             int px = ev->mx - wx;
             int py = (ev->my - (by + 36)) + y->scroll;
-            if (px >= 0 && py >= 0) {
+            if (px >= 0 && py >= 0 && y->page_w > 0 && y->page_h > 0) {
+                int rx = (px * 928) / y->page_w;
+                int ry = (py * 522) / y->page_h;
                 char ep[160], nb[16];
                 s_copy(ep, "http://10.0.2.2:8095/web_click?x=", sizeof(ep));
-                i_toa(px, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
+                i_toa(rx, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
                 s_cat(ep, "&y=", sizeof(ep));
-                i_toa(py, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
+                i_toa(ry, nb, sizeof(nb)); s_cat(ep, nb, sizeof(ep));
                 s_cat(ep, "&w=928", sizeof(ep));
                 uint8_t *blob = NULL; size_t blen = 0; int st = 0; char err[64];
                 if (g_api->http_get_fn(ep, &blob, &blen, &st, err, sizeof(err)) && blob) {

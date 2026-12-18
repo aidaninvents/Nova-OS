@@ -902,7 +902,7 @@ class CdpBrowser:
                 with self.lock:
                     if self.ws is None:
                         break
-                    shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 48}, timeout=4)
+                    shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 42}, timeout=4)
                     b64 = shot.get("data", "")
                     if b64:
                         raw = base64.b64decode(b64)
@@ -911,11 +911,11 @@ class CdpBrowser:
                         th = max(200, int(im.height * tw / max(1, im.width)))
                         im = im.resize((tw, th), Image.Resampling.BILINEAR)
                         buf = io.BytesIO()
-                        im.save(buf, format="JPEG", quality=52)
+                        im.save(buf, format="JPEG", quality=48)
                         self._frame_jpg = buf.getvalue()
             except Exception:
                 time.sleep(0.05)
-            time.sleep(0.03)
+            time.sleep(0.015)
         self._frame_thread = None
 
     def capture_frame_jpg(self, vw: int = 464) -> bytes:

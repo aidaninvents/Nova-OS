@@ -573,8 +573,12 @@ static int tcp_read_raw(uint8_t *out, size_t max_len, uint32_t timeout_ms) {
 static void tcp_close(void) {
     if (g_tcp.state == TCP_ESTABLISHED) {
         tcp_send_seg(0x11 /* FIN|ACK */, NULL, 0);
-        uint64_t end = timer_ms() + 300;
-        while (timer_ms() < end) net_poll();
+        if (!g_tcp.remote_fin && !g_tcp.rst) {
+            uint64_t end = timer_ms() + 25;
+            while (timer_ms() < end && !g_tcp.remote_fin && !g_tcp.rst && g_tcp.state != TCP_CLOSED) {
+                net_poll();
+            }
+        }
     }
     g_tcp.state = TCP_CLOSED;
     if (g_tcp.rx_buf) { free(g_tcp.rx_buf); g_tcp.rx_buf = NULL; }
