@@ -379,6 +379,15 @@
       "size": "11 KB",
       "description": "Live compositor FPS & performance graph (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/PerfMonitor.NOSP"
+    },
+    {
+      "id": "python",
+      "name": "Python 3.x",
+      "filename": "Python.NOSP",
+      "version": "1.00+",
+      "size": "489 KB",
+      "description": "Real Python 3 interpreter (PocketPy 2.2.1) with GUI REPL & .py runner for all Nova OS versions",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Python.NOSP"
     }
   ]
 }
