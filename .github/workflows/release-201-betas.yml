@@ -1,0 +1,18 @@
+name: Scheduled 2.01 Beta Release Reminder
+
+on:
+  schedule:
+    - cron: '0 */8 * * *'
+  workflow_dispatch:
+
+jobs:
+  check-next-beta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta-2x
+      - name: Report next scheduled 2.01 Beta window
+        run: |
+          echo "Current UTC time: $(date -u)"
+          echo "See docs/2.01_RELEASE_SCHEDULE.md for the 8-hour milestone cadence (28040 -> 28100 GA)."
