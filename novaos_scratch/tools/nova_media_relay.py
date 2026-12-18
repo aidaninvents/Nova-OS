@@ -441,6 +441,9 @@ class CdpBrowser:
         self.vw = 928
         self.pending_dl = None
         self.cur_ua = ""
+        self._frame_jpg = b""
+        self._frame_ts = 0.0
+        self._frame_thread = None
 
     def _ensure(self, custom_ua: str = ""):
         if self.ws is not None:
@@ -882,26 +885,41 @@ class CdpBrowser:
                 time.sleep(0.9)
             return self._capture_nweb(self.vw)
 
-    def capture_frame_jpg(self, vw: int = 480) -> bytes:
-        with self.lock:
-            self._ensure(self.cur_ua)
-            shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 52}, timeout=8)
-            b64 = shot.get("data", "")
-            if not b64:
-                return b""
-            raw = base64.b64decode(b64)
-            if vw < self.vw:
-                try:
-                    im = Image.open(io.BytesIO(raw)).convert("RGB")
-                    tw = max(320, min(self.vw, int(vw)))
-                    th = max(200, int(im.height * tw / max(1, im.width)))
-                    im = im.resize((tw, th), Image.Resampling.BILINEAR)
-                    buf = io.BytesIO()
-                    im.save(buf, format="JPEG", quality=58)
-                    return buf.getvalue()
-                except Exception:
-                    pass
-            return raw
+    def _bg_capture_loop(self, vw: int):
+        while self.ws is not None and (time.time() - self._frame_ts) < 5.0:
+            try:
+                with self.lock:
+                    if self.ws is None:
+                        break
+                    shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 48}, timeout=4)
+                    b64 = shot.get("data", "")
+                    if b64:
+                        raw = base64.b64decode(b64)
+                        im = Image.open(io.BytesIO(raw)).convert("RGB")
+                        tw = max(320, min(self.vw, int(vw)))
+                        th = max(200, int(im.height * tw / max(1, im.width)))
+                        im = im.resize((tw, th), Image.Resampling.BILINEAR)
+                        buf = io.BytesIO()
+                        im.save(buf, format="JPEG", quality=52)
+                        self._frame_jpg = buf.getvalue()
+            except Exception:
+                time.sleep(0.05)
+            time.sleep(0.01)
+        self._frame_thread = None
+
+    def capture_frame_jpg(self, vw: int = 464) -> bytes:
+        self._frame_ts = time.time()
+        if self._frame_thread is None or not self._frame_thread.is_alive():
+            with self.lock:
+                self._ensure(self.cur_ua)
+            t = threading.Thread(target=self._bg_capture_loop, args=(vw,), daemon=True)
+            self._frame_thread = t
+            t.start()
+            for _ in range(30):
+                if self._frame_jpg:
+                    break
+                time.sleep(0.05)
+        return self._frame_jpg
 
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
         with self.lock:
