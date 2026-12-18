@@ -65,6 +65,10 @@ python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
 
 <!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-18` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
+![Nova OS 1x Release Cycle](assets/novaos-release-cycle-1x.svg)
+
+[See every version individually (all .1+ updates)](assets/novaos-release-cycle-all.svg)
+
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 26, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 26, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
