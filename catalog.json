@@ -415,6 +415,15 @@
       "size": "12 KB",
       "description": "Analog + digital glass desktop clock with live CMOS RTC date",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/QuantumClock.NOSP"
+    },
+    {
+      "id": "taskmgr",
+      "name": "Task Manager",
+      "filename": "TaskManager.NOSP",
+      "version": "28030",
+      "size": "17 KB",
+      "description": "Processes, live CPU/RAM performance graphs, storage & ping inspector",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/TaskManager.NOSP"
     }
   ]
 }
