@@ -72,41 +72,23 @@
   <line x1="964.0" y1="64" x2="964.0" y2="1604" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>
   <text class="glbl" x="964.0" y="1618">Jan 28</text>
   <text class="rlbl" x="200" y="75.0">0.1.1267</text>
-  <rect x="248.7" y="68" width="13.9" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.1.1267 (Stardust) | beta-1x | bugfix | Rel: 2026-09-26 | EOL: 2026-10-05 | EEOL: 2026-10-31 | Beta 1</title></rect>
-  <rect x="262.6" y="68" width="40.3" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.1.1267 (Stardust) | beta-1x | security | Rel: 2026-09-26 | EOL: 2026-10-05 | EEOL: 2026-10-31 | Beta 1</title></rect>
-  <rect x="302.9" y="68" width="74.3" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.1.1267 (Stardust) | beta-1x | end-of-life | Rel: 2026-09-26 | EOL: 2026-10-05 | EEOL: 2026-10-31 | Beta 1</title></rect>
+  <rect x="248.7" y="68" width="54.2" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.1.1267 (Stardust) | beta-1x | end-of-life | Rel: 2026-09-26 | EOL: 2026-10-05 | EEOL: 2026-10-31 | Beta 1</title></rect>
   <text class="rlbl" x="200" y="97.0">0.1.9739</text>
-  <rect x="256.4" y="90" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.1.9739 (Orion) | beta-1x | bugfix | Rel: 2026-10-01 | EOL: 2026-11-01 | EEOL: 2026-11-30 | Beta 2</title></rect>
-  <rect x="304.4" y="90" width="44.9" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.1.9739 (Orion) | beta-1x | security | Rel: 2026-10-01 | EOL: 2026-11-01 | EEOL: 2026-11-30 | Beta 2</title></rect>
-  <rect x="349.3" y="90" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.1.9739 (Orion) | beta-1x | end-of-life | Rel: 2026-10-01 | EOL: 2026-11-01 | EEOL: 2026-11-30 | Beta 2</title></rect>
+  <rect x="256.4" y="90" width="92.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.1.9739 (Orion) | beta-1x | end-of-life | Rel: 2026-10-01 | EOL: 2026-11-01 | EEOL: 2026-11-30 | Beta 2</title></rect>
   <text class="rlbl" x="200" y="119.0">0.2.1254</text>
-  <rect x="259.5" y="112" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.2.1254 (Nebula) | beta-1x | bugfix | Rel: 2026-10-03 | EOL: 2026-11-03 | EEOL: 2026-11-30 | Beta 3</title></rect>
-  <rect x="307.5" y="112" width="41.8" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.2.1254 (Nebula) | beta-1x | security | Rel: 2026-10-03 | EOL: 2026-11-03 | EEOL: 2026-11-30 | Beta 3</title></rect>
-  <rect x="349.3" y="112" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.2.1254 (Nebula) | beta-1x | end-of-life | Rel: 2026-10-03 | EOL: 2026-11-03 | EEOL: 2026-11-30 | Beta 3</title></rect>
+  <rect x="259.5" y="112" width="89.8" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.2.1254 (Nebula) | beta-1x | end-of-life | Rel: 2026-10-03 | EOL: 2026-11-03 | EEOL: 2026-11-30 | Beta 3</title></rect>
   <text class="rlbl" x="200" y="141.0">0.2.9457</text>
-  <rect x="262.6" y="134" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.2.9457 (Eclipse) | beta-1x | bugfix | Rel: 2026-10-05 | EOL: 2026-11-05 | EEOL: 2026-11-30 | Beta 4</title></rect>
-  <rect x="310.6" y="134" width="38.7" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.2.9457 (Eclipse) | beta-1x | security | Rel: 2026-10-05 | EOL: 2026-11-05 | EEOL: 2026-11-30 | Beta 4</title></rect>
-  <rect x="349.3" y="134" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.2.9457 (Eclipse) | beta-1x | end-of-life | Rel: 2026-10-05 | EOL: 2026-11-05 | EEOL: 2026-11-30 | Beta 4</title></rect>
+  <rect x="262.6" y="134" width="86.7" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.2.9457 (Eclipse) | beta-1x | end-of-life | Rel: 2026-10-05 | EOL: 2026-11-05 | EEOL: 2026-11-30 | Beta 4</title></rect>
   <text class="rlbl" x="200" y="163.0">0.3.1342</text>
-  <rect x="265.7" y="156" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.3.1342 (Andromeda) | beta-1x | bugfix | Rel: 2026-10-07 | EOL: 2026-11-07 | EEOL: 2026-11-30 | Beta 5</title></rect>
-  <rect x="313.7" y="156" width="35.6" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.3.1342 (Andromeda) | beta-1x | security | Rel: 2026-10-07 | EOL: 2026-11-07 | EEOL: 2026-11-30 | Beta 5</title></rect>
-  <rect x="349.3" y="156" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.3.1342 (Andromeda) | beta-1x | end-of-life | Rel: 2026-10-07 | EOL: 2026-11-07 | EEOL: 2026-11-30 | Beta 5</title></rect>
+  <rect x="265.7" y="156" width="83.6" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.3.1342 (Andromeda) | beta-1x | end-of-life | Rel: 2026-10-07 | EOL: 2026-11-07 | EEOL: 2026-11-30 | Beta 5</title></rect>
   <text class="rlbl" x="200" y="185.0">0.3.9653</text>
-  <rect x="268.8" y="178" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.3.9653 (Hyperion) | beta-1x | bugfix | Rel: 2026-10-09 | EOL: 2026-11-09 | EEOL: 2026-11-30 | Beta 6</title></rect>
-  <rect x="316.8" y="178" width="32.5" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.3.9653 (Hyperion) | beta-1x | security | Rel: 2026-10-09 | EOL: 2026-11-09 | EEOL: 2026-11-30 | Beta 6</title></rect>
-  <rect x="349.3" y="178" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.3.9653 (Hyperion) | beta-1x | end-of-life | Rel: 2026-10-09 | EOL: 2026-11-09 | EEOL: 2026-11-30 | Beta 6</title></rect>
+  <rect x="268.8" y="178" width="80.5" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.3.9653 (Hyperion) | beta-1x | end-of-life | Rel: 2026-10-09 | EOL: 2026-11-09 | EEOL: 2026-11-30 | Beta 6</title></rect>
   <text class="rlbl" x="200" y="207.0">0.4.1842</text>
-  <rect x="271.9" y="200" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.4.1842 (Zenith) | beta-1x | bugfix | Rel: 2026-10-11 | EOL: 2026-11-11 | EEOL: 2026-11-30 | Beta 7</title></rect>
-  <rect x="319.9" y="200" width="29.4" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.4.1842 (Zenith) | beta-1x | security | Rel: 2026-10-11 | EOL: 2026-11-11 | EEOL: 2026-11-30 | Beta 7</title></rect>
-  <rect x="349.3" y="200" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.4.1842 (Zenith) | beta-1x | end-of-life | Rel: 2026-10-11 | EOL: 2026-11-11 | EEOL: 2026-11-30 | Beta 7</title></rect>
+  <rect x="271.9" y="200" width="77.4" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.4.1842 (Zenith) | beta-1x | end-of-life | Rel: 2026-10-11 | EOL: 2026-11-11 | EEOL: 2026-11-30 | Beta 7</title></rect>
   <text class="rlbl" x="200" y="229.0">0.4.9274</text>
-  <rect x="275.0" y="222" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.4.9274 (Pulsar) | beta-1x | bugfix | Rel: 2026-10-13 | EOL: 2026-11-13 | EEOL: 2026-11-30 | Beta 8</title></rect>
-  <rect x="323.0" y="222" width="26.3" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.4.9274 (Pulsar) | beta-1x | security | Rel: 2026-10-13 | EOL: 2026-11-13 | EEOL: 2026-11-30 | Beta 8</title></rect>
-  <rect x="349.3" y="222" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.4.9274 (Pulsar) | beta-1x | end-of-life | Rel: 2026-10-13 | EOL: 2026-11-13 | EEOL: 2026-11-30 | Beta 8</title></rect>
+  <rect x="275.0" y="222" width="74.3" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.4.9274 (Pulsar) | beta-1x | end-of-life | Rel: 2026-10-13 | EOL: 2026-11-13 | EEOL: 2026-11-30 | Beta 8</title></rect>
   <text class="rlbl" x="200" y="251.0">0.5.1568</text>
-  <rect x="279.7" y="244" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.5.1568 (Singularity) | beta-1x | bugfix | Rel: 2026-10-16 | EOL: 2026-11-16 | EEOL: 2026-11-30 | Beta 9</title></rect>
-  <rect x="327.7" y="244" width="21.7" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.5.1568 (Singularity) | beta-1x | security | Rel: 2026-10-16 | EOL: 2026-11-16 | EEOL: 2026-11-30 | Beta 9</title></rect>
-  <rect x="349.3" y="244" width="27.9" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.5.1568 (Singularity) | beta-1x | end-of-life | Rel: 2026-10-16 | EOL: 2026-11-16 | EEOL: 2026-11-30 | Beta 9</title></rect>
+  <rect x="279.7" y="244" width="69.7" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1"><title>0.5.1568 (Singularity) | beta-1x | end-of-life | Rel: 2026-10-16 | EOL: 2026-11-16 | EEOL: 2026-11-30 | Beta 9</title></rect>
   <text class="rlbl" x="200" y="273.0">0.5.9831</text>
   <rect x="284.3" y="266" width="48.0" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1"><title>0.5.9831 (Darkstar) | beta-1x | bugfix | Rel: 2026-10-19 | EOL: 2026-11-19 | EEOL: 2026-12-31 | Beta 10</title></rect>
   <rect x="332.3" y="266" width="65.0" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1"><title>0.5.9831 (Darkstar) | beta-1x | security | Rel: 2026-10-19 | EOL: 2026-11-19 | EEOL: 2026-12-31 | Beta 10</title></rect>

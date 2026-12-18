@@ -144,10 +144,11 @@ function segmentsFor(it) {
   else if (it.pre) {
     segs.push(["prerelease", rel, eol]);
     segs.push(["planned", eol, eeol]);
+  } else if (eeol <= TODAY) {
+    segs.push(["end-of-life", rel, eeol]);
   } else {
     if (rel < eol) segs.push(["bugfix", rel, eol]);
     if (eol < eeol) segs.push(["security", eol, eeol]);
-    if (eeol < TODAY) segs.push(["end-of-life", eeol, TODAY]);
   }
   return segs;
 }
