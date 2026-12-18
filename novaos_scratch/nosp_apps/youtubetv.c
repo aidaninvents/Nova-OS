@@ -158,10 +158,12 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     int mx = 0, my = 0, mb = 0; g_api->get_mouse_fn(&mx, &my, &mb);
 
     g_api->fill_rect_fn(bx, by, bw, bh, 0xFF0F0F0FU);
-    /* Minimal top bar: Reload + URL + UA indicator (no fake UI) */
+    /* Minimal top bar: Reload + D-Pad remote keys + status */
     g_api->fill_rect_fn(bx, by, bw, 36, 0xFF181818U);
-    g_api->draw_button_fn(bx + 8, by + 4, 72, 28, "Reload", true, mx, my);
-    g_api->draw_text_fn(F12_REG, bx + 90, by + 11, 0xFFE2E8F0U, y->status);
+    g_api->draw_button_fn(bx + 8,   by + 4, 68, 28, "Reload", true, mx, my);
+    g_api->draw_button_fn(bx + 82,  by + 4, 52, 28, "Back",   false, mx, my);
+    g_api->draw_button_fn(bx + 138, by + 4, 44, 28, "OK",     false, mx, my);
+    g_api->draw_text_fn(F12_REG, bx + 190, by + 11, 0xFFE2E8F0U, y->status);
 
     int vx = bx, vy = by + 36, vw = bw, vh = bh - 36;
     g_api->clip_push_fn(vx, vy, vw, vh);
@@ -182,9 +184,30 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     g_api->clip_pop_fn();
 }
 
+static void ytv_send_key(YouTubeTVApp *y, const char *key) {
+    char ep[160];
+    s_copy(ep, "http://10.0.2.2:8095/web_key?key=", sizeof(ep));
+    s_cat(ep, key, sizeof(ep));
+    s_cat(ep, "&w=928", sizeof(ep));
+    uint8_t *blob = NULL; size_t blen = 0; int st = 0; char err[64];
+    if (g_api->http_get_fn(ep, &blob, &blen, &st, err, sizeof(err)) && blob) {
+        if (st == 200) ytv_parse_nweb(y, blob, blen);
+        g_api->free_fn(blob);
+    }
+}
+
 static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int bh) {
     (void)win;
     YouTubeTVApp *y = g_ytv; if (!y) return;
+    if (ev->type == EV_KEY_DOWN && y->live_ok) {
+        if (ev->ch == '\n' || ev->ch == '\r') { ytv_send_key(y, "Enter"); return; }
+        if (ev->ch == 27 || ev->ch == '\b') { ytv_send_key(y, "Escape"); return; }
+        if (ev->scancode == 0x48) { ytv_send_key(y, "ArrowUp"); return; }
+        if (ev->scancode == 0x50) { ytv_send_key(y, "ArrowDown"); return; }
+        if (ev->scancode == 0x4B) { ytv_send_key(y, "ArrowLeft"); return; }
+        if (ev->scancode == 0x4D) { ytv_send_key(y, "ArrowRight"); return; }
+        return;
+    }
     if (ev->type == EV_MOUSE_WHEEL) {
         y->scroll -= ev->wheel * 48;
         if (y->scroll < 0) y->scroll = 0;
@@ -192,8 +215,16 @@ static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int b
         return;
     }
     if (ev->type == EV_MOUSE_DOWN && ev->btn == 1) {
-        if (pt_in(ev->mx, ev->my, bx + 8, by + 4, 72, 28)) {
+        if (pt_in(ev->mx, ev->my, bx + 8, by + 4, 68, 28)) {
             ytv_load_real(y);
+            return;
+        }
+        if (pt_in(ev->mx, ev->my, bx + 82, by + 4, 52, 28) && y->live_ok) {
+            ytv_send_key(y, "Escape");
+            return;
+        }
+        if (pt_in(ev->mx, ev->my, bx + 138, by + 4, 44, 28) && y->live_ok) {
+            ytv_send_key(y, "Enter");
             return;
         }
         if (y->live_ok && ev->my >= by + 36) {

@@ -813,7 +813,7 @@ class CdpBrowser:
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure(ua)
+            self._ensure(self.cur_ua)
             self.pending_dl = None
             # Keep y within 720 viewport by temporarily scrolling if needed
             self._cdp("Runtime.evaluate", {"expression": f"window.scrollTo(0, {max(0, y - 240)})"})
@@ -822,6 +822,7 @@ class CdpBrowser:
             vy = max(1, min(710, int(y - int(sy))))
             vx = max(1, min(self.vw - 1, int(x)))
             old_url = self._cdp("Runtime.evaluate", {"expression": "location.href", "returnByValue": True}).get("result", {}).get("value")
+            self._cdp("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": vx, "y": vy, "button": "none"})
             self._cdp("Input.dispatchMouseEvent", {"type": "mousePressed", "x": vx, "y": vy, "button": "left", "clickCount": 1})
             self._cdp("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": vx, "y": vy, "button": "left", "clickCount": 1})
             self._drain_events(0.55)
@@ -844,10 +845,25 @@ class CdpBrowser:
             self._cdp("Runtime.evaluate", {"expression": "window.scrollTo(0, 0)"})
             return self._capture_nweb(self.vw)
 
+    def send_key(self, key: str, vw: int = 928) -> bytes:
+        with self.lock:
+            self.vw = max(400, min(1024, int(vw)))
+            self._ensure(self.cur_ua)
+            kmap = {
+                "Enter": ("Enter", 13), "Escape": ("Escape", 27), "Back": ("Escape", 27),
+                "ArrowUp": ("ArrowUp", 38), "ArrowDown": ("ArrowDown", 40),
+                "ArrowLeft": ("ArrowLeft", 37), "ArrowRight": ("ArrowRight", 39),
+            }
+            kname, kcode = kmap.get(key, (key, 0))
+            self._cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": kname, "code": kname, "windowsVirtualKeyCode": kcode})
+            self._cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": kname, "code": kname, "windowsVirtualKeyCode": kcode})
+            time.sleep(0.45)
+            return self._capture_nweb(self.vw)
+
     def type_text(self, text: str, submit: bool = False, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure(ua)
+            self._ensure(self.cur_ua)
             js_set = (
                 "(() => { let el = document.activeElement; "
                 "while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; "
@@ -869,7 +885,7 @@ class CdpBrowser:
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure(ua)
+            self._ensure(self.cur_ua)
             self._cdp("Runtime.evaluate", {"expression": f"history.go({int(delta)})"})
             time.sleep(0.8)
             return self._capture_nweb(self.vw)
@@ -997,6 +1013,16 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                         _CDP._reset()
                     if attempt == 1:
                         self.send_error(502, str(e))
+            return
+
+        if pr.path == "/web_key":
+            key = qs.get("key", ["Enter"])[0]
+            vw = int(qs.get("w", ["928"])[0])
+            try:
+                blob = _CDP.send_key(key, vw=vw)
+                self._send(200, "application/octet-stream", blob)
+            except Exception as e:
+                self.send_error(502, str(e))
             return
 
         if pr.path == "/web_click":
