@@ -388,6 +388,33 @@
       "size": "489 KB",
       "description": "Real Python 3 interpreter (PocketPy 2.2.1) with GUI REPL & .py runner for all Nova OS versions",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Python.NOSP"
+    },
+    {
+      "id": "starfield",
+      "name": "Starfield 3D",
+      "filename": "Starfield.NOSP",
+      "version": "28030",
+      "size": "11 KB",
+      "description": "3D parallax warp starfield visualizer with Quantum/Plasma/Nebula themes",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Starfield.NOSP"
+    },
+    {
+      "id": "particlelab",
+      "name": "Particle Lab",
+      "filename": "ParticleLab.NOSP",
+      "version": "28030",
+      "size": "11 KB",
+      "description": "Real-time gravity & bounce particle sandbox",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/ParticleLab.NOSP"
+    },
+    {
+      "id": "quantumclock",
+      "name": "Quantum Clock",
+      "filename": "QuantumClock.NOSP",
+      "version": "28030",
+      "size": "12 KB",
+      "description": "Analog + digital glass desktop clock with live CMOS RTC date",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/QuantumClock.NOSP"
     }
   ]
 }
