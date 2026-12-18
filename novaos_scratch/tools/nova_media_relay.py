@@ -444,6 +444,7 @@ class CdpBrowser:
         self._frame_jpg = b""
         self._frame_ts = 0.0
         self._frame_thread = None
+        self._busy_nav = False
 
     def _ensure(self, custom_ua: str = ""):
         if self.ws is not None:
@@ -742,9 +743,11 @@ class CdpBrowser:
         return b"NWDL" + struct.pack("<II", len(fn), len(ub)) + fn + ub
 
     def open_url(self, url: str, vw: int = 928, ua: str = "", nocache: bool = False, throttle: str = "none") -> bytes:
+        self._busy_nav = True
         self._frame_ts = 0.0
         self._frame_jpg = b""
-        with self.lock:
+        try:
+          with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure(ua)
             self.pending_dl = None
@@ -814,6 +817,8 @@ class CdpBrowser:
                 except Exception:
                     pass
             return self._capture_nweb(self.vw)
+        finally:
+          self._busy_nav = False
 
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
         with self.lock:
@@ -890,6 +895,9 @@ class CdpBrowser:
     def _bg_capture_loop(self, vw: int):
         from PIL import Image
         while self.ws is not None and (time.time() - self._frame_ts) < 5.0:
+            if self._busy_nav:
+                time.sleep(0.05)
+                continue
             try:
                 with self.lock:
                     if self.ws is None:
