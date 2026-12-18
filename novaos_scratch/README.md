@@ -4,149 +4,136 @@ Full logo:
 Single Letter logo: 
 <img width="1254" height="1254" alt="Cosmic N Emblem with Orbital Star" src="https://github.com/user-attachments/assets/f890685e-840d-4da1-a78a-f8a4f663de25" />
 
-# Nova OS
+# Nova OS (`1.x` & Pre-`1.x` Archive)
 
-**Nova OS** (as of **December 8, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system project (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 hardware audio, and native `.NOSP` PIE ELF64/ELF32 applications.
+**Nova OS `1.x`** (as of **December 15, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system series (Zero Linux) built with custom BIOS/UEFI bootloaders, freestanding NASM/C kernels, BearSSL TLS 1.2 networking, Intel AC'97 hardware audio, and native `.NOSP` applications.
 
-## What's New (December 2026 • Beta 8 Build 27700 — 64-bit & 32-bit)
-- **Zero Hardcoded Websites in Chrome — Real Live Blink/JS Web (`Web: Live`)**:
-  - Removed all fake/hardcoded HTML site synthesis so **every external website** (real **YouTube**, real **GitHub**, **Google Search**, **Archive.org**, etc.) renders directly with exact element layout and real JavaScript enabled (fixing `"Please turn on JavaScript"` when searching). Only internal OS URLs (`novaos://system-requirements`, `novaos://downloads`, `chrome://css`, `chrome://js`) are built-in.
-- **64-Bit >4 GB / 6 GB Streaming Downloads (`archive.org` & General)**:
-  - Fixed immediate 6 GB download failures caused by `vfs_stat`'s 1 GiB free-space cap and 32-bit `size_t` truncation; upgraded `net_http_download_to_vfs` and `FatWriteStream` to 64-bit `uint64_t` sizes with automatic FAT32 >4 GiB multi-part splitting (`.part001`, `.part002` + `.parts`).
-- **New Nova Logo & Red Wallpaper Variants + Personalization (`Settings → Personalization`)**:
-  - Added **10 selectable wallpapers** including **Nova Logo** (blue + full wordmark), **Nova N** (midnight + emblem), **Red Nova** (crimson wave + wordmark), and **Red N** (ruby wave + emblem), across both Lock Screen and Desktop.
-- **1,000 Offline Pre-installed Drivers + 1,000 More on GitHub (50% Ethernet)**:
-  - Build `27700` installs **1,000 offline drivers (`500` Ethernet + `500` Wi-Fi)** via `C:\Drivers\NovaDrivers1000.pak` during Setup & Upgrade (no internet needed), with **1,000 additional disjoint drivers (`500` Ethernet + `500` Wi-Fi)** hosted on GitHub (`nosp-repo-27500`).
-- **Dual 64-bit (`x64`) & 32-bit (`x86`) Bare-Metal Editions**:
-  - Dedicated 64-bit (`x86_64` `ELF64`) and 32-bit (`i686` `ELF32` protected mode) kernels, unified Stage2 `ELF32`/`ELF64` disk loader (`boot/stage2_elf.c`), and full native PIE `ELF32`/`ELF64` `.NOSP` app suite (including `Chrome.NOSP` with LiteHTML + QuickJS ES2023 + BearSSL on both architectures).
-- **Lock Screen on Boot, Aero Classic vs. Aero Blur & Personalization (`Settings → Personalization`)**:
-  - Build `27600` **boots straight into the Lock Screen** (with clock/date, quick unlock / PIN prompt, `Ctrl+L` lock shortcut, and toggleable `Lock on Boot` in Personalization).
-  - Switch between **Flat Off**, **Aero Classic** (glossy gradient), and **Aero Blur** (live zero-division 2×2 downsampled frosted blur tuned for VirtualBox & QEMU TCG / UTM SE).
-  - 7 Theme Presets, 7 accent color swatches, 6 wallpapers (`Scenic`, `Aurora`, `Midnight`, `Sunset`, `Graphite`, `Emerald`), and clickable taskbar Clock Calendar / Quick-Status Flyout + Window Snap Zones + `Ctrl+Tab` Aero Switcher.
-- **Server Version Selector (`1.00+` → `27600`) & Zero Early Lockouts (`Settings → Update`)**:
-  - Choose **"Select version that you would like to install"** directly from the live update server (`1.00.0000` through `27600`, max installable build `27600` for `1.0`). Versions automatically hide on or after their EOL date (e.g. `1.00` remains available through Dec 6, 2026 and receives `.1` / disappears on Dec 7, 2026). No builds are locked out prior to their actual EOL date.
-  - Enroll or **Cancel Beta Testing** / **Keep Current OS (.1/.2)** in **Settings → Update**.
-- **Partition Selection Setup, Existing OS Upgrade Detection & In-Explorer `.ISO` Browser (`setup.nosp`)**:
-  - Booting any Build `27600` ISO (or launching `setup.nosp` from inside a mounted `.iso` in File Explorer `M:`) scans existing partitions (`1.03.x`, `27500`, `27600`, etc.) and prompts **"Upgrade (Keep Files, Apps & Settings)"** vs. **"Fresh Install"**, with MBR 1-partition / 2-partition split, format, and target partition selection.
-- **QEMU TCG / UTM SE Responsiveness & Google.com / YouTube Fixes**:
-  - Fixed `O(N^2)` heap walk freeze (`pmm_heap.c` Next-Fit roving cursor `g_rover`), ELF `.tbss` TLS fault (`nosp_pe_loader.c` `IA32_FS_BASE` / 32-bit `%gs` GDT descriptor), `CPUID` `FXSR` check in `entry32.asm`, `cpu_hlt()` yields in `net.c`, and instant non-blocking YouTube Home (eliminating 930 KB / 16-TLS-handshake freeze on Chrome startup).
-- **Upgraded Bare-Metal `Chrome.NOSP` (Live Page Elements, Images, Loading Bar, Typable Textboxes & ES2023)**:
-  - **Live Page Elements, Images & Animated Loading Bar**: Decodes PNG, JPEG, GIF, BMP, TGA, SVG & `data:` URI images (`stb_image` + `NanoSVG`), loads live HTML5/CSS3 pages, and displays a live animated top **loading progress bar** (`20% -> 72% -> 100%`) across every page navigation.
-  - **Interactive Typable Page Textboxes**: Click and type directly inside live `<input>` and `<textarea>` webpage fields (e.g. Google/Wikipedia search boxes and forms) in both Live HTML5 (`Interactive Page Textbox Bar`) and `View: DOM` Elements mode, with cursor blink, Backspace, and `Enter` / `Submit Query` form submission.
-  - **QuickJS 0.8.0 (ES2023)** replaces Duktape natively inside bare-metal `Chrome.NOSP` (`3.79 MB` PIE ELF64/ELF32, Zero Linux): `let`/`const`, arrow functions, classes, template literals, `Promise`/microtasks, BigInt (`LibBF`), RegExp, plus `document.getElementById`, `querySelector`, `document.write`, `alert`, `console.log`, `onclick`, and external `<script src>`.
-  - **Smooth Anti-Aliased TrueType Typography (`stb_truetype.h` + Embedded `DejaVuSans.ttf` / `Bold`)**: 1024-glyph LRU atlas cache with crisp UTF-8 bullets, italic oblique shear, bold weights, and proportional kerning.
-  - **Full Image & Vector Stack + Modern CSS3 Surfaces**: `stb_image.h` (`PNG`, `JPEG`, `GIF`, `BMP`, `TGA`), **NanoSVG** (`SVG` + `data:` URIs) with kernel bilinear alpha preservation, anti-aliased SDF `border-radius` cards & pills (`draw_rect_r` / `draw_border_r`), multi-stop CSS linear/radial gradients, Flexbox, CSS Grid (`1fr` tracks/gaps), tables, and BearSSL TLS 1.2 networking.
-  - **NovaOS `1.03.5000.2` LTS Bugfix Release**: Stops updating `1.03.5000.1` and releases `1.03.5000.2` (bilinear alpha fix + quote-aware HTML parser + full `1.00` and above OTA server support).
-- **OG ISO Notifications, `.1` EOL Security Updates & `.2` Pre-EOL Prep (`1.00.0000.1`, `1.01.0000.1`, `1.02x`, `1.03x`)**: Patched directly from each release's **original (`OG`) `NovaOS-Installer.iso`** (`tools/patch_og_isos.py` + `tools/og_ext.asm`), preserving 100% of each OG version's real desktop, icons, apps, and installer while adding the live Notifications Center/Bell/Toast (`notify`), CMOS 7-day EOL monitor, Updater UI (`update`), and End-of-Support App Shop closing/console revive (`open "appshop.nosp" - revive`). Includes prepared `.2` pre-EOL releases (`1.00.0000.2`, `1.01.0000.2`) ahead of their Dec 7 / Dec 10 regular EOL dates.
-- **Nova Aero (Glossy Transparent Glass)**: Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** for translucent frosted windows, specular titlebar glass shine, diagonal reflection streaks, glossy capsule buttons, Aero Start menu, Notification Center, and frosted taskbar on `1.03.5000.x` and `2.00` builds.
-- **Time & Date Settings**: Click the taskbar clock or open **Settings → Time & Date** to switch between `24-Hour` and `12-Hour AM/PM` formats, toggle seconds/taskbar date, cycle or fine-tune UTC time zones (`-30m` / `+30m`), adjust clock/calendar offsets (`±1 Day`, `±1 Hr`, `±1 Min`), and persist settings across reboots (`C:\SYSTEM\STATE.INI`).
-- **1-Week Regular EOL Alert**: Built-in CMOS RTC calendar check (`state_days_to_eol`) and update server notifications (`notifications.json`) automatically alert users **within 7 days of their build's regular End of Support** with a one-click **`Update Now?`** action.
-- **Live Chromium Mode (`Web: Live`)**: Bridges real desktop Blink/V8 viewports via Chromium CDP over [nova_media_relay.py](novaos_scratch/tools/nova_media_relay.py) for heavy web apps (because the bare-metal `.NOSP` kernel omits Linux/POSIX/X11/glibc ABIs required to execute a ~600 MB desktop Chrome binary natively), alongside **`720x405 HD`** (`20 FPS`) / `360p` AC'97 YouTube playback.
-- **EOL Security Policy & Console App Shop Revive**:
-  - Within **7 days** before a build's Regular End of Support (`27500` Dec 30, `2x` betas Dec 21–25, and `1.03.5000.1` Dec 5 2027 are NOT triggered early), Nova OS alerts the user.
-  - Once Regular EOL ends: a **Final Security Update** releases (`1.00–1.02.5000` receive `.1` minimal updates adding **ONLY** the **Update** option & **Notifications**; `1.03–1.03.5000.1` & Betas receive final security updates) and **App Shop closes** for that build.
-  - To re-enable App Shop on an EOL build, open **Terminal** and run:
-    - `open "appshop.nosp" - revive` *(also `open "appshop.nosp" - status`, `open "appshop.nosp" - lock`, `open "<app>.nosp"`, `eol -status`, `eol -update`)*
-- **Multi-Beta Upgrade Path from `1.03.5000.1`**: Enroll in SR Beta Testing inside **Settings → Update** to select, download, and reboot into **Beta 2 (`27100`)** through **Beta 6 (`27500`)** while preserving `1.03.5000.1` security LTS support until **Dec 5, 2027**.
-- **Native `.NOSP` & Hardware Drivers**: Double-click or drag-and-drop `.NOSP` apps (`flags=1`) and `2,112` Wi-Fi driver `.NOSP` packages (`flags=2`) across `C:\`, VirtualBox Shared Folders (`S:\`), DVD (`D:\`), USB (`U:\`), and Floppy (`A:\`).
+> Looking for **Nova OS 2.00 (`28000` RTM)** or **2.00 Betas**? See the **`2x`** and **`beta-2x`** branches. This **`BETA-and-1x` (`1x`)** branch covers **`1.03.5000.2` LTS**, **`1.00`–`1.03.5000.1`**, and **Pre-`1.x` Betas** while preserving 100% of each release's original architecture and UI.
+
+## What's New (`1.x` • December 15, 2026)
+- **Authentic OG `.1` EOL Security Updates (`1.00.0000.1`, `1.01.0000.1`, `1.02.0000.1`–`1.02.5000.1`)**:
+  - Patched directly from each release's **original (`OG`) `NovaOS-Installer.iso`** (`tools/patch_og_isos.py` + `tools/og_ext.asm`), preserving 100% of each OG version's real desktop, `nova>` Terminal, icons, apps, and XP-style installer (never changed to 2.00 UI).
+  - Adds the live Notifications Center/Bell/Toast (`notify`), CMOS 7-day EOL monitor, Updater UI (`update`), End-of-Support App Shop closing/console revive (`open "appshop.nosp" - revive`), and **`NovaServer.exe` Keep-Alive** (`connect` / `novaserver` in `nova>` Terminal and **`[S] NovaServer`** in the Update modal).
+- **Pre-EOL `.2` Prep Releases (`1.00.0000.2`, `1.01.0000.2`, `1.02.0000.2`)**:
+  - Extends Regular EOL to **Jan 31, 2027** for legacy `1.00`, `1.01`, and `1.02.0000` installations while keeping their original `1.x` architecture.
+- **NovaOS `1.03.5000.2` LTS Bugfix Release**:
+  - Freezes `1.03.5000.1` and releases `1.03.5000.2` LTS (bilinear alpha fix + quote-aware HTML parser + upgraded bare-metal `Chrome.NOSP` with QuickJS ES2023, DejaVu TrueType, PNG/JPEG/GIF/SVG, CSS3 Gradients, and full `1.00`+ OTA server support).
+- **Nova Aero (Glossy Transparent Glass) & Time/Date Settings (`1.03.5000.x`)**:
+  - Toggle **Nova Aero: ON (Glossy Glass)** in **Settings → Personalization** and configure `12h/24h` time, UTC offsets, and RTC adjustments in **Settings → Time & Date** (`C:\SYSTEM\STATE.INI`).
+- **1-Week Regular EOL Alert & EEOL Final Security Update & Shutdown Policy**:
+  - Built-in CMOS RTC calendar check (`state_days_to_eol`) and `notifications.json` alert users **within 7 days** before Regular End of Life with **`Update Now?`**.
+  - When **EEOL** expires, all official servers & internet access are shut off (only **Update** stays active to upgrade to a newer version), unless bridged to your own self-hosted **`NovaServer.exe`**.
 
 ---
 
-## Build From Source (`novaos_scratch`)
+## Build From Source (`1.x` & OG Patcher)
 
-Requires Ubuntu / WSL with `gcc`, `nasm`, `ld`, `xorriso`, `grub-mkrescue`, `mtools`, `dosfstools`, and `python3`:
+Requires Ubuntu / WSL with `nasm`, `gcc`, `ld`, `xorriso`, `mtools`, and `python3`:
 
 ```bash
+# Build authentic OG-ISO .1 EOL & .2 Prep ISOs directly from OG release assets (keeps 100% OG UI):
+python3 tools/patch_og_isos.py --targets 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.02.3000.1 1.03.5000
+
+# Build 1.03.5000.2 LTS & full .NOSP catalog / updates.json / notifications.json:
 cd novaos_scratch
-# Build all 6 bare-metal kernels (27100..27500 + 1.03.5000.2 bugfix) & hybrid BIOS+UEFI ISOs:
-bash tools/build_27500_isos.sh
-
-# Build full .NOSP catalog, 2,112 Wi-Fi driver packages, updates.json & notifications.json:
+bash tools/build_multi_kernels.sh
 python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
-
-# Optional: build OG-ISO-based Notifications, .1 EOL & .2 Prep ISOs directly from OG release assets:
-python3 tools/patch_og_isos.py --targets 1.00.0000.1 1.00.0000.2 1.01.0000.1 1.01.0000.2 1.02.0000.1 1.03.5000
-
-# Optional host relay on port 8095 (enables full-length 720x405 HD YouTube + Chromium CDP live web layout):
-python3 tools/nova_media_relay.py
 ```
 
-Outputs are written to `release_27500/` (hybrid ISOs, `Chrome.NOSP`, patches, and USB/Floppy/DVD driver media images).
-
 ---
 
-## Version History
+## Version History (`Pre-1x` & `1x`)
 
 **BETA PRE 1X:**
-- Nova OS 1 Beta 1 Build 1267 through Beta 16 Build 5167
+- Nova OS 1 Beta 1 Build `1267` through Beta 16 Build `5167`
 
 **1X:**
-- Nova OS 1.00.0000 Build 0000
-- Nova OS 1.01.0000 Build 0000
-- Nova OS 1.02.0000 Build 0000 .. Nova OS 1.02.5000 LTS Build 5000
-- Nova OS 1.03.0000 Build 0000 .. Nova OS 1.03.5000 LTS Build 5000
-- **Nova OS 1.03.5000.1 LTS** *(Frozen Dec 2026 Security LTS — classic 1.03 UI + old spinner + Nova Aero + multi-Beta upgrade support)*
-- **Nova OS 1.03.5000.2 LTS** *(Dec 6, 2026 Bugfix LTS — upgrades `1.03.5000.1` + upgraded bare-metal Chrome ES2023/TTF/SVG + bilinear alpha fix)*
-
-**2X:**
-- Nova OS 2.00 Beta 1 Build 27000
-- Nova OS 2.00 Beta 2 Build 27100
-- Nova OS 2.00 Beta 3 Build 27200
-- Nova OS 2.00 Beta 4 Build 27300
-- Nova OS 2.00 Beta 5 Build 27400
-- **Nova OS 2.00 Beta 6 Build 27500** *(Polaris 6 — MultiLang/EN/ES/IT)*
-- **Nova OS 2.00 Beta 7 Build 27600** *(x64 64-bit & x86 32-bit — MultiLang/EN/ES/IT: Lock Screen, Aero Blur, Partition Setup, ISO Explorer + `setup.nosp`, Google HTML5 fix)*
-- **Nova OS 2.00 Beta 8 Build 27700** *(x64 64-bit & x86 32-bit — Real Live Web Chrome, 6 GB >4 GiB Downloads, Nova/Red Logo Wallpapers, 1,000 Offline + 1,000 GitHub Drivers [50% Ethernet])*
+- Nova OS `1.00.0000` Build `0000` → **`1.00.0000.1`** *(Final EOL)* & **`1.00.0000.2`** *(Prep)*
+- Nova OS `1.01.0000` Build `0000` → **`1.01.0000.1`** *(Final EOL)* & **`1.01.0000.2`** *(Prep)*
+- Nova OS `1.02.0000` .. `1.02.5000` LTS → **`1.02.0000.1`**–**`1.02.5000.1`** *(Final EOL + `NovaServer.exe` Keep-Alive)* & **`1.02.0000.2`** *(Prep)*
+- Nova OS `1.03.0000` Build `0000` .. Nova OS `1.03.5000` LTS Build `5000`
+- **Nova OS `1.03.5000.1` LTS** *(Frozen Dec 2026 Security LTS — classic `1.03` UI + Nova Aero)*
+- **Nova OS `1.03.5000.2` LTS** *(Dec 6, 2026 Bugfix LTS — upgrades `1.03.5000.1` + bare-metal Chrome ES2023/TTF/SVG + bilinear alpha fix)*
 
 ---
 
-## Support Lifecycle (End of Support)
+## Support Lifecycle (End of Life — `2026-12-15`)
 
-> Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Support** date. When EOL ends, a final security update is released (`1.00–1.02.5000` receive minimal `.1` Update+Notifications builds) and App Shop closes (revive via Console: `open "appshop.nosp" - revive`).
+> Nova OS displays a support warning notification (`Update Now?`) automatically when a version reaches **1 week (<= 7 days)** before its **Regular End of Life** date. When EOL ends, a final `.1` security update is released (preserving original `1.x` architecture) and App Shop closes (revive via Console: `open "appshop.nosp" - revive`).
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-15` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
+> **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off (use `NovaServer.exe` on supported `1.00.0000`–`1.02.5000.1` builds to stay connected).
 
-| Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-18` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
+
+| Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 5, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Oct 31, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.1.9739 | Nova OS Beta 2 | Orion | Oct 1, 2026 | Nov 1, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.2.1254 | Nova OS Beta 3 | Nebula | Oct 3, 2026 | Nov 3, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.2.9457 | Nova OS Beta 4 | Eclipse | Oct 5, 2026 | Nov 5, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.3.1342 | Nova OS Beta 5 | Andromeda | Oct 7, 2026 | Nov 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.3.9653 | Nova OS Beta 6 | Hyperion | Oct 9, 2026 | Nov 9, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.4.1842 | Nova OS Beta 7 | Zenith | Oct 11, 2026 | Nov 11, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Nov 30, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
-| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
-| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
-| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
-| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 31, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
-| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.00.0000.2 | Nova OS 1.00.0000.2 (Prep) | Supernova 1.2 (EOL Prep) | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (47d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.01.0000.2 | Nova OS 1.01.0000.2 (Prep) | Supernova 2.2 (EOL Prep) | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (47d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.0000 | Nova OS 1.02.0000 | Supernova 3 | Nov 10, 2026 | Dec 10, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.1000 | Nova OS 1.02.1000 | Supernova 4 | Nov 14, 2026 | Dec 14, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.2000 | Nova OS 1.02.2000 | Supernova 5 | Nov 14, 2026 | Dec 14, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.3000 | Nova OS 1.02.3000 | Supernova 6 | Nov 15, 2026 | Dec 15, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (0d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.4000 | Nova OS 1.02.4000 | Supernova 7 | Nov 15, 2026 | Dec 15, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (0d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.02.5000 | Nova OS 1.02.5000 LTS | Supernova 8 (LTS) | Nov 20, 2026 | Nov 20, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (340d left) | Dec 20, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (370d left) |
-| 1.03.0000 | Nova OS 1.03.0000 | Hypernova 1 | Nov 20, 2026 | Dec 20, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (5d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.03.1000 | Nova OS 1.03.1000 | Hypernova 2 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.03.2000 | Nova OS 1.03.2000 | Hypernova 3 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (341d left) | Dec 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (371d left) |
-| 1.03.5000.1 | Nova OS 1.03.5000.1 LTS | Hypernova 6.1 (Frozen LTS) | Dec 5, 2026 | Dec 5, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (355d left) | Jan 5, 2028 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (386d left) |
-| **1.03.5000.2** | **Nova OS 1.03.5000.2 LTS** | **Hypernova 6.2 (Bugfix LTS)** | **Dec 6, 2026** | **Dec 5, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (355d left) | **Jan 5, 2028** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (386d left) |
-| 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27100 | Nova OS 2.00 Beta 2 | Polaris 2 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27200 | Nova OS 2.00 Beta 3 | Polaris 3 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (6d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27300 | Nova OS 2.00 Beta 4 | Polaris 4 | Nov 22, 2026 | Dec 22, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (7d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27400 | Nova OS 2.00 Beta 5 | Polaris 5 | Nov 25, 2026 | Dec 25, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (10d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27500 | Nova OS 2.00 Beta 6 | Polaris 6 | Nov 30, 2026 | Dec 30, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (15d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| 2.00.27600 | Nova OS 2.00 Beta 7 (64-bit & 32-bit) | Polaris 7 | Dec 6, 2026 | Jan 31, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (47d left) | Jan 31, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (47d left) |
-| **2.00.27700** | **Nova OS 2.00 Beta 8 (64-bit & 32-bit)** | **Polaris 8** | **Dec 8, 2026** | **Feb 28, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (75d left) | **Feb 28, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (75d left) |
+| 0.1.1267 | Nova OS Beta 1 | Stardust | Sep 26, 2026 | Oct 26, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Nov 26, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.1.9739 | Nova OS Beta 2 | Orion | Oct 1, 2026 | Nov 1, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 1, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.2.1254 | Nova OS Beta 3 | Nebula | Oct 3, 2026 | Nov 3, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 3, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.2.9457 | Nova OS Beta 4 | Eclipse | Oct 5, 2026 | Nov 5, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 5, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.3.1342 | Nova OS Beta 5 | Andromeda | Oct 7, 2026 | Nov 7, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 7, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.3.9653 | Nova OS Beta 6 | Hyperion | Oct 9, 2026 | Nov 9, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 9, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.4.1842 | Nova OS Beta 7 | Zenith | Oct 11, 2026 | Nov 11, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 11, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 13, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) (Final Security Update) |
+| 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 16, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (1d left) |
+| 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 19, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (4d left) |
+| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 21, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (6d left) |
+| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 24, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (9d left) |
+| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 27, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (12d left) |
+| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Dec 30, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (15d left) |
+| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (23d left) |
+| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (23d left) |
+| 1.00.0000 | Nova OS 1.00.0000 | Supernova 1 | Nov 7, 2026 | Dec 7, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (23d left) |
+| 1.00.0000.1 | Nova OS 1.00.0000.1 (Final .1) | Supernova 1.1 | Dec 7, 2026 | Jan 7, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (23d left) | Feb 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
+| 1.00.0000.2 | Nova OS 1.00.0000.2 (Prep) | Supernova 1.2 | Dec 6, 2026 | Jan 6, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (22d left) | Feb 6, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (53d left) |
+| 1.01.0000 | Nova OS 1.01.0000 | Supernova 2 | Nov 10, 2026 | Dec 10, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 10, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (26d left) |
+| 1.01.0000.1 | Nova OS 1.01.0000.1 (Final .1) | Supernova 2.1 | Dec 10, 2026 | Jan 10, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (26d left) | Feb 10, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
+| 1.01.0000.2 | Nova OS 1.01.0000.2 (Prep) | Supernova 2.2 | Dec 6, 2026 | Jan 6, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (22d left) | Feb 6, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (53d left) |
+| 1.02.0000 | Nova OS 1.02.0000 | Supernova 3 | Nov 10, 2026 | Dec 10, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 10, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (26d left) |
+| 1.02.0000.1 | Nova OS 1.02.0000.1 (Final .1) | Supernova 3.1 | Dec 10, 2026 | Jan 10, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (26d left) | Feb 10, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
+| 1.02.0000.2 | Nova OS 1.02.0000.2 (Prep) | Supernova 3.2 | Dec 13, 2026 | Jan 13, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (29d left) | Feb 13, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (60d left) |
+| 1.02.1000 | Nova OS 1.02.1000 | Supernova 4 | Nov 14, 2026 | Dec 14, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 14, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (30d left) |
+| 1.02.1000.1 | Nova OS 1.02.1000.1 (Final .1) | Supernova 4.1 | Dec 14, 2026 | Jan 14, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (30d left) | Feb 14, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (61d left) |
+| 1.02.2000 | Nova OS 1.02.2000 | Supernova 5 | Nov 14, 2026 | Dec 14, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended) | Jan 14, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (30d left) |
+| 1.02.2000.1 | Nova OS 1.02.2000.1 (Final .1) | Supernova 5.1 | Dec 14, 2026 | Jan 14, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (30d left) | Feb 14, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (61d left) |
+| 1.02.3000 | Nova OS 1.02.3000 | Supernova 6 | Nov 15, 2026 | Dec 15, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended Today) | Jan 15, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (31d left) |
+| 1.02.3000.1 | Nova OS 1.02.3000.1 (Final .1) | Supernova 6.1 | Dec 15, 2026 | Jan 15, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (31d left) | Feb 15, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| 1.02.4000 | Nova OS 1.02.4000 | Supernova 7 | Nov 15, 2026 | Dec 15, 2026 | ![End of Life](https://img.shields.io/badge/EOL-End%20of%20Life-dc2626) (Ended Today) | Jan 15, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (31d left) |
+| 1.02.4000.1 | Nova OS 1.02.4000.1 (Final .1) | Supernova 7.1 | Dec 15, 2026 | Jan 15, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (31d left) | Feb 15, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| 1.02.5000 | Nova OS 1.02.5000 LTS | Supernova 8 (LTS) | Nov 20, 2026 | Nov 20, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (340d left) | Dec 20, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (370d left) |
+| 1.02.5000.1 | Nova OS 1.02.5000.1 LTS | Supernova 8.1 (LTS) | Dec 13, 2026 | Dec 13, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (363d left) | Jan 13, 2028 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (394d left) |
+| 1.03.0000 | Nova OS 1.03.0000 | Hypernova 1 | Nov 20, 2026 | Dec 20, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (5d left) | Jan 20, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (36d left) |
+| 1.03.1000 | Nova OS 1.03.1000 | Hypernova 2 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 1.03.2000 | Nova OS 1.03.2000 | Hypernova 3 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 1.03.3000 | Nova OS 1.03.3000 | Hypernova 4 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 1.03.4000 | Nova OS 1.03.4000 | Hypernova 5 | Nov 21, 2026 | Dec 21, 2026 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (6d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (37d left) |
+| 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (341d left) | Dec 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (371d left) |
+| 1.03.5000.1 | Nova OS 1.03.5000.1 LTS | Hypernova 6.1 (Frozen LTS) | Dec 5, 2026 | Dec 5, 2027 | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (355d left) | Jan 5, 2028 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (386d left) |
+| **1.03.5000.2** | **Nova OS 1.03.5000.2 LTS** | **Hypernova 6.2 (Bugfix LTS)** | **Dec 6, 2026** | **Dec 6, 2027** | ![Active](https://img.shields.io/badge/EOL-Active-16a34a) (356d left) | **Jan 6, 2028** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (387d left) |
+
+---
+
+## Tutorials
+
+### 1. Keep EEOL `1.x` Alive with `NovaServer.exe`
+> **Supported Versions (Right Now):** `1.00.0000`, `1.00.0000.1`, `1.00.0000.2`, `1.01.0000`, `1.01.0000.1`, `1.01.0000.2`, `1.02.0000`, `1.02.0000.1`, `1.02.0000.2`, `1.02.1000`–`1.02.5000`, and `1.02.1000.1`–`1.02.5000.1`.
+
+1. Download **`NovaServer.exe`** (and `NovaServer_EEOL_Tutorial.mp4`) from [NovaOS_2.00_28000_Release](https://github.com/aidaninvents/Nova-OS/releases/tag/NovaOS_2.00_28000_Release).
+2. Run it on Windows with any genuine Nova OS `.iso` (Volume ID `NOVA*`):
+   ```powershell
+   .\NovaServer.exe "C:\path\to\NovaOS-2.00-28000-x64-EN.iso" 8099
+   ```
+3. Inside your OG `1.0x` Nova OS VM/PC:
+   - Open `nova>` Terminal and type `connect` (or `novaserver`), **OR**
+   - Type `update` / click **Update Now** and press **`S`** (**`[S] NovaServer`**).
+
+### 2. Revive App Shop & Check EOL Status (`1.x`)
+- Check your build's EOL status in Terminal: `eol` (or `eol -status`).
+- Re-enable App Shop after a `1.x` build reaches EOL:
+  ```text
+  open "appshop.nosp" - revive
+  ```
+
+### 3. Booting `1.x` in VirtualBox or QEMU
+- Attach any `1.x` ISO (`NovaOS-1.02.3000.1.iso` / `NovaOS-1.03.5000.2-x64.iso`), set Network Adapter 1 to **NAT**, and boot.
+- Press `Enter` through the 5-step XP-style Setup Wizard (type `1` for `/dev/sda` and `YES` to write dual BIOS + UEFI), eject the ISO, and boot from disk.
