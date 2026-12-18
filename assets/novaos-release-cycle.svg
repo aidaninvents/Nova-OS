@@ -1,24 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 534" width="920" height="534">
-  <defs>
-    <linearGradient id="nova-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0B1220"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 564" width="920" height="564">
   <style>
     .title { font: 700 18px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #F8FAFC; }
     .subtitle { font: 400 11px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #94A3B8; }
-    .row-label { font: 600 12px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #E2E8F0; text-anchor: end; dominant-baseline: central; }
+    .row-label { font: 600 11.5px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #E2E8F0; text-anchor: end; dominant-baseline: central; }
     .grid-label { font: 600 10.5px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #94A3B8; text-anchor: middle; }
     .bar-text { font: 600 10px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; dominant-baseline: central; text-anchor: middle; }
     .legend-text { font: 600 11px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #CBD5E1; dominant-baseline: central; }
     .today-label { font: 700 10px "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif; fill: #38BDF8; text-anchor: middle; }
   </style>
-  <rect x="0" y="0" width="920" height="534" rx="12" fill="url(#nova-bg)"/>
-  <rect x="10" y="10" width="900" height="514" rx="10" fill="#111827" fill-opacity="0.78" stroke="#1E3A5F" stroke-width="1.5"/>
+  <rect x="0" y="0" width="920" height="564" fill="#0B1220"/>
+  <rect x="10" y="10" width="900" height="544" fill="#111827" stroke="#1E3A5F" stroke-width="1.5"/>
   <text class="title" x="26" y="34">Nova OS Release Cycle</text>
-  <text class="subtitle" x="234" y="34">EOL = Bugfix support (1 mo / 1 yr LTS)  &#x2022;  EEOL = Extended security (+1 mo)  &#x2022;  Dec 18, 2026</text>
+  <text class="subtitle" x="234" y="34">Exact dates: EOL = +1 mo (1 yr LTS)  &#x2022;  EEOL = +1 mo after EOL  &#x2022;  Updated Dec 18, 2026</text>
   <rect x="190" y="58" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
   <rect x="190" y="118" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
   <rect x="190" y="178" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
@@ -26,94 +20,97 @@
   <rect x="190" y="298" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
   <rect x="190" y="358" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
   <rect x="190" y="418" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
-  <line x1="190.0" y1="58" x2="190.0" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="190.0" y="492">Sep 26</text>
-  <line x1="272.9" y1="58" x2="272.9" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="272.9" y="492">Nov 26</text>
-  <line x1="355.8" y1="58" x2="355.8" y2="478" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>
-  <text class="grid-label" x="355.8" y="492">Jan 27</text>
-  <line x1="436.0" y1="58" x2="436.0" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="436.0" y="492">Mar 27</text>
-  <line x1="518.9" y1="58" x2="518.9" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="518.9" y="492">May 27</text>
-  <line x1="601.8" y1="58" x2="601.8" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="601.8" y="492">Jul 27</text>
-  <line x1="686.1" y1="58" x2="686.1" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="686.1" y="492">Sep 27</text>
-  <line x1="769.0" y1="58" x2="769.0" y2="478" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
-  <text class="grid-label" x="769.0" y="492">Nov 27</text>
-  <line x1="851.9" y1="58" x2="851.9" y2="478" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>
-  <text class="grid-label" x="851.9" y="492">Jan 28</text>
-  <text class="row-label" x="178" y="73.0">0.1-0.5 Betas (1-9)</text>
-  <rect x="224.0" y="64" width="88.3" height="18" rx="5" fill="#DC2626" stroke="#F87171" stroke-width="1.3"/>
-  <text class="bar-text" x="268.1" y="73.0" fill="#FFFFFF">end-of-life</text>
-  <text class="row-label" x="178" y="103.0">0.5-0.7 Betas (10-14)</text>
-  <rect x="255.2" y="94" width="57.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="312.3" y="94" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="333.4" y="103.0" fill="#111827">EEOL</text>
+  <rect x="190" y="478" width="704.0" height="30" fill="#1E293B" opacity="0.45"/>
+  <line x1="190.0" y1="58" x2="190.0" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="190.0" y="522">Sep 26</text>
+  <line x1="272.9" y1="58" x2="272.9" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="272.9" y="522">Nov 26</text>
+  <line x1="355.8" y1="58" x2="355.8" y2="508" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>
+  <text class="grid-label" x="355.8" y="522">Jan 27</text>
+  <line x1="436.0" y1="58" x2="436.0" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="436.0" y="522">Mar 27</text>
+  <line x1="518.9" y1="58" x2="518.9" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="518.9" y="522">May 27</text>
+  <line x1="601.8" y1="58" x2="601.8" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="601.8" y="522">Jul 27</text>
+  <line x1="686.1" y1="58" x2="686.1" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="686.1" y="522">Sep 27</text>
+  <line x1="769.0" y1="58" x2="769.0" y2="508" stroke="#64748B" stroke-width="0.7" opacity="0.3"/>
+  <text class="grid-label" x="769.0" y="522">Nov 27</text>
+  <line x1="851.9" y1="58" x2="851.9" y2="508" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>
+  <text class="grid-label" x="851.9" y="522">Jan 28</text>
+  <text class="row-label" x="178" y="73.0">0.1-0.4 Betas (1-8)</text>
+  <rect x="224.0" y="64" width="106.0" height="18" rx="0" ry="0" fill="#DC2626" stroke="#F87171" stroke-width="1.2"><title>0.1-0.4 Betas (1-8) | end-of-life | 2026-09-26 to 2026-12-13</title></rect>
+  <text class="bar-text" x="277.0" y="73.0" fill="#FFFFFF">end-of-life</text>
+  <text class="row-label" x="178" y="103.0">0.5-0.7 Betas (9-14)</text>
+  <rect x="251.2" y="94" width="61.2" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>0.5-0.7 Betas (9-14) | bugfix | 2026-10-16 to 2026-11-30</title></rect>
+  <rect x="312.3" y="94" width="40.8" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>0.5-0.7 Betas (9-14) | security | 2026-11-30 to 2026-12-30</title></rect>
+  <text class="bar-text" x="332.7" y="103.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="133.0">0.8-0.9 Betas (15-16)</text>
-  <rect x="281.1" y="124" width="40.8" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="321.8" y="124" width="74.7" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="359.2" y="133.0" fill="#111827">EEOL</text>
+  <rect x="281.1" y="124" width="40.8" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>0.8-0.9 Betas (15-16) | bugfix | 2026-11-07 to 2026-12-07</title></rect>
+  <rect x="321.8" y="124" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>0.8-0.9 Betas (15-16) | security | 2026-12-07 to 2027-01-07</title></rect>
+  <text class="bar-text" x="342.9" y="133.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="163.0">1.00-1.02.2000</text>
-  <rect x="281.1" y="154" width="50.3" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="331.3" y="154" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
+  <rect x="281.1" y="154" width="50.3" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>1.00-1.02.2000 | bugfix | 2026-11-07 to 2026-12-14</title></rect>
+  <rect x="331.3" y="154" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>1.00-1.02.2000 | security | 2026-12-14 to 2027-01-14</title></rect>
   <text class="bar-text" x="352.4" y="163.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="193.0">1.02.3000-1.02.4000</text>
-  <rect x="291.9" y="184" width="40.8" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="332.7" y="184" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
+  <rect x="291.9" y="184" width="40.8" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>1.02.3000-1.02.4000 | bugfix | 2026-11-15 to 2026-12-15</title></rect>
+  <rect x="332.7" y="184" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>1.02.3000-1.02.4000 | security | 2026-12-15 to 2027-01-15</title></rect>
   <text class="bar-text" x="353.8" y="193.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="223.0">1.02.5000 LTS</text>
-  <rect x="298.7" y="214" width="496.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
+  <rect x="298.7" y="214" width="496.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>1.02.5000 LTS | bugfix | 2026-11-20 to 2027-11-20</title></rect>
   <text class="bar-text" x="546.8" y="223.0" fill="#FFFFFF">bugfix (1y LTS)</text>
-  <rect x="794.8" y="214" width="40.8" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
+  <rect x="794.8" y="214" width="40.8" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>1.02.5000 LTS | security | 2027-11-20 to 2027-12-20</title></rect>
   <text class="bar-text" x="815.2" y="223.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="253.0">1.03.0000-1.03.4000</text>
-  <rect x="298.7" y="244" width="42.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="340.9" y="244" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
+  <rect x="298.7" y="244" width="42.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>1.03.0000-1.03.4000 | bugfix | 2026-11-20 to 2026-12-21</title></rect>
+  <rect x="340.9" y="244" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>1.03.0000-1.03.4000 | security | 2026-12-21 to 2027-01-21</title></rect>
   <text class="bar-text" x="361.9" y="253.0" fill="#111827">EEOL</text>
   <text class="row-label" x="178" y="283.0">1.03.5000.2 LTS</text>
-  <rect x="320.5" y="274" width="494.7" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <text class="bar-text" x="567.8" y="283.0" fill="#FFFFFF">bugfix (1y LTS)</text>
-  <rect x="815.2" y="274" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="836.2" y="283.0" fill="#111827">EEOL</text>
-  <text class="row-label" x="178" y="313.0">2.00 Betas (27000-27900)</text>
-  <rect x="300.1" y="304" width="29.9" height="18" rx="5" fill="#0891B2" stroke="#38BDF8" stroke-width="1.3"/>
-  <rect x="330.0" y="304" width="66.6" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <text class="bar-text" x="363.3" y="313.0" fill="#FFFFFF">EOL</text>
-  <rect x="396.6" y="304" width="38.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="415.6" y="313.0" fill="#111827">EEOL</text>
-  <text class="row-label" x="178" y="343.0">2.00 RTM (28000)</text>
-  <rect x="330.0" y="334" width="42.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="372.1" y="334" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
+  <rect x="320.5" y="274" width="496.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>1.03.5000.2 LTS | bugfix | 2026-12-06 to 2027-12-06</title></rect>
+  <text class="bar-text" x="568.5" y="283.0" fill="#FFFFFF">bugfix (1y LTS)</text>
+  <rect x="816.5" y="274" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>1.03.5000.2 LTS | security | 2027-12-06 to 2028-01-06</title></rect>
+  <text class="bar-text" x="837.6" y="283.0" fill="#111827">EEOL</text>
+  <text class="row-label" x="178" y="313.0">2.00 Betas (27000-27500)</text>
+  <rect x="300.1" y="304" width="53.0" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>2.00 Betas (27000-27500) | bugfix | 2026-11-21 to 2026-12-30</title></rect>
+  <rect x="353.1" y="304" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>2.00 Betas (27000-27500) | security | 2026-12-30 to 2027-01-30</title></rect>
+  <text class="bar-text" x="374.2" y="313.0" fill="#111827">EEOL</text>
+  <text class="row-label" x="178" y="343.0">2.00 Betas (27600-27900)</text>
+  <rect x="320.5" y="334" width="51.6" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>2.00 Betas (27600-27900) | bugfix | 2026-12-06 to 2027-01-13</title></rect>
+  <rect x="372.1" y="334" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>2.00 Betas (27600-27900) | security | 2027-01-13 to 2027-02-13</title></rect>
   <text class="bar-text" x="393.2" y="343.0" fill="#111827">EEOL</text>
-  <text class="row-label" x="178" y="373.0">2.00.1 (28000.1)</text>
-  <rect x="332.7" y="364" width="42.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="374.8" y="364" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="395.9" y="373.0" fill="#111827">EEOL</text>
-  <text class="row-label" x="178" y="403.0">2.00.2 (Dec 20)</text>
-  <rect x="332.7" y="394" width="6.8" height="18" rx="5" fill="#334155" stroke="#64748B" stroke-width="1.3"/>
-  <rect x="339.5" y="394" width="42.1" height="18" rx="5" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <rect x="381.6" y="394" width="42.1" height="18" rx="5" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="bar-text" x="402.7" y="403.0" fill="#111827">EEOL</text>
-  <text class="row-label" x="178" y="433.0">2.01 Beta (28010)</text>
-  <rect x="336.8" y="424" width="42.1" height="18" rx="5" fill="#0891B2" stroke="#38BDF8" stroke-width="1.3"/>
-  <text class="bar-text" x="357.8" y="433.0" fill="#FFFFFF">Beta (unreleased)</text>
-  <rect x="378.9" y="424" width="80.2" height="18" rx="5" fill="#334155" stroke="#64748B" stroke-width="1.3"/>
-  <text class="bar-text" x="419.0" y="433.0" fill="#E2E8F0">planned</text>
-  <text class="row-label" x="178" y="463.0">3.00 (Quarterly)</text>
-  <rect x="455.0" y="454" width="125.0" height="18" rx="5" fill="#334155" stroke="#64748B" stroke-width="1.3"/>
-  <text class="bar-text" x="517.5" y="463.0" fill="#E2E8F0">planned (Q1 2027)</text>
-  <line x1="336.8" y1="54" x2="336.8" y2="478" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4,2"/>
+  <text class="row-label" x="178" y="373.0">2.00 RTM (28000)</text>
+  <rect x="330.0" y="364" width="42.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>2.00 RTM (28000) | bugfix | 2026-12-13 to 2027-01-13</title></rect>
+  <rect x="372.1" y="364" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>2.00 RTM (28000) | security | 2027-01-13 to 2027-02-13</title></rect>
+  <text class="bar-text" x="393.2" y="373.0" fill="#111827">EEOL</text>
+  <text class="row-label" x="178" y="403.0">2.00.1 (28000.1)</text>
+  <rect x="332.7" y="394" width="42.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>2.00.1 (28000.1) | bugfix | 2026-12-15 to 2027-01-15</title></rect>
+  <rect x="374.8" y="394" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>2.00.1 (28000.1) | security | 2027-01-15 to 2027-02-15</title></rect>
+  <text class="bar-text" x="395.9" y="403.0" fill="#111827">EEOL</text>
+  <text class="row-label" x="178" y="433.0">2.00.2 (Dec 20)</text>
+  <rect x="332.7" y="424" width="6.8" height="18" rx="0" ry="0" fill="#334155" stroke="#64748B" stroke-width="1.2"><title>2.00.2 (Dec 20) | planned | 2026-12-15 to 2026-12-20</title></rect>
+  <rect x="339.5" y="424" width="42.1" height="18" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"><title>2.00.2 (Dec 20) | bugfix | 2026-12-20 to 2027-01-20</title></rect>
+  <rect x="381.6" y="424" width="42.1" height="18" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"><title>2.00.2 (Dec 20) | security | 2027-01-20 to 2027-02-20</title></rect>
+  <text class="bar-text" x="402.7" y="433.0" fill="#111827">EEOL</text>
+  <text class="row-label" x="178" y="463.0">2.01 Beta (28010)</text>
+  <rect x="336.8" y="454" width="42.1" height="18" rx="0" ry="0" fill="#0891B2" stroke="#38BDF8" stroke-width="1.2"><title>2.01 Beta (28010) | prerelease | 2026-12-18 to 2027-01-18</title></rect>
+  <text class="bar-text" x="357.8" y="463.0" fill="#FFFFFF">Beta (unreleased)</text>
+  <rect x="378.9" y="454" width="42.1" height="18" rx="0" ry="0" fill="#334155" stroke="#64748B" stroke-width="1.2"><title>2.01 Beta (28010) | planned | 2027-01-18 to 2027-02-18</title></rect>
+  <text class="bar-text" x="400.0" y="463.0" fill="#E2E8F0">planned</text>
+  <text class="row-label" x="178" y="493.0">3.00 (Quarterly)</text>
+  <rect x="455.0" y="484" width="82.9" height="18" rx="0" ry="0" fill="#334155" stroke="#64748B" stroke-width="1.2"><title>3.00 (Quarterly) | planned | 2027-03-15 to 2027-05-15</title></rect>
+  <text class="bar-text" x="496.5" y="493.0" fill="#E2E8F0">planned</text>
+  <line x1="336.8" y1="54" x2="336.8" y2="508" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4,2"/>
   <text class="today-label" x="336.8" y="50">Today</text>
-  <rect x="190" y="506" width="18" height="14" rx="4" fill="#0891B2" stroke="#38BDF8" stroke-width="1.3"/>
-  <text class="legend-text" x="214" y="513">prerelease (Beta)</text>
-  <rect x="336" y="506" width="18" height="14" rx="4" fill="#16A34A" stroke="#4ADE80" stroke-width="1.3"/>
-  <text class="legend-text" x="360" y="513">bugfix (EOL)</text>
-  <rect x="460" y="506" width="18" height="14" rx="4" fill="#FACC15" stroke="#F97316" stroke-width="1.3"/>
-  <text class="legend-text" x="484" y="513">security (EEOL)</text>
-  <rect x="584" y="506" width="18" height="14" rx="4" fill="#DC2626" stroke="#F87171" stroke-width="1.3"/>
-  <text class="legend-text" x="608" y="513">end-of-life</text>
-  <rect x="708" y="506" width="18" height="14" rx="4" fill="#334155" stroke="#64748B" stroke-width="1.3"/>
-  <text class="legend-text" x="732" y="513">planned</text>
+  <rect x="190" y="536" width="18" height="14" rx="0" ry="0" fill="#0891B2" stroke="#38BDF8" stroke-width="1.2"/>
+  <text class="legend-text" x="214" y="543">prerelease (Beta)</text>
+  <rect x="336" y="536" width="18" height="14" rx="0" ry="0" fill="#16A34A" stroke="#4ADE80" stroke-width="1.2"/>
+  <text class="legend-text" x="360" y="543">bugfix (EOL)</text>
+  <rect x="460" y="536" width="18" height="14" rx="0" ry="0" fill="#FACC15" stroke="#F97316" stroke-width="1.2"/>
+  <text class="legend-text" x="484" y="543">security (EEOL)</text>
+  <rect x="584" y="536" width="18" height="14" rx="0" ry="0" fill="#DC2626" stroke="#F87171" stroke-width="1.2"/>
+  <text class="legend-text" x="608" y="543">end-of-life</text>
+  <rect x="708" y="536" width="18" height="14" rx="0" ry="0" fill="#334155" stroke="#64748B" stroke-width="1.2"/>
+  <text class="legend-text" x="732" y="543">planned</text>
 </svg>
