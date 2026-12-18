@@ -188,7 +188,32 @@ typedef struct {
     char     find_q[64];
     bool     find_focus;
     char     last_html[4096];
+    int      search_engine; /* 0=Google, 1=DuckDuckGo, 2=Bing, 3=Brave */
 } ChromeApp;
+
+static const char * const SE_NAMES[4]  = { "Google", "DuckDuckGo", "Bing", "Brave" };
+static const char * const SE_HOMES[4]  = { "https://www.google.com/", "https://duckduckgo.com/", "https://www.bing.com/", "https://search.brave.com/" };
+static const char * const SE_SEARCH[4] = { "https://www.google.com/search?q=", "https://duckduckgo.com/?q=", "https://www.bing.com/search?q=", "https://search.brave.com/search?q=" };
+
+static void chrome_load_se_cfg(ChromeApp *app) {
+    app->search_engine = 0;
+    if (!g_api || !g_api->vfs_read_fn) return;
+    uint8_t *d = NULL; size_t sz = 0;
+    if (g_api->vfs_read_fn("C:\\SYSTEM\\CHROME_SE.TXT", &d, &sz) && d) {
+        if (sz > 0 && d[0] >= '0' && d[0] <= '3') app->search_engine = d[0] - '0';
+        g_api->free_fn(d);
+    }
+}
+
+static void chrome_cycle_se(ChromeApp *app) {
+    app->search_engine = (app->search_engine + 1) % 4;
+    if (g_api && g_api->vfs_write_fn) {
+        char c = (char)('0' + app->search_engine);
+        g_api->vfs_write_fn("C:\\SYSTEM\\CHROME_SE.TXT", &c, 1);
+    }
+    s_copy(app->status, "Search Engine: ", sizeof(app->status));
+    s_cat(app->status, SE_NAMES[app->search_engine], sizeof(app->status));
+}
 
 static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist);
 
@@ -1732,7 +1757,7 @@ static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist) 
         if (has_space || (!has_dot && !s_starts_ci(target, "localhost"))) {
             char eq[240];
             url_encode(target, eq, sizeof(eq));
-            s_copy(url, "https://www.google.com/search?q=", sizeof(url));
+            s_copy(url, SE_SEARCH[app->search_engine % 4], sizeof(url));
             s_cat(url, eq, sizeof(url));
         } else {
             s_copy(url, "https://", sizeof(url));
@@ -2318,8 +2343,9 @@ static void chrome_open_settings_page(ChromeApp *app) {
     s_copy(html, "<!DOCTYPE html><html><head><title>Chrome Settings</title><style>body{margin:0;padding:24px;font-family:Segoe UI,Arial,sans-serif;background:#eef2f7;color:#0f172a;}.card{background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:18px;margin-bottom:12px;}a{color:#2563eb;font-weight:bold;}</style></head><body><div class='card'><h1>Nova Chrome Settings</h1>", sizeof(html));
     s_cat(html, "<p><b>Web Mode:</b> ", sizeof(html)); s_cat(html, app->use_live_web ? "Live Web" : "HTML5+CSS3", sizeof(html));
     s_cat(html, " &nbsp;|&nbsp; <b>JavaScript:</b> ", sizeof(html)); s_cat(html, app->js_enabled ? "ON (QuickJS ES2023)" : "OFF", sizeof(html));
+    s_cat(html, " &nbsp;|&nbsp; <b>Search Engine:</b> ", sizeof(html)); s_cat(html, SE_NAMES[app->search_engine % 4], sizeof(html));
     s_cat(html, "</p><p><b>User-Agent:</b> ", sizeof(html)); s_cat(html, app->ua_custom ? app->custom_ua : "Browser Default", sizeof(html));
-    s_cat(html, "</p><p><a href='chrome://bookmarks'>View Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://history'>View History</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-bookmarks'>Clear Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-history'>Clear History</a></p></div></body></html>", sizeof(html));
+    s_cat(html, "</p><p><a href='chrome://cycle-se'>Change Search Engine</a> &nbsp;&bull;&nbsp; <a href='chrome://bookmarks'>View Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://history'>View History</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-bookmarks'>Clear Bookmarks</a> &nbsp;&bull;&nbsp; <a href='chrome://clear-history'>Clear History</a></p></div></body></html>", sizeof(html));
     parse_html_dom(app, app->url, html, s_len(html));
     if (browser_init(944, 530) == 0 && browser_load_html(html, app->url) == 0) {
         app->lh_active = true; app->doc_height = browser_get_height();
@@ -2358,6 +2384,11 @@ static void chrome_navigate_now(ChromeApp *app, const char *url) {
         return;
     }
     if (s_starts_ci(app->url, "chrome://settings")) {
+        chrome_open_settings_page(app);
+        return;
+    }
+    if (s_starts_ci(app->url, "chrome://cycle-se")) {
+        chrome_cycle_se(app);
         chrome_open_settings_page(app);
         return;
     }
@@ -2706,20 +2737,19 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     if (app->url_focus && ((g_api->timer_ms_fn() / 450ULL) & 1ULL)) s_cat(udisp, "|", sizeof(udisp));
     g_api->draw_text_fn(F12_REG, bx + 154, by + 46, fg, udisp);
     g_api->clip_pop_fn();
-    g_api->draw_button_fn(bx + bw - 104, by + 38, 60, 30, "Go", true, mx, my);
-    g_api->draw_button_fn(bx + bw - 40,  by + 38, 30, 30, "...", app->menu_open || app->devtools_open, mx, my);
+    g_api->draw_button_fn(bx + bw - 108, by + 38, 60, 30, "Go", true, mx, my);
+    g_api->draw_button_fn(bx + bw - 44,  by + 38, 36, 30, "...", app->menu_open || app->devtools_open, mx, my);
 
-    /* Quick Bookmarks + Live Web / JS / Elements Toggle */
-    g_api->draw_button_fn(bx + 10,  by + 74, 70,  26, "YouTube",    app->is_youtube && !app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 84,  by + 74, 92,  26, "Watch Demo", app->player.active, mx, my);
-    g_api->draw_button_fn(bx + 180, by + 74, 66,  26, "Archive",    false, mx, my);
-    g_api->draw_button_fn(bx + 250, by + 74, 84,  26, "My GitHub",  false, mx, my);
-    g_api->draw_button_fn(bx + 338, by + 74, 66,  26, "Google",     false, mx, my);
-    g_api->draw_button_fn(bx + 408, by + 74, 88,  26, "Downloads",  false, mx, my);
-    g_api->draw_button_fn(bx + 500, by + 74, 88,  26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
-    g_api->draw_button_fn(bx + 592, by + 74, 62,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
-    g_api->draw_button_fn(bx + 658, by + 74, 64,  26, "JS Test",    false, mx, my);
-    g_api->draw_button_fn(bx + 726, by + 74, 86,  26, app->show_dom_mode ? "View: DOM" : "View: Live", app->show_dom_mode, mx, my);
+    /* Browser Controls + Search Engine Selector (No pre-filled bookmarks) */
+    char se_lbl[32];
+    s_copy(se_lbl, "Search: ", sizeof(se_lbl));
+    s_cat(se_lbl, SE_NAMES[app->search_engine % 4], sizeof(se_lbl));
+    g_api->draw_button_fn(bx + 10,  by + 74, 134, 26, se_lbl, false, mx, my);
+    g_api->draw_button_fn(bx + 148, by + 74, 60,  26, "Home", false, mx, my);
+    g_api->draw_button_fn(bx + 212, by + 74, 86,  26, "Bookmarks", false, mx, my);
+    g_api->draw_button_fn(bx + 302, by + 74, 88,  26, app->use_live_web ? "Web: Live" : "Web: HTML5", app->use_live_web, mx, my);
+    g_api->draw_button_fn(bx + 394, by + 74, 62,  26, app->js_enabled ? "JS: ON" : "JS: OFF", app->js_enabled, mx, my);
+    g_api->draw_button_fn(bx + 460, by + 74, 86,  26, app->show_dom_mode ? "View: DOM" : "View: Live", app->show_dom_mode, mx, my);
     g_api->draw_button_fn(bx + bw - 122, by + 74, 54, 26, "^ Pg",  false, mx, my);
     g_api->draw_button_fn(bx + bw - 64,  by + 74, 54, 26, "v Pg",  false, mx, my);
 
@@ -2759,11 +2789,7 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
             g_api->draw_text_fn(F12_REG, vx + 32, iby + 8, 0xFF4ADE80U, tip);
         }
         g_api->clip_pop_fn();
-        return;
-    }
-
-    /* Path B: Native Full HTML5 + CSS3 Layout Engine (LiteHTML + Gumbo + Interactive Page Inputs) */
-    if (app->lh_active && !app->show_dom_mode) {
+    } else if (app->lh_active && !app->show_dom_mode) {
         int fi = chrome_first_input_idx(app);
         int bar_h = (fi >= 0) ? 42 : 0;
         if (bar_h > 0) {
@@ -2792,10 +2818,7 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
             g_lh_clip_active = false;
         }
         g_api->clip_pop_fn();
-        return;
-    }
-
-    /* Path C: YouTube + Native Interactive JS DOM Layout */
+    } else {
     for (int i = 0; i < app->dom_cnt; i++) {
         const DomNode *dn = &app->dom[i];
         int dy = vy + dn->y - app->scroll;
@@ -2982,6 +3005,7 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
         }
     }
     g_api->clip_pop_fn();
+    }
 
     /* Thin vertical scrollbar thumb when content exceeds viewport */
     if (app->doc_height > vh && vh > 32) {
@@ -3291,33 +3315,26 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
             return;
         }
     }
-    if (pt_in(ev->mx, ev->my, bx + bw - 40, by + 38, 30, 30)) { app->menu_open = !app->menu_open; return; }
-    if (pt_in(ev->mx, ev->my, bx + bw - 104, by + 38, 60, 30)) { chrome_navigate(app, app->url, true); return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 44, by + 38, 36, 30)) { app->menu_open = !app->menu_open; return; }
+    if (pt_in(ev->mx, ev->my, bx + bw - 108, by + 38, 60, 30)) { chrome_navigate(app, app->url, true); return; }
 
     app->url_focus = pt_in(ev->mx, ev->my, bx + 106, by + 38, bw - 214, 30);
 
-    if (pt_in(ev->mx, ev->my, bx + 10,  by + 74, 70,  26)) { chrome_navigate(app, "https://www.youtube.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 84,  by + 74, 92,  26)) { chrome_navigate(app, "https://www.youtube.com/watch?v=aqz-KE-bpKQ", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 180, by + 74, 66,  26)) { chrome_navigate(app, "https://archive.org/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 250, by + 74, 84,  26)) { chrome_navigate(app, "https://github.com/aidaninvents/Nova-OS", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 338, by + 74, 66,  26)) { chrome_navigate(app, "https://www.google.com/", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 408, by + 74, 88,  26)) { chrome_navigate(app, "novaos://downloads", true); return; }
-    if (pt_in(ev->mx, ev->my, bx + 500, by + 74, 88,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 10,  by + 74, 134, 26)) { chrome_cycle_se(app); return; }
+    if (pt_in(ev->mx, ev->my, bx + 148, by + 74, 60,  26)) { chrome_navigate(app, SE_HOMES[app->search_engine % 4], true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 212, by + 74, 86,  26)) { chrome_navigate(app, "chrome://bookmarks", true); return; }
+    if (pt_in(ev->mx, ev->my, bx + 302, by + 74, 88,  26)) {
         app->use_live_web = !app->use_live_web;
         if (app->use_live_web) g_relay_dead_until = 0;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 592, by + 74, 62,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 394, by + 74, 62,  26)) {
         app->js_enabled = !app->js_enabled;
         chrome_navigate(app, app->url, false);
         return;
     }
-    if (pt_in(ev->mx, ev->my, bx + 658, by + 74, 64,  26)) {
-        chrome_navigate(app, "chrome://js", true);
-        return;
-    }
-    if (pt_in(ev->mx, ev->my, bx + 726, by + 74, 86,  26)) {
+    if (pt_in(ev->mx, ev->my, bx + 460, by + 74, 86,  26)) {
         app->show_dom_mode = !app->show_dom_mode;
         app->scroll = 0;
         return;
@@ -3527,8 +3544,9 @@ void app_main(const NovaAppApi *api, const char *arg) {
     g_app->js_enabled = true;
     g_app->focus_dom_idx = -1;
     s_copy(g_app->custom_ua, "Mozilla/5.0 (Linux; Android; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36", sizeof(g_app->custom_ua));
+    chrome_load_se_cfg(g_app);
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
-    s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
+    s_copy(g_app->url, (arg && *arg) ? arg : SE_HOMES[g_app->search_engine % 4], sizeof(g_app->url));
     g_app->tab_cnt = 1;
     g_app->active_tab = 0;
     s_copy(g_app->tabs[0].url, g_app->url, sizeof(g_app->tabs[0].url));
