@@ -28,6 +28,8 @@ Single Letter logo:
 
 ![Nova OS Release Cycle](assets/novaos-release-cycle.svg)
 
+[See every version individually (all .1+ updates)](assets/novaos-release-cycle-all.svg) • [Interactive Zoom & Date Viewer](https://htmlpreview.github.io/?https://github.com/aidaninvents/Nova-OS/blob/beta-2x/docs/release-cycle.html)
+
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2.00.27000 | Nova OS 2.00 Beta 1 | Polaris 1 | Nov 21, 2026 | Dec 21, 2026 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (3d left) | Jan 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (34d left) |

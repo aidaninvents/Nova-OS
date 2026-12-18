@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Nova OS Release Cycle — Interactive Zoom Viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+    background: #0B1220; color: #E2E8F0;
+  }
+  header {
+    padding: 16px 22px; background: #0F172A; border-bottom: 1px solid #1E3A5F;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  h1 { margin: 0; font-size: 20px; color: #F8FAFC; }
+  .sub { font-size: 12px; color: #94A3B8; margin-top: 2px; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 22px;
+    background: #111827; border-bottom: 1px solid #1E293B;
+  }
+  button, input, select {
+    background: #1E293B; color: #E2E8F0; border: 1px solid #334155; border-radius: 6px;
+    padding: 6px 10px; font-size: 12px; font-family: inherit;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover { background: #273449; border-color: #38BDF8; }
+  button.active { background: #0284C7; border-color: #38BDF8; color: #fff; }
+  .chip { border-radius: 999px; padding: 4px 10px; font-size: 11px; }
+  .viewport {
+    position: relative; overflow-x: auto; overflow-y: auto; max-height: calc(100vh - 205px);
+    padding: 14px 22px 24px;
+  }
+  .timeline-header {
+    position: sticky; top: 0; z-index: 5; background: #0F172A; border-bottom: 1px solid #334155;
+    display: flex; height: 32px; align-items: center;
+  }
+  .label-col {
+    width: 215px; min-width: 215px; padding-right: 12px; text-align: right;
+    font-size: 11.5px; font-weight: 600; color: #E2E8F0; position: sticky; left: 0;
+    background: #111827; z-index: 4; border-right: 1px solid #1E293B;
+  }
+  .timeline-header .label-col { background: #0F172A; z-index: 6; text-align: right; color: #94A3B8; }
+  .plot { position: relative; height: 100%; }
+  .row {
+    display: flex; height: 26px; align-items: center; border-bottom: 1px solid rgba(30,41,59,0.55);
+  }
+  .row:nth-child(even) { background: rgba(30,41,59,0.28); }
+  .bar {
+    position: absolute; top: 5px; height: 16px; border-radius: 4px; border: 1px solid;
+    cursor: pointer; transition: transform .08s ease;
+  }
+  .bar:hover { transform: scaleY(1.18); z-index: 3; }
+  .prerelease { background: #0891B2; border-color: #38BDF8; }
+  .bugfix { background: #16A34A; border-color: #4ADE80; }
+  .security { background: #FACC15; border-color: #F97316; }
+  .end-of-life { background: #DC2626; border-color: #F87171; }
+  .planned { background: #334155; border-color: #64748B; }
+  .tick {
+    position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(100,116,139,0.3); pointer-events: none;
+  }
+  .tick-label {
+    position: absolute; top: 8px; transform: translateX(-50%); font-size: 10px; color: #94A3B8; white-space: nowrap;
+  }
+  .today-line {
+    position: absolute; top: 0; bottom: 0; border-left: 2px dashed #38BDF8; z-index: 3; pointer-events: none;
+  }
+  #detail {
+    padding: 10px 22px; background: #0F172A; border-top: 1px solid #1E3A5F; font-size: 12px;
+    display: flex; flex-wrap: wrap; gap: 16px; align-items: center; min-height: 44px;
+  }
+  .badge { padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; color: #fff; }
+  .badge.security { color: #111827; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Nova OS Release Cycle — Every Version &amp; .1+ Updates</h1>
+    <div class="sub">Interactive zoom viewer • Scroll wheel + Ctrl to zoom • Click any bar for exact dates &amp; notes</div>
+  </div>
+  <div id="countBadge" class="sub"></div>
+</header>
+<div class="controls">
+  <button id="zoomOut">Zoom −</button>
+  <button id="zoomIn">Zoom +</button>
+  <button data-days="35">1 Mo</button>
+  <button data-days="95">3 Mo</button>
+  <button data-days="185">6 Mo</button>
+  <button data-days="370">1 Yr</button>
+  <button data-days="0" class="active">All</button>
+  <input id="dateJump" type="date" value="2026-12-18" title="Jump to specific date"/>
+  <button id="jumpBtn">Go to Date</button>
+  <button id="todayBtn">Today</button>
+  <input id="search" type="search" placeholder="Filter version (e.g. 1.00, .2, 28010)..." style="min-width:210px"/>
+  <select id="branch">
+    <option value="all">All Branches</option>
+    <option value="beta-1x">beta-1x</option>
+    <option value="1x">1x</option>
+    <option value="beta-2x">beta-2x</option>
+    <option value="2x">2x</option>
+  </select>
+  <span style="display:inline-flex;gap:4px;">
+    <button class="chip active" data-status="all">All</button>
+    <button class="chip" data-status="prerelease">prerelease</button>
+    <button class="chip" data-status="bugfix">bugfix</button>
+    <button class="chip" data-status="security">security</button>
+    <button class="chip" data-status="end-of-life">end-of-life</button>
+    <button class="chip" data-status="planned">planned</button>
+  </span>
+</div>
+<div class="viewport" id="vp">
+  <div id="canvas"></div>
+</div>
+<div id="detail">Click or hover any bar above to inspect exact Release Date, EOL (End of Bugfixes), EEOL (End of Security Fixes), and update notes.</div>
+
+<script>
+const ITEMS = [{"version": "0.1.1267", "codename": "Stardust", "branch": "beta-1x", "rel": "2026-09-26", "eol": "2026-10-05", "eeol": "2026-10-31", "pre": false, "planned": false, "notes": "Beta 1"}, {"version": "0.1.9739", "codename": "Orion", "branch": "beta-1x", "rel": "2026-10-01", "eol": "2026-11-01", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 2"}, {"version": "0.2.1254", "codename": "Nebula", "branch": "beta-1x", "rel": "2026-10-03", "eol": "2026-11-03", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 3"}, {"version": "0.2.9457", "codename": "Eclipse", "branch": "beta-1x", "rel": "2026-10-05", "eol": "2026-11-05", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 4"}, {"version": "0.3.1342", "codename": "Andromeda", "branch": "beta-1x", "rel": "2026-10-07", "eol": "2026-11-07", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 5"}, {"version": "0.3.9653", "codename": "Hyperion", "branch": "beta-1x", "rel": "2026-10-09", "eol": "2026-11-09", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 6"}, {"version": "0.4.1842", "codename": "Zenith", "branch": "beta-1x", "rel": "2026-10-11", "eol": "2026-11-11", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 7"}, {"version": "0.4.9274", "codename": "Pulsar", "branch": "beta-1x", "rel": "2026-10-13", "eol": "2026-11-13", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 8"}, {"version": "0.5.1568", "codename": "Singularity", "branch": "beta-1x", "rel": "2026-10-16", "eol": "2026-11-16", "eeol": "2026-11-30", "pre": false, "planned": false, "notes": "Beta 9"}, {"version": "0.5.9831", "codename": "Darkstar", "branch": "beta-1x", "rel": "2026-10-19", "eol": "2026-11-19", "eeol": "2026-12-31", "pre": false, "planned": false, "notes": "Beta 10"}, {"version": "0.6.1746", "codename": "Genesis", "branch": "beta-1x", "rel": "2026-10-21", "eol": "2026-11-21", "eeol": "2026-12-31", "pre": false, "planned": false, "notes": "Beta 11"}, {"version": "0.6.9612", "codename": "Astra", "branch": "beta-1x", "rel": "2026-10-24", "eol": "2026-11-24", "eeol": "2026-12-31", "pre": false, "planned": false, "notes": "Beta 12"}, {"version": "0.7.1385", "codename": "Infinity", "branch": "beta-1x", "rel": "2026-10-27", "eol": "2026-11-27", "eeol": "2026-12-31", "pre": false, "planned": false, "notes": "Beta 13"}, {"version": "0.7.9749", "codename": "Quasar", "branch": "beta-1x", "rel": "2026-10-30", "eol": "2026-11-30", "eeol": "2026-12-31", "pre": false, "planned": false, "notes": "Beta 14"}, {"version": "0.8.5648", "codename": "Nebulon", "branch": "beta-1x", "rel": "2026-11-07", "eol": "2026-12-07", "eeol": "2027-01-31", "pre": false, "planned": false, "notes": "Beta 15"}, {"version": "0.9.5167", "codename": "Vortex", "branch": "beta-1x", "rel": "2026-11-07", "eol": "2026-12-07", "eeol": "2027-01-31", "pre": false, "planned": false, "notes": "Beta 16"}, {"version": "1.00.0000", "codename": "Supernova 1", "branch": "1x", "rel": "2026-11-07", "eol": "2026-12-07", "eeol": "2027-01-07", "pre": false, "planned": false, "notes": "Original 1.00 release"}, {"version": "1.00.0000.1", "codename": "Supernova 1.1", "branch": "1x", "rel": "2026-12-07", "eol": "2027-01-07", "eeol": "2027-02-07", "pre": false, "planned": false, "notes": "EOL security update (Update + Notifications)"}, {"version": "1.00.0000.2", "codename": "Supernova 1.2", "branch": "1x", "rel": "2026-12-06", "eol": "2027-01-06", "eeol": "2027-02-06", "pre": false, "planned": false, "notes": "EOL prep update; resets EEOL window"}, {"version": "1.00.0000.3", "codename": "Supernova 1.3", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final updater + Chrome/YouTube update"}, {"version": "1.01.0000", "codename": "Supernova 2", "branch": "1x", "rel": "2026-11-10", "eol": "2026-12-10", "eeol": "2027-01-10", "pre": false, "planned": false, "notes": "Original 1.01 release"}, {"version": "1.01.0000.1", "codename": "Supernova 2.1", "branch": "1x", "rel": "2026-12-10", "eol": "2027-01-10", "eeol": "2027-02-10", "pre": false, "planned": false, "notes": "EOL security update (Update + Notifications)"}, {"version": "1.01.0000.2", "codename": "Supernova 2.2", "branch": "1x", "rel": "2026-12-06", "eol": "2027-01-06", "eeol": "2027-02-06", "pre": false, "planned": false, "notes": "EOL prep update; resets EEOL window"}, {"version": "1.01.0000.3", "codename": "Supernova 2.3", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final updater + Chrome/YouTube update"}, {"version": "1.02.0000", "codename": "Supernova 3", "branch": "1x", "rel": "2026-11-10", "eol": "2026-12-10", "eeol": "2027-01-10", "pre": false, "planned": false, "notes": "Original 1.02 release"}, {"version": "1.02.0000.1", "codename": "Supernova 3.1", "branch": "1x", "rel": "2026-12-10", "eol": "2027-01-10", "eeol": "2027-02-10", "pre": false, "planned": false, "notes": "EOL security update"}, {"version": "1.02.0000.2", "codename": "Supernova 3.2", "branch": "1x", "rel": "2026-12-12", "eol": "2027-01-12", "eeol": "2027-02-12", "pre": false, "planned": false, "notes": "EOL prep update"}, {"version": "1.02.0000.3", "codename": "Supernova 3.3", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final updater + Chrome/YouTube update"}, {"version": "1.02.1000", "codename": "Supernova 4", "branch": "1x", "rel": "2026-11-14", "eol": "2026-12-14", "eeol": "2027-01-14", "pre": false, "planned": false, "notes": "1.02.1000 release"}, {"version": "1.02.1000.1", "codename": "Supernova 4.1", "branch": "1x", "rel": "2026-12-14", "eol": "2027-01-14", "eeol": "2027-02-14", "pre": false, "planned": false, "notes": "EOL security update"}, {"version": "1.02.1000.2", "codename": "Supernova 4.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final Chrome/YouTube + updater"}, {"version": "1.02.2000", "codename": "Supernova 5", "branch": "1x", "rel": "2026-11-14", "eol": "2026-12-14", "eeol": "2027-01-14", "pre": false, "planned": false, "notes": "1.02.2000 release"}, {"version": "1.02.2000.1", "codename": "Supernova 5.1", "branch": "1x", "rel": "2026-12-14", "eol": "2027-01-14", "eeol": "2027-02-14", "pre": false, "planned": false, "notes": "EOL security update"}, {"version": "1.02.2000.2", "codename": "Supernova 5.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final Chrome/YouTube + updater"}, {"version": "1.02.3000", "codename": "Supernova 6", "branch": "1x", "rel": "2026-11-15", "eol": "2026-12-15", "eeol": "2027-01-15", "pre": false, "planned": false, "notes": "1.02.3000 release"}, {"version": "1.02.3000.1", "codename": "Supernova 6.1", "branch": "1x", "rel": "2026-12-15", "eol": "2027-01-15", "eeol": "2027-02-15", "pre": false, "planned": false, "notes": "EOL security update"}, {"version": "1.02.3000.2", "codename": "Supernova 6.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final Chrome/YouTube + updater"}, {"version": "1.02.4000", "codename": "Supernova 7", "branch": "1x", "rel": "2026-11-15", "eol": "2026-12-15", "eeol": "2027-01-15", "pre": false, "planned": false, "notes": "1.02.4000 release"}, {"version": "1.02.4000.1", "codename": "Supernova 7.1", "branch": "1x", "rel": "2026-12-15", "eol": "2027-01-15", "eeol": "2027-02-15", "pre": false, "planned": false, "notes": "EOL security update"}, {"version": "1.02.4000.2", "codename": "Supernova 7.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Final Chrome/YouTube + updater"}, {"version": "1.02.5000 LTS", "codename": "Supernova 8 (LTS)", "branch": "1x", "rel": "2026-11-20", "eol": "2027-11-20", "eeol": "2027-12-20", "pre": false, "planned": false, "notes": "1-year LTS support"}, {"version": "1.02.5000.1", "codename": "Supernova 8.1", "branch": "1x", "rel": "2026-12-06", "eol": "2027-11-20", "eeol": "2027-12-20", "pre": false, "planned": false, "notes": "Security update (LTS)"}, {"version": "1.02.5000.2", "codename": "Supernova 8.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-12-18", "eeol": "2028-01-18", "pre": false, "planned": false, "notes": "Final Chrome/YouTube + updater"}, {"version": "1.03.0000", "codename": "Hypernova 1", "branch": "1x", "rel": "2026-11-20", "eol": "2026-12-20", "eeol": "2027-01-20", "pre": false, "planned": false, "notes": "1.03.0000 release"}, {"version": "1.03.1000", "codename": "Hypernova 2", "branch": "1x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "1.03.1000 release"}, {"version": "1.03.2000", "codename": "Hypernova 3", "branch": "1x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "1.03.2000 release"}, {"version": "1.03.3000", "codename": "Hypernova 4", "branch": "1x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "1.03.3000 release"}, {"version": "1.03.4000", "codename": "Hypernova 5", "branch": "1x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "1.03.4000 release"}, {"version": "1.03.4000.2", "codename": "Hypernova 5.2", "branch": "1x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": false, "planned": false, "notes": "Updated Chrome/YouTube + updater"}, {"version": "1.03.5000 LTS", "codename": "Hypernova 6 (LTS)", "branch": "1x", "rel": "2026-11-21", "eol": "2027-11-21", "eeol": "2027-12-21", "pre": false, "planned": false, "notes": "1-year LTS"}, {"version": "1.03.5000.1 LTS", "codename": "Hypernova 6.1 (LTS)", "branch": "1x", "rel": "2026-12-05", "eol": "2027-12-05", "eeol": "2028-01-05", "pre": false, "planned": false, "notes": "Frozen Dec 2026 Security LTS"}, {"version": "1.03.5000.2 LTS", "codename": "Hypernova 6.2 (LTS)", "branch": "1x", "rel": "2026-12-06", "eol": "2027-12-05", "eeol": "2028-01-05", "pre": false, "planned": false, "notes": "Bugfix LTS + ES2023 Chrome"}, {"version": "2.00.27000", "codename": "Polaris 1", "branch": "beta-2x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "2.00 Beta 1"}, {"version": "2.00.27100", "codename": "Polaris 2", "branch": "beta-2x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "2.00 Beta 2"}, {"version": "2.00.27200", "codename": "Polaris 3", "branch": "beta-2x", "rel": "2026-11-21", "eol": "2026-12-21", "eeol": "2027-01-21", "pre": false, "planned": false, "notes": "2.00 Beta 3"}, {"version": "2.00.27300", "codename": "Polaris 4", "branch": "beta-2x", "rel": "2026-11-22", "eol": "2026-12-22", "eeol": "2027-01-22", "pre": false, "planned": false, "notes": "2.00 Beta 4"}, {"version": "2.00.27400", "codename": "Polaris 5", "branch": "beta-2x", "rel": "2026-11-25", "eol": "2026-12-25", "eeol": "2027-01-25", "pre": false, "planned": false, "notes": "2.00 Beta 5"}, {"version": "2.00.27500", "codename": "Polaris 6", "branch": "beta-2x", "rel": "2026-11-30", "eol": "2026-12-30", "eeol": "2027-01-30", "pre": false, "planned": false, "notes": "2.00 Beta 6"}, {"version": "2.00.27600", "codename": "Polaris 7", "branch": "beta-2x", "rel": "2026-12-06", "eol": "2027-01-31", "eeol": "2027-02-28", "pre": false, "planned": false, "notes": "2.00 Beta 7 (x64 & x86)"}, {"version": "2.00.27600.1", "codename": "Polaris 7.1", "branch": "beta-2x", "rel": "2026-12-07", "eol": "2027-01-31", "eeol": "2027-02-28", "pre": false, "planned": false, "notes": "Beta 7.1 patch"}, {"version": "2.00.27600.2", "codename": "Polaris 7.2", "branch": "beta-2x", "rel": "2026-12-08", "eol": "2027-01-31", "eeol": "2027-02-28", "pre": false, "planned": false, "notes": "Beta 7.2 patch"}, {"version": "2.00.27700", "codename": "Polaris 8", "branch": "beta-2x", "rel": "2026-12-08", "eol": "2027-02-28", "eeol": "2027-03-28", "pre": false, "planned": false, "notes": "2.00 Beta 8 (Live Chrome, 6GB DL)"}, {"version": "2.00.27800", "codename": "Polaris 9", "branch": "beta-2x", "rel": "2026-12-11", "eol": "2027-03-31", "eeol": "2027-04-30", "pre": false, "planned": false, "notes": "2.00 Beta 9 (Pre-release)"}, {"version": "2.00.27900", "codename": "Polaris 10", "branch": "beta-2x", "rel": "2026-12-13", "eol": "2027-04-30", "eeol": "2027-05-31", "pre": false, "planned": false, "notes": "2.00 Final Beta (Intel HDA, 40+ cmds)"}, {"version": "2.00.28000", "codename": "Plasma 1", "branch": "2x", "rel": "2026-12-13", "eol": "2027-01-13", "eeol": "2027-02-13", "pre": false, "planned": false, "notes": "2.00 RTM release"}, {"version": "2.00.28000.1", "codename": "Plasma 1.1", "branch": "2x", "rel": "2026-12-15", "eol": "2027-01-15", "eeol": "2027-02-15", "pre": false, "planned": false, "notes": "30 MB OTA: fonts, Mail.NOSP, cursors"}, {"version": "2.00.28000.2", "codename": "Plasma 1.2", "branch": "2x", "rel": "2026-12-20", "eol": "2027-01-20", "eeol": "2027-02-20", "pre": false, "planned": true, "notes": "Scheduled Sunday update"}, {"version": "2.01.28010 Beta 1", "codename": "Quantum 1", "branch": "beta-2x", "rel": "2026-12-18", "eol": "2027-01-18", "eeol": "2027-02-18", "pre": true, "planned": false, "notes": "Pre-release Beta (Python.NOSP, HexViewer, HashCheck, PerfMonitor)"}, {"version": "2.01 GA (unreleased)", "codename": "Quantum", "branch": "2x", "rel": "2026-12-21", "eol": "2027-01-21", "eeol": "2027-02-21", "pre": false, "planned": true, "notes": "Planned 2.01.28100 GA release"}, {"version": "3.00 (Quarterly)", "codename": "TBA", "branch": "2x", "rel": "2027-03-15", "eol": "2027-04-15", "eeol": "2027-05-15", "pre": false, "planned": true, "notes": "Planned next quarterly major version"}];
+const TODAY = new Date("2026-12-18T00:00:00Z");
+const MIN_D = new Date("2026-09-01T00:00:00Z");
+const MAX_D = new Date("2028-02-01T00:00:00Z");
+const DAY = 86400000;
+const TOTAL_DAYS = (MAX_D - MIN_D) / DAY;
+
+let pxPerDay = 2.1;
+let statusFilter = "all";
+
+const vp = document.getElementById("vp");
+const canvas = document.getElementById("canvas");
+const detail = document.getElementById("detail");
+const searchEl = document.getElementById("search");
+const branchEl = document.getElementById("branch");
+const dateJump = document.getElementById("dateJump");
+const countBadge = document.getElementById("countBadge");
+
+function parseD(s) { return new Date(s + "T00:00:00Z"); }
+function xOf(d) { return ((d - MIN_D) / DAY) * pxPerDay; }
+
+function segmentsFor(it) {
+  const rel = parseD(it.rel), eol = parseD(it.eol), eeol = parseD(it.eeol);
+  const segs = [];
+  if (it.planned) segs.push(["planned", rel, eeol]);
+  else if (it.pre) {
+    segs.push(["prerelease", rel, eol]);
+    segs.push(["planned", eol, eeol]);
+  } else {
+    if (rel < eol) segs.push(["bugfix", rel, eol]);
+    if (eol < eeol) segs.push(["security", eol, eeol]);
+    if (eeol < TODAY) segs.push(["end-of-life", eeol, TODAY]);
+  }
+  return segs;
+}
+
+function currentStatus(it) {
+  if (it.planned) return "planned";
+  if (it.pre) return "prerelease";
+  const eol = parseD(it.eol), eeol = parseD(it.eeol);
+  if (TODAY < eol) return "bugfix";
+  if (TODAY < eeol) return "security";
+  return "end-of-life";
+}
+
+function showDetail(it, st) {
+  detail.innerHTML =
+    `<strong>${it.version}</strong> (${it.codename} • <code>${it.branch}</code>) ` +
+    `<span class="badge ${st}">${st}</span> ` +
+    `<span>Release: <b>${it.rel}</b></span> ` +
+    `<span>EOL (bugfix): <b>${it.eol}</b></span> ` +
+    `<span>EEOL (security): <b>${it.eeol}</b></span> ` +
+    `<span style="color:#94A3B8">${it.notes}</span>`;
+}
+
+function render() {
+  const q = searchEl.value.trim().toLowerCase();
+  const br = branchEl.value;
+  const filtered = ITEMS.filter(it => {
+    if (br !== "all" && it.branch !== br) return false;
+    if (statusFilter !== "all" && currentStatus(it) !== statusFilter) return false;
+    if (q && !(it.version + " " + it.codename + " " + it.notes).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  countBadge.textContent = `${filtered.length} / ${ITEMS.length} versions shown`;
+  const plotW = Math.max(700, TOTAL_DAYS * pxPerDay);
+  canvas.style.width = (215 + plotW) + "px";
+
+  const hdr = document.createElement("div");
+  hdr.className = "timeline-header";
+  hdr.innerHTML = `<div class="label-col">Version</div><div class="plot" style="width:${plotW}px"></div>`;
+  const hPlot = hdr.querySelector(".plot");
+
+  const stepDays = pxPerDay >= 10 ? 7 : (pxPerDay >= 4 ? 14 : 30);
+  for (let d = new Date(MIN_D); d <= MAX_D; d = new Date(d.getTime() + stepDays * DAY)) {
+    const x = xOf(d);
+    const lbl = document.createElement("div");
+    lbl.className = "tick-label";
+    lbl.style.left = x + "px";
+    lbl.textContent = d.toISOString().slice(0, pxPerDay >= 4 ? 10 : 7);
+    hPlot.appendChild(lbl);
+  }
+
+  const frag = document.createDocumentFragment();
+  frag.appendChild(hdr);
+
+  filtered.forEach(it => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const lc = document.createElement("div");
+    lc.className = "label-col";
+    lc.textContent = it.version;
+    const plot = document.createElement("div");
+    plot.className = "plot";
+    plot.style.width = plotW + "px";
+
+    const tl = document.createElement("div");
+    tl.className = "today-line";
+    tl.style.left = xOf(TODAY) + "px";
+    plot.appendChild(tl);
+
+    segmentsFor(it).forEach(([st, d1, d2]) => {
+      const bar = document.createElement("div");
+      bar.className = "bar " + st;
+      const x1 = xOf(d1), w = Math.max(6, xOf(d2) - x1);
+      bar.style.left = x1 + "px";
+      bar.style.width = w + "px";
+      bar.title = `${it.version} (${it.codename}) | ${st} | ${it.rel} -> EOL ${it.eol} -> EEOL ${it.eeol}`;
+      bar.addEventListener("mouseenter", () => showDetail(it, st));
+      bar.addEventListener("click", () => showDetail(it, st));
+      plot.appendChild(bar);
+    });
+
+    row.appendChild(lc);
+    row.appendChild(plot);
+    frag.appendChild(row);
+  });
+
+  canvas.innerHTML = "";
+  canvas.appendChild(frag);
+}
+
+function jumpTo(dateStr) {
+  const d = parseD(dateStr);
+  vp.scrollLeft = Math.max(0, xOf(d) - (vp.clientWidth - 215) / 2);
+}
+
+document.getElementById("zoomIn").onclick = () => { pxPerDay = Math.min(28, pxPerDay * 1.45); render(); jumpTo(dateJump.value); };
+document.getElementById("zoomOut").onclick = () => { pxPerDay = Math.max(1.2, pxPerDay / 1.45); render(); jumpTo(dateJump.value); };
+document.getElementById("jumpBtn").onclick = () => jumpTo(dateJump.value);
+document.getElementById("todayBtn").onclick = () => { dateJump.value = "2026-12-18"; jumpTo("2026-12-18"); };
+document.querySelectorAll("button[data-days]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("button[data-days]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const days = Number(btn.dataset.days);
+    pxPerDay = days === 0 ? Math.max(1.4, (vp.clientWidth - 240) / TOTAL_DAYS) : Math.max(1.4, (vp.clientWidth - 240) / days);
+    render();
+    jumpTo(dateJump.value);
+  };
+});
+document.querySelectorAll(".chip[data-status]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".chip[data-status]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    statusFilter = btn.dataset.status;
+    render();
+  };
+});
+searchEl.oninput = render;
+branchEl.onchange = render;
+vp.addEventListener("wheel", e => {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    pxPerDay = Math.max(1.2, Math.min(28, pxPerDay * (e.deltaY < 0 ? 1.2 : 0.84)));
+    render();
+  }
+}, { passive: false });
+
+pxPerDay = Math.max(1.4, (window.innerWidth - 280) / TOTAL_DAYS);
+render();
+</script>
+</body>
+</html>
