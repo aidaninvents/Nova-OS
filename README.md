@@ -6,7 +6,7 @@ Single Letter logo:
 
 # Nova OS `2.00` (`2x` Release Branch)
 
-**Nova OS `2.00`** (as of **December 15, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 + Intel HD Audio (`HDA`), and native `.NOSP` PIE ELF64/ELF32 applications.
+**Nova OS `2.00`** (as of **December 18, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 + Intel HD Audio (`HDA`), and native `.NOSP` PIE ELF64/ELF32 applications.
 
 > Looking for `2.00` Betas, `1.x`, Pre-`1.x` Betas, or `.NOSP` apps? See **`beta-2x`**, **`1x`**, **`beta-1x`**, and **`nosp-repo`**.
 
