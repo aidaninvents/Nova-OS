@@ -52,7 +52,7 @@
       "name": "Terminal",
       "filename": "Terminal.NOSP",
       "version": "27500.202612p4",
-      "size": "22 KB",
+      "size": "27 KB",
       "description": "Nova Console (open \"appshop.nosp\" - revive, eol, FAT32 & ping)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Terminal.NOSP"
     },
@@ -241,7 +241,7 @@
       "name": "YouTube TV",
       "filename": "YouTubeTV.NOSP",
       "version": "28000.2",
-      "size": "22 KB",
+      "size": "26 KB",
       "description": "PS3/TV Leanback YouTube client pulling live from youtube.com/tv (ELF64)",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/YouTubeTV.NOSP"
     },
@@ -424,6 +424,15 @@
       "size": "17 KB",
       "description": "Processes, live CPU/RAM performance graphs, storage & ping inspector",
       "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/TaskManager.NOSP"
+    },
+    {
+      "id": "handmedown",
+      "name": "H@NDM3DOWN",
+      "filename": "HANDM3DOWN.NOSP",
+      "version": "28040",
+      "size": "17 KB",
+      "description": "Update server interceptor \u2014 pick & switch to any server version (1.00-2.01+)",
+      "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/HANDM3DOWN.NOSP"
     }
   ]
 }
