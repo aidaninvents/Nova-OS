@@ -33,12 +33,17 @@ def fmt_status(dt_str: str, today, is_eeol: bool) -> str:
 def update_readme(path: Path, today=None) -> bool:
     if today is None:
         today = datetime.now(timezone.utc).date()
+    today_long = f"{today.strftime('%B')} {today.day}, {today.year}"
     orig = path.read_text(encoding="utf-8")
     lines = orig.splitlines()
     out = []
     in_table = False
 
     for line in lines:
+        if "(as of **" in line:
+            line = re.sub(r"\(as of \*\*[A-Za-z]+ \d{1,2}, \d{4}\*\*\)", f"(as of **{today_long}**)", line)
+        if line.startswith("## What's New ("):
+            line = re.sub(r"(^## What's New \([^•]+• )[A-Za-z]+ \d{1,2}, \d{4}(\))", rf"\g<1>{today_long}\g<2>", line)
         if line.startswith("<!-- EOL-STATUS-DATE -->"):
             out.append(
                 f"<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`{today.isoformat()}` UTC): "
