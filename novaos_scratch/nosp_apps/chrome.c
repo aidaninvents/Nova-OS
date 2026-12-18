@@ -3131,7 +3131,7 @@ void app_main(const NovaAppApi *api, const char *arg) {
     g_app->use_live_web = true;
     g_app->js_enabled = true;
     g_app->focus_dom_idx = -1;
-    s_copy(g_app->custom_ua, "Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36", sizeof(g_app->custom_ua));
+    s_copy(g_app->custom_ua, "Mozilla/5.0 (Linux; Android; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36", sizeof(g_app->custom_ua));
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
     g_app->url_len = (int)s_len(g_app->url);

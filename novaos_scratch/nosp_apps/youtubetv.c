@@ -1,6 +1,6 @@
 #include "nosp_sdk.h"
 
-#define SHIELD_TV_UA "Mozilla/5.0 (Linux; Android 11; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36"
+#define SHIELD_TV_UA "Mozilla/5.0 (Linux; Android; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36"
 #define YTV_URL      "https://www.youtube.com/tv"
 #define YTV_MAX_TILES 12
 

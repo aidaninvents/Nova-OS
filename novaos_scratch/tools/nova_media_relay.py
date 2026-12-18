@@ -440,13 +440,17 @@ class CdpBrowser:
         self.port = 19225
         self.vw = 928
         self.pending_dl = None
+        self.cur_ua = ""
 
-    def _ensure(self):
+    def _ensure(self, custom_ua: str = ""):
         if self.ws is not None:
-            try:
-                self._cdp("Runtime.evaluate", {"expression": "1"}, timeout=3)
-                return
-            except Exception:
+            if custom_ua == self.cur_ua:
+                try:
+                    self._cdp("Runtime.evaluate", {"expression": "1"}, timeout=3)
+                    return
+                except Exception:
+                    self._reset()
+            else:
                 self._reset()
 
         exe = _find_browser_exe()
@@ -467,7 +471,8 @@ class CdpBrowser:
                 pass
         os.makedirs(prof, exist_ok=True)
         maj = _browser_major_ver(exe)
-        ua = f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{maj}.0.0.0 Safari/537.36"
+        self.cur_ua = custom_ua
+        ua = custom_ua if custom_ua else f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{maj}.0.0.0 Safari/537.36"
         self.proc = subprocess.Popen([
             exe, "--headless=new", "--disable-gpu", "--no-sandbox",
             "--disable-dev-shm-usage", "--no-first-run", "--no-default-browser-check",
@@ -496,31 +501,24 @@ class CdpBrowser:
             raise RuntimeError("CDP did not become ready")
         self.ws = SimpleWS(ws_url)
         self._cdp("Page.enable", {})
-        try:
-            self._cdp("Emulation.setUserAgentOverride", {
-                "userAgent": ua,
-                "acceptLanguage": "en-US,en;q=0.9",
-                "platform": "Win32",
-                "userAgentMetadata": {
-                    "brands": [
-                        {"brand": "Chromium", "version": maj},
-                        {"brand": "Not/A)Brand", "version": "24"},
-                    ],
-                    "fullVersionList": [
-                        {"brand": "Chromium", "version": f"{maj}.0.0.0"},
-                        {"brand": "Not/A)Brand", "version": "24.0.0.0"},
-                    ],
-                    "platform": "Windows",
-                    "platformVersion": "15.0.0",
-                    "architecture": "x86",
-                    "model": "",
-                    "mobile": False,
-                    "bitness": "64",
-                    "wow64": False,
-                },
-            }, timeout=5)
-        except Exception:
-            pass
+        if not custom_ua:
+            try:
+                self._cdp("Emulation.setUserAgentOverride", {
+                    "userAgent": ua,
+                    "acceptLanguage": "en-US,en;q=0.9",
+                    "platform": "Win32",
+                }, timeout=5)
+            except Exception:
+                pass
+        else:
+            try:
+                self._cdp("Emulation.setUserAgentOverride", {
+                    "userAgent": ua,
+                    "acceptLanguage": "en-US,en;q=0.9",
+                    "platform": "Linux armv8l",
+                }, timeout=5)
+            except Exception:
+                pass
         try:
             stealth_js = (
                 "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
@@ -743,15 +741,19 @@ class CdpBrowser:
     def open_url(self, url: str, vw: int = 928, ua: str = "", nocache: bool = False, throttle: str = "none") -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure()
+            self._ensure(ua)
             self.pending_dl = None
             self._cdp("Network.enable", {})
             self._cdp("Network.setCacheDisabled", {"cacheDisabled": bool(nocache)})
             if ua:
-                self._cdp("Network.setUserAgentOverride", {"userAgent": ua})
+                ua_params = {"userAgent": ua, "acceptLanguage": "en-US,en;q=0.9"}
+                if "Android" in ua or "TV" in ua or "SHIELD" in ua:
+                    ua_params["platform"] = "Linux armv8l"
+                self._cdp("Emulation.setUserAgentOverride", ua_params)
             else:
-                self._cdp("Network.setUserAgentOverride", {
-                    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                self._cdp("Emulation.setUserAgentOverride", {
+                    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "platform": "Win32"
                 })
             if throttle == "fast3g":
                 self._cdp("Network.emulateNetworkConditions", {
@@ -811,7 +813,7 @@ class CdpBrowser:
     def click(self, x: int, y: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure()
+            self._ensure(ua)
             self.pending_dl = None
             # Keep y within 720 viewport by temporarily scrolling if needed
             self._cdp("Runtime.evaluate", {"expression": f"window.scrollTo(0, {max(0, y - 240)})"})
@@ -845,7 +847,7 @@ class CdpBrowser:
     def type_text(self, text: str, submit: bool = False, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure()
+            self._ensure(ua)
             js_set = (
                 "(() => { let el = document.activeElement; "
                 "while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; "
@@ -867,7 +869,7 @@ class CdpBrowser:
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
-            self._ensure()
+            self._ensure(ua)
             self._cdp("Runtime.evaluate", {"expression": f"history.go({int(delta)})"})
             time.sleep(0.8)
             return self._capture_nweb(self.vw)
