@@ -1481,6 +1481,26 @@ def main():
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
             {
+                "id": "nova-100-102-its-time-to-update",
+                "target": "1.00,1.00.0000,1.00.0000.1,1.00.0000.2,1.01,1.01.0000,1.01.0000.1,1.01.0000.2,1.02,1.02.0000,1.02.0000.1,1.02.1000,1.02.1000.1,1.02.2000,1.02.2000.1,1.02.3000,1.02.3000.1,1.02.4000,1.02.4000.1,1.02.5000,1.02.5000.1",
+                "type": "eol_warning",
+                "eol_date": "2027-02-18",
+                "title": "Its time to update",
+                "message": "Final .3 (1.00-1.02.0000) & .2 (1.02.1000-5000 w/ new YouTube + Chrome) updates are out. App Shop stays alive during EEOL; once EEOL ends, servers shut off.",
+                "action": "update",
+                "action_label": "Learn more",
+            },
+            {
+                "id": "nova-103-0000-4000-its-time-to-update",
+                "target": "1.03.0000,1.03.1000,1.03.2000,1.03.3000,1.03.4000",
+                "type": "eol_warning",
+                "eol_date": "2026-12-21",
+                "title": "Its time to update",
+                "message": "Nova OS 1.03.0000-1.03.4000 goes out of support in 3 days (Dec 21). Install .2 (new YouTube + Chrome) or upgrade to 1.03.5000.2 LTS / 2.00.",
+                "action": "update",
+                "action_label": "Learn more",
+            },
+            {
                 "id": "nova-28000-1-ota-release",
                 "target": "all",
                 "type": "feature",

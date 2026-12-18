@@ -538,6 +538,7 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
+        else if (strstr(build, ".0000.3") || strstr(build, "00.3"))                { ey = 2027; em = 2;  ed = 18; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strncmp(build, "28000", 5) == 0)                          { ey = 2027; em = 6;  ed = 30; }
@@ -618,6 +619,7 @@ bool state_is_eeol_dead(const NovaState *st) {
     else if (strcmp(b, "1.03.5000.2") == 0 || strcmp(b, "1.03.5000.1") == 0) { ey = 2028; em = 1; ed = 5; }
     else if (strcmp(b, "1.03.5000") == 0) { ey = 2027; em = 12; ed = 21; }
     else if (strncmp(b, "1.02.5000", 9) == 0) { ey = 2027; em = 12; ed = 20; }
+    else if (strstr(b, ".0000.3") || strstr(b, "00.3") || strstr(b, "00.2")) { ey = 2027; em = 2; ed = 18; }
     else if (strncmp(b, "0.1.", 4) == 0 || strncmp(b, "0.2.", 4) == 0 ||
              strncmp(b, "0.3.", 4) == 0 || strncmp(b, "0.4.", 4) == 0) { ey = 2026; em = 11; ed = 30; }
     else if (strncmp(b, "0.5.", 4) == 0 || strncmp(b, "0.6.", 4) == 0 ||

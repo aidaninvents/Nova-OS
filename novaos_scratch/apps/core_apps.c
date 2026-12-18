@@ -2853,8 +2853,8 @@ static bool store_is_closed(char *eol_out, size_t esz, int *dleft_out) {
     int dleft = state_days_to_eol(g_state.build, NULL, eol_dt, sizeof(eol_dt));
     if (eol_out && esz > 0) snprintf(eol_out, esz, "%s", eol_dt);
     if (dleft_out) *dleft_out = dleft;
-    if (state_is_eeol_dead(&g_state)) return true;
-    return (dleft <= 0 && !g_state.appshop_revived);
+    if (state_is_eeol_dead(&g_state)) return !g_state.appshop_revived;
+    return false;
 }
 
 static void store_render(NovaWin *w, int bx, int by, int bw, int bh) {

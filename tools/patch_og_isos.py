@@ -75,6 +75,33 @@ TARGETS = {
             ("1.01.0100",                                 "1.01.0000"),
         ],
     },
+    "1.00.0000.3": {
+        "og_tag": "NovaOS_1.00_Release", "era_b": 0, "is_eol": 1, "eol_day": 413,
+        "ver_short": "1.00.0000.3", "eos_date": "Feb 18, 2027 (Final .3 + New Updater)",
+        "upd_target": "1.03.5000.2 LTS / 2.00 (Final 1.00)",
+        "str_repls": [
+            ("Nova OS 1.00 26Q4 (Build 26110.0000)", "Nova OS 1.00.0000.3 (Final Updater)"),
+            ("NovaOS 1.00 26Q4 (Build 26110.0000)",  "NovaOS 1.00.0000.3 (Final Updater)"),
+            ("NovaOS 1.00 26Q4 Build 26110.0000",    "NovaOS 1.00.0000.3 (Build 26110)"),
+            ("1.00 26Q4 Build 26110.0000",           "1.00.0000.3 Build 26110.3"),
+            ("NovaOS 1.00 26Q4",                     "1.00.0000.3 Final"),
+            ("NovaOS 1.00",                          "1.00.0000.3"),
+        ],
+    },
+    "1.01.0000.3": {
+        "og_tag": "NovaOS_1.01_Release", "era_b": 0, "is_eol": 1, "eol_day": 413,
+        "ver_short": "1.01.0000.3", "eos_date": "Feb 18, 2027 (Final .3 + New Updater)",
+        "upd_target": "1.03.5000.2 LTS / 2.00 (Final 1.01)",
+        "str_repls": [
+            ("Nova OS 1.01.0100 26Q4 (Build 26110.0100)", "Nova OS 1.01.0000.3 (Final Updater)"),
+            ("NovaOS 1.01.0100 26Q4 (Build 26110.0100)",  "NovaOS 1.01.0000.3 (Final Updater)"),
+            ("NovaOS 1.01.0100 26Q4 Build 26110.0100",    "NovaOS 1.01.0000.3 (Build 26110.0103)"),
+            ("1.01.0100 26Q4 Build 26110.0100",           "1.01.0000.3 Build 26110.0103"),
+            ("1.01.0100 26Q4",                            "1.01.0000.3"),
+            ("NovaOS 1.01.0100",                          "1.01.0000.3"),
+            ("1.01.0100",                                 "1.01.0000"),
+        ],
+    },
 }
 
 # Add 1.02x (both base w/ Notifications AND .1 EOL Security Update builds)
@@ -118,6 +145,33 @@ for build, tag, eol_d, eos_str in [
         "upd_target": "1.03.5000.2 LTS (nosp-repo-27500)",
         "str_repls": repls,
     }
+    if build == "1.02.0000":
+        dot3 = "1.02.0000.3"
+        TARGETS[dot3] = {
+            "og_tag": tag, "era_b": 0, "is_eol": 1, "eol_day": 413,
+            "ver_short": dot3, "eos_date": "Feb 18, 2027 (Final .3 + New Updater)",
+            "upd_target": "1.03.5000.2 LTS / 2.00 (Final 1.02.0000)",
+            "str_repls": [
+                ("NovaOS 1.02.0000 26Q4 (Build 26110.0200)", f"NovaOS {dot3} (Final Updater)"),
+                ("NovaOS 1.02.0000 (Build 26110.0100)",      f"NovaOS {dot3} (Final Updater)"),
+                ("NovaOS 1.02.0000",                         f"{dot3}"),
+            ],
+        }
+    else:
+        dot2 = f"{build}.2"
+        TARGETS[dot2] = {
+            "og_tag": tag, "era_b": era_b, "is_eol": 1, "eol_day": 688 if era_b else 413,
+            "ver_short": dot2, "eos_date": "Dec 20, 2027 (Final .2 + YT/Chrome)" if era_b else "Feb 18, 2027 (Final .2 + YT/Chrome)",
+            "upd_target": "1.03.5000.2 LTS / 2.00 (Final 1.02.x)",
+            "include_apps": True,
+            "str_repls": [
+                (f"Nova OS {build} (Build 5000)", f"Nova OS {dot2} (Final YT+Chrome)"),
+                (f"NovaOS {build} (Build 5000)",  f"NovaOS {dot2} (Final YT+Chrome)"),
+                ("NovaOS 1.02.4000 26Q4 (Build 26110.4000)", f"NovaOS {dot2} (Final YT+Chrome)"),
+                ("NovaOS 1.02.4000 (Build 26110.4000)",      f"NovaOS {dot2} (Final YT+Chrome)"),
+                (f"NovaOS {build}", f"{dot2}"),
+            ],
+        }
 
 # Add 1.03x OG Notification builds
 for build, tag, eol_d, eos_str in [
@@ -134,6 +188,18 @@ for build, tag, eol_d, eos_str in [
         "upd_target": "1.03.5000.2 LTS (nosp-repo-27500)",
         "str_repls": [],
     }
+    if build != "1.03.5000":
+        dot2 = f"{build}.2"
+        TARGETS[dot2] = {
+            "og_tag": tag, "era_b": 1, "is_eol": 1, "eol_day": 385,
+            "ver_short": dot2, "eos_date": "Jan 21, 2027 (EEOL + YT/Chrome)",
+            "upd_target": "1.03.5000.2 LTS / 2.00",
+            "include_apps": True,
+            "str_repls": [
+                (f"Nova OS {build}", f"Nova OS {dot2} (YT+Chrome)"),
+                (f"NovaOS {build}",  f"NovaOS {dot2}"),
+            ],
+        }
 
 
 def find_all(data: bytes, sub: bytes):
@@ -586,6 +652,17 @@ def patch_one_target(ver_key: str, spec: dict, iso_cache: Path, out_iso_dir: Pat
         spec["str_repls"],
     )
     shutil.copy2(initrd_tmp, initrd_p)
+
+    # Inject updated Chrome.NOSP & YouTubeTV.NOSP when requested (.2 builds)
+    if spec.get("include_apps"):
+        for app_name in ("Chrome.NOSP", "YouTubeTV.NOSP"):
+            for cand in [
+                Path("/var/tmp/nosp_repo_27500_p2") / app_name,
+                ROOT.parent / "NovaOS_real" / "release_27500" / app_name,
+            ]:
+                if cand.exists():
+                    shutil.copy2(cand, iso_root / app_name)
+                    break
 
     # Rebuild ISO cleanly
     out_iso_dir.mkdir(parents=True, exist_ok=True)
