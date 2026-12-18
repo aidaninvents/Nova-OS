@@ -6,7 +6,7 @@ Single Letter logo:
 
 # Nova OS (`beta-1x` • Pre-`1.x` Beta Archive)
 
-**Nova OS `beta-1x`** (as of **December 15, 2026**) archives the original **Pre-`1.x` Beta** builds (**Beta 1 `0.1.1267`** through **Beta 16 `0.9.5167`**) — preserving their authentic early bare-metal architecture, bootloader, and console/GUI design.
+**Nova OS `beta-1x`** (as of **December 18, 2026**) archives the original **Pre-`1.x` Beta** builds (**Beta 1 `0.1.1267`** through **Beta 16 `0.9.5167`**) — preserving their authentic early bare-metal architecture, bootloader, and console/GUI design.
 
 > Looking for stable `1.x` (`1.00`–`1.03.5000.2`), `2.00` Betas, or `2.00` RTM (`28000`)? Switch to **`1x`**, **`beta-2x`**, or **`2x`**. Apps and `.NOSP` packages live on **`nosp-repo`**.
 
