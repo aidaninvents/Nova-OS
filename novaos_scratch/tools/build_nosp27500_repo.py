@@ -50,6 +50,22 @@ CATALOG_META = [
     ("sysbench",   "NovaBench",       "NovaBench.NOSP",    "27800.202612", "Bare-metal CPU ALU, RAM bandwidth & FAT32 disk benchmark (ELF64)"),
     ("piano",      "Nova Piano",      "NovaPiano.NOSP",    "27800.202612", "14-key interactive AC'97 synthesizer piano (ELF64)"),
     ("mail",       "Nova Mail",       "Mail.NOSP",         "28000.1",      "Gmail & Outlook mail client with Inbox, Sent & Compose (ELF64)"),
+    ("youtubetv",  "YouTube TV",      "YouTubeTV.NOSP",    "28000.2",      "PS3/TV Leanback YouTube client pulling live from youtube.com/tv (ELF64)"),
+    ("weather",    "Weather",         "Weather.NOSP",      "28000.2",      "Live wttr.in weather & city forecast (ELF64)"),
+    ("news",       "Nova News",       "News.NOSP",         "28000.2",      "Bare-metal Nova OS & tech headline reader (ELF64)"),
+    ("blocks",     "Nova Blocks",     "Blocks.NOSP",       "28000.2",      "Classic falling-block puzzle game with AC'97 chimes (ELF64)"),
+    ("pong",       "Nova Pong",       "Pong.NOSP",         "28000.2",      "Classic arcade paddle game vs AI (ELF64)"),
+    ("radio",      "Nova Radio",      "Radio.NOSP",        "28000.2",      "5-station AC'97/HDA synth & ambient radio player (ELF64)"),
+    ("unitsplus",  "Unit Studio",     "UnitsPlus.NOSP",    "28000.2",      "Interactive temperature, length, data & mass converter (ELF64)"),
+    ("stopwatch",  "Stopwatch",       "Stopwatch.NOSP",    "28000.2",      "High-precision stopwatch with lap splits (ELF64)"),
+    ("docviewer",  "DocViewer",       "DocViewer.NOSP",    "28000.2",      "Bare-metal Nova OS guide & Markdown viewer (ELF64)"),
+    ("reversi",    "Nova Reversi",    "Reversi.NOSP",      "28000.2",      "8x8 Othello/Reversi strategy board game vs AI (ELF64)"),
+    ("quicksketch","QuickSketch",     "QuickSketch.NOSP",  "28000.2",      "Interactive color pixel & brush sketch studio (ELF64)"),
+    ("synthbeat",  "SynthBeat",       "SynthBeat.NOSP",    "28000.2",      "8-step 4-track AC'97 drum & synth sequencer (ELF64)"),
+    ("sysdash",    "System Dashboard","SysDash.NOSP",      "28000.2",      "Live uptime, storage, theme & ping dashboard (ELF64)"),
+    ("hexview",    "HexViewer 2.01",  "HexViewer.NOSP",    "28010",        "Bare-metal file hex & ASCII inspector (ELF64)"),
+    ("hashcheck",  "HashCheck 2.01",  "HashCheck.NOSP",    "28010",        "CRC32 file integrity verifier (ELF64)"),
+    ("perfmon",    "PerfMonitor 2.01","PerfMonitor.NOSP",  "28010",        "Live compositor FPS & performance graph (ELF64)"),
 ]
 
 WIFI_FAMILIES = [
@@ -635,7 +651,7 @@ def main():
             "version": ver,
             "size": f"{sz_kb} KB",
             "description": desc,
-            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/{filename}",
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/{filename}",
         })
         print(f"[NOSP275] {filename:20s} ELF={len(elf_bytes):6d} B -> PKG={nosp_path.stat().st_size:6d} B")
 
@@ -761,7 +777,7 @@ def main():
             "kind": "Ethernet" if is_eth else "Wi-Fi",
             "pci_id": f"{vid:04X}:{did:04X}",
             "std": f"{std} ({mbps} Mbps)"[:22],
-            "url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/wifi-drivers/{fname}",
+            "url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/wifi-drivers/{fname}",
         })
 
     (REPO_OUT / "wifi_drivers.json").write_text(
@@ -784,7 +800,7 @@ def main():
         for fn in ("Chrome.NOSP", "Setup.NOSP", "Terminal.NOSP"):
             if (src32_dir / fn).exists():
                 shutil.copy2(src32_dir / fn, pkg32_dir / fn)
-    chrome32_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/packages32/Chrome.NOSP"
+    chrome32_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/packages32/Chrome.NOSP"
 
     # --- Build hosted 24 FPS real NVFR + PCM clip for standalone bare-metal YouTube ---
     yt_dir = REPO_OUT / "yt"
@@ -842,7 +858,7 @@ def main():
     ver_tags = [
         "1.00.0000", "1.00.0000.1", "1.00.0000.2",
         "1.01.0000", "1.01.0000.1", "1.01.0000.2",
-        "1.02.0000", "1.02.0000.1",
+        "1.02.0000", "1.02.0000.1", "1.02.0000.2",
         "1.02.1000", "1.02.1000.1",
         "1.02.2000", "1.02.2000.1",
         "1.02.3000", "1.02.3000.1",
@@ -850,7 +866,7 @@ def main():
         "1.02.5000", "1.02.5000.1",
         "1.03.0000", "1.03.1000", "1.03.2000", "1.03.3000", "1.03.4000", "1.03.5000",
         "1.03.5000.1", "1.03.5000.2",
-        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000.1",
+        "27000", "27100", "27200", "27300", "27400", "27500", "27600", "27600.1", "27600.2", "27700", "27800", "27900", "28000", "28000.1", "28000.2",
     ]
     for btag in ver_tags:
         ksrc = Path("/nonexistent")
@@ -863,16 +879,16 @@ def main():
         if ksrc.exists() and ksrc.stat().st_size > 40000:
             fn = f"novaos_{btag}.elf"
             (kern_dir / fn).write_bytes(ksrc.read_bytes())
-            kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn}"
+            kern_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/{fn}"
         ksrc32 = multi32 / f"novaos32_{btag}.elf"
         if not ksrc32.exists() and btag in og_tags and (og_dir / f"novaos_{btag}.elf").exists():
             ksrc32 = og_dir / f"novaos_{btag}.elf"
         if ksrc32.exists() and ksrc32.stat().st_size > 40000:
             fn32 = f"novaos32_{btag}.elf"
             (kern_dir / fn32).write_bytes(ksrc32.read_bytes())
-            kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/{fn32}"
-    k279_url = kern_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27900.elf")
-    k279_url32 = kern32_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27900.elf")
+            kern32_urls[btag] = f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/{fn32}"
+    k279_url = kern_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27900.elf")
+    k279_url32 = kern32_urls.get("27900", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27900.elf")
     k2801_url = kern_urls.get("28000.1", k279_url)
     k2801_url32 = kern32_urls.get("28000.1", k279_url32)
 
@@ -885,21 +901,29 @@ def main():
     rel_dir_up = ROOT.parent / "release_27500"
     if rel_dir_up.exists():
         shutil.copy2(upd1_bin, rel_dir_up / "NovaOS-2.00.1-Update.bin")
-    upd1_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/NovaOS-2.00.1-Update.bin"
+    upd1_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.1-Update.bin"
     print(f"[OTA .1] Built {upd1_bin.name} ({upd1_bin.stat().st_size // (1024*1024)} MB)")
 
-    k278_url = kern_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27800.elf")
-    k278_url32 = kern32_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27800.elf")
-    k277_url = kern_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27700.elf")
-    k277_url32 = kern32_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27700.elf")
-    k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.elf")
-    k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.elf")
-    k2761_url = kern_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.1.elf")
-    k2761_url32 = kern32_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.1.elf")
-    k2762_url = kern_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27600.2.elf")
-    k2762_url32 = kern32_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos32_27600.2.elf")
-    k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_27500.elf")
-    k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/kernels/novaos_1.03.5000.2.elf")
+    upd2_bin = REPO_OUT / "NovaOS-2.00.2-Update.bin"
+    ytv_nosp = REPO_OUT / "YouTubeTV.NOSP"
+    ytv_bytes = ytv_nosp.read_bytes() if ytv_nosp.exists() else b"NOSP275\x00"
+    upd2_bin.write_bytes(ytv_bytes)
+    if rel_dir_up.exists():
+        shutil.copy2(upd2_bin, rel_dir_up / "NovaOS-2.00.2-Update.bin")
+    upd2_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/NovaOS-2.00.2-Update.bin"
+
+    k278_url = kern_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27800.elf")
+    k278_url32 = kern32_urls.get("27800", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27800.elf")
+    k277_url = kern_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27700.elf")
+    k277_url32 = kern32_urls.get("27700", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27700.elf")
+    k276_url = kern_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27600.elf")
+    k276_url32 = kern32_urls.get("27600", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27600.elf")
+    k2761_url = kern_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27600.1.elf")
+    k2761_url32 = kern32_urls.get("27600.1", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27600.1.elf")
+    k2762_url = kern_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27600.2.elf")
+    k2762_url32 = kern32_urls.get("27600.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos32_27600.2.elf")
+    k275_url = kern_urls.get("27500", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_27500.elf")
+    k103_url = kern_urls.get("1.03.5000.2", "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/kernels/novaos_1.03.5000.2.elf")
     k103_url32 = kern32_urls.get("1.03.5000.2", k277_url32)
 
     # --- Monthly Security Updates + Multi-Beta Selector + Beta Opt-Out .1/.2 Keep-Current + EOL ---
@@ -911,26 +935,63 @@ def main():
 
     upd_dir = REPO_OUT / "updates"
     upd_dir.mkdir(parents=True, exist_ok=True)
-    chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/Chrome.NOSP"
+    chrome_url = "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/Chrome.NOSP"
     updates = [
+        *([{
+            "package_id": "UT28000-2",
+            "target_build": "28000.1",
+            "beta_target": "",
+            "next_build": "28000.2",
+            "min_apply_date": "2026-12-20",
+            "title": "Nova OS 2.00.2 Update (Dec 20, 2026): 10 New Bare-Metal Apps + YouTube TV (PS3 Leanback)",
+            "security_month": "2026-12-P13",
+            "channel": "MR",
+            "eol_soon": is_eol_soon("2027-01-20"),
+            "eol_date": "2027-01-20",
+            "notes": "Adds 10 new native .NOSP apps: YouTubeTV (PS3/TV UI from youtube.com/tv), Weather, Nova News, Nova Blocks, Nova Pong, Nova Radio, Unit Studio, Stopwatch, DocViewer, and Nova Reversi.",
+            "nosp_filename": "YouTubeTV.NOSP",
+            "nosp_url": upd2_url,
+            "nosp_url_x86": upd2_url,
+            "kernel_url": kern_urls.get("28000.2", k2801_url),
+            "kernel_url_x86": kern32_urls.get("28000.2", k2801_url32),
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-2.json",
+        }] if today >= _date(2026, 12, 20) else []),
         {
             "package_id": "UT28000-1",
-            "target_build": "27900",
-            "beta_target": "28000.1",
-            "title": "Nova OS 2.00.1 Update (30.0 MB — Dec 20, 2026): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
+            "target_build": "28000",
+            "beta_target": "",
+            "next_build": "28000.1",
+            "title": "Nova OS 2.00.1 Update (30.0 MB): Extra Fonts, Mail.NOSP (Gmail/Outlook), Dynamic Cursors & Progress Bar",
             "security_month": "2026-12-P12",
             "channel": "MR",
             "eol_soon": is_eol_soon("2027-06-30"),
             "eol_date": "2027-06-30",
             "size_bytes": 31457280,
             "size_label": "30.0 MB",
-            "notes": "30.0 MB weekly .1 feature & security release: extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
+            "notes": "30.0 MB weekly .1 feature & security release for Nova OS 2.00 (28000): extra font sizes, MB/GB download progress bar, I-beam/Hand/Loading cursors, non-freezing app launch, and Gmail/Outlook Mail.NOSP.",
             "nosp_filename": "Mail.NOSP",
             "nosp_url": upd1_url,
             "nosp_url_x86": upd1_url,
             "kernel_url": k2801_url,
             "kernel_url_x86": k2801_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT28000-1.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-1.json",
+        },
+        {
+            "package_id": "UT28000-RTM",
+            "target_build": "27900",
+            "beta_target": "28000",
+            "title": "Upgrade to Nova OS 2.00 RTM (Build 28000)",
+            "security_month": "2026-12-P12",
+            "channel": "SR",
+            "eol_soon": is_eol_soon("2027-06-30"),
+            "eol_date": "2027-06-30",
+            "notes": "Official Nova OS 2.00 RTM release (Build 28000): Intel HD Audio, HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, setup.exe & .deb launcher.",
+            "nosp_filename": "Mail.NOSP",
+            "nosp_url": chrome_url,
+            "nosp_url_x86": chrome32_url,
+            "kernel_url": kern_urls.get("28000", k2801_url),
+            "kernel_url_x86": kern32_urls.get("28000", k2801_url32),
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT28000-RTM.json",
         },
         {
             "package_id": "UT27900-FINAL",
@@ -947,7 +1008,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k279_url,
             "kernel_url_x86": k279_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27900-FINAL.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27900-FINAL.json",
         },
         {
             "package_id": "UT27800-FINAL",
@@ -964,7 +1025,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k278_url,
             "kernel_url_x86": k278_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27800-FINAL.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27800-FINAL.json",
         },
         {
             "package_id": "UT27700-BETA8",
@@ -981,7 +1042,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k277_url,
             "kernel_url_x86": k277_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27700-BETA8.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27700-BETA8.json",
         },
         {
             "package_id": "UT27600-BETA7",
@@ -998,7 +1059,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k276_url,
             "kernel_url_x86": k276_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-BETA7.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27600-BETA7.json",
         },
         {
             "package_id": "UT27600-DOT2",
@@ -1015,7 +1076,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k2762_url,
             "kernel_url_x86": k2762_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT2.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27600-DOT2.json",
         },
         {
             "package_id": "UT27600-DOT1",
@@ -1032,7 +1093,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k2762_url,
             "kernel_url_x86": k2762_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27600-DOT1.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27600-DOT1.json",
         },
         {
             "package_id": "UT27500-DOT1",
@@ -1046,7 +1107,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": k275_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-DOT1.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27500-DOT1.json",
         },
         {
             "package_id": "UT27500-202612-P5",
@@ -1061,7 +1122,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27500", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27500-202612-P5.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27500-202612-P5.json",
         },
         {
             "package_id": "UT27400-BETA5",
@@ -1076,7 +1137,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27400", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27400-BETA5.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27400-BETA5.json",
         },
         {
             "package_id": "UT27300-BETA4",
@@ -1091,7 +1152,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27300", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27300-BETA4.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27300-BETA4.json",
         },
         {
             "package_id": "UT27200-BETA3",
@@ -1106,7 +1167,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27200", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27200-BETA3.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27200-BETA3.json",
         },
         {
             "package_id": "UT27100-BETA2",
@@ -1121,7 +1182,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": kern_urls.get("27100", k275_url),
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27100-BETA2.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27100-BETA2.json",
         },
         {
             "package_id": "UT27000-BETA1",
@@ -1136,7 +1197,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": k275_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT27000-BETA1.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT27000-BETA1.json",
         },
         {
             "package_id": "UT10350002-202612-P5",
@@ -1150,7 +1211,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": k103_url,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350002-202612-P5.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT10350002-202612-P5.json",
         },
         {
             "package_id": "UT10350001-202612-P5",
@@ -1166,7 +1227,7 @@ def main():
             "nosp_url_x86": chrome32_url,
             "kernel_url": k103_url,
             "kernel_url_x86": k103_url32,
-            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/UT10350001-202612-P5.json",
+            "download_url": "https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/UT10350001-202612-P5.json",
         },
     ]
 
@@ -1196,7 +1257,7 @@ def main():
                 "nosp_url_x86": chrome32_url,
                 "kernel_url": k276_url,
                 "kernel_url_x86": k276_url32,
-                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
             })
 
     # Legacy 1.00 - 1.02.5000 -> .1 Final EOL Security Updates (STRICTLY gated via min_apply_date == eol_d!)
@@ -1231,7 +1292,7 @@ def main():
             "nosp_url": "",
             "kernel_url": kern_urls.get(kern_tag, k103_url),
             "kernel_url_x86": kern32_urls.get(kern_tag, k103_url32),
-            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
         })
 
     # Prepared Pre-EOL .2 Bugfix / Security Updates for 1.00 and 1.01 (almost at EOL Dec 7 & Dec 10)
@@ -1254,7 +1315,7 @@ def main():
             "nosp_filename": "",
             "nosp_url": "",
             "kernel_url": kern_urls.get(dst_b, kern_urls.get("1.00.0000.2" if dst_b.startswith("1.00") else "1.01.0000.2", k103_url)),
-            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
         })
 
     # OG-ISO Notifications Kernel Updates for 1.02x & 1.03x (keeps authentic OG UI + adds Notifications!)
@@ -1280,7 +1341,7 @@ def main():
                 "nosp_filename": "",
                 "nosp_url": "",
                 "kernel_url": kern_urls[og_v],
-                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+                "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
             })
 
     # Upgrade path from 1.03 / 1.03.0000..1.03.5000 & .1 builds -> 1.03.5000.2 Bugfix LTS + Upgraded Chrome
@@ -1303,7 +1364,7 @@ def main():
             "nosp_filename": "Chrome.NOSP",
             "nosp_url": chrome_url,
             "kernel_url": k103_url,
-            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
         })
 
     installable_specs = [
@@ -1346,7 +1407,8 @@ def main():
         ("27800",       "27800 (2.00 Beta 9)",        "2027-03-31", True),
         ("27900",       "27900 (2.00 Final Beta)",    "2027-04-30", True),
         ("28000",       "28000 (2.00 RTM)",           "2027-06-30", True),
-        ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-06-30", True),
+        ("28000.1",     "28000.1 (2.00.1 Security & Mail)", "2027-01-15", True),
+        *([("28000.2",    "28000.2 (2.00.2 10 New Apps + YouTubeTV)", "2027-01-20", True)] if today >= _date(2026, 12, 20) else []),
     ]
     installable_versions = []
     for ver, lbl, eol_d, has_nosp in installable_specs:
@@ -1364,7 +1426,7 @@ def main():
             "nosp_url_x86": upd1_url if ver == "28000.1" else (chrome32_url if has_nosp else ""),
             "kernel_url": kern_urls.get(ver, k2801_url if ver in ("28000", "28000.1") else (k279_url if ver == "27900" else (k278_url if ver == "27800" else (k277_url if ver.startswith("27") else k103_url)))),
             "kernel_url_x86": kern32_urls.get(ver, k2801_url32 if ver in ("28000", "28000.1") else (k279_url32 if ver == "27900" else (k278_url32 if ver == "27800" else (k277_url32 if ver.startswith("27") else k103_url32)))),
-            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo-27500/updates/{pkg_id}.json",
+            "download_url": f"https://raw.githubusercontent.com/aidaninvents/Nova-OS/nosp-repo/updates/{pkg_id}.json",
         }
         installable_versions.append(entry)
         (upd_dir / f"{pkg_id}.json").write_text(json.dumps(entry, indent=2))
@@ -1372,13 +1434,13 @@ def main():
     for u in updates:
         (upd_dir / f"{u['package_id']}.json").write_text(json.dumps(u, indent=2))
     supported_list = [
-        "28000.1", "28000", "27900", "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
+        "28000.2", "28000.1", "28000", "27900", "27800", "27700", "27600.2", "27600.1", "27600", "27500.1", "27500.2",
         "27500", "27400", "27300", "27200", "27100", "27000",
         "1.03.5000.2", "1.03.5000.1", "1.03.5000", "1.03.4000", "1.03.3000", "1.03.2000", "1.03.1000", "1.03.0000", "1.03",
         "1.02.5000", "1.02.4000", "1.02.3000", "1.02.2000", "1.02.1000", "1.02.0000", "1.02",
         "1.01.5000", "1.01.0000", "1.01", "1.00.5000", "1.00.0000", "1.00",
         "1.00.0000.1", "1.00.0000.2", "1.01.0000.1", "1.01.0000.2",
-        "1.02.0000.1", "1.02.1000.1", "1.02.2000.1",
+        "1.02.0000.1", "1.02.0000.2", "1.02.1000.1", "1.02.2000.1",
         "1.02.3000.1", "1.02.4000.1", "1.02.5000.1",
     ]
     (REPO_OUT / "updates.json").write_text(json.dumps({
@@ -1422,6 +1484,26 @@ def main():
         "server_time": f"{today.isoformat()}T19:00:00Z",
         "notifications": [
             {
+                "id": "nova-100-102-its-time-to-update",
+                "target": "1.00,1.00.0000,1.00.0000.1,1.00.0000.2,1.01,1.01.0000,1.01.0000.1,1.01.0000.2,1.02,1.02.0000,1.02.0000.1,1.02.1000,1.02.1000.1,1.02.2000,1.02.2000.1,1.02.3000,1.02.3000.1,1.02.4000,1.02.4000.1,1.02.5000,1.02.5000.1",
+                "type": "eol_warning",
+                "eol_date": "2027-02-18",
+                "title": "Its time to update",
+                "message": "Final .3 (1.00-1.02.0000) & .2 (1.02.1000-5000 w/ new YouTube + Chrome) updates are out. App Shop stays alive during EEOL; once EEOL ends, servers shut off.",
+                "action": "update",
+                "action_label": "Learn more",
+            },
+            {
+                "id": "nova-103-0000-4000-its-time-to-update",
+                "target": "1.03.0000,1.03.1000,1.03.2000,1.03.3000,1.03.4000",
+                "type": "eol_warning",
+                "eol_date": "2026-12-21",
+                "title": "Its time to update",
+                "message": "Nova OS 1.03.0000-1.03.4000 goes out of support in 3 days (Dec 21). Install .2 (new YouTube + Chrome) or upgrade to 1.03.5000.2 LTS / 2.00.",
+                "action": "update",
+                "action_label": "Learn more",
+            },
+            {
                 "id": "nova-28000-1-ota-release",
                 "target": "all",
                 "type": "feature",
@@ -1434,8 +1516,8 @@ def main():
                 "id": "nova-27900-final-beta-release",
                 "target": "all",
                 "type": "feature",
-                "title": "Nova OS 2.00 Final Beta (Build 27900) Is Here",
-                "message": "Intel HD Audio + HP 15-fd0xxx 2024 support, 40+ Terminal commands, Nova Mail, dynamic cursors, NovaServer.exe, setup.exe & .deb launcher.",
+                "title": "Nova OS 2.00 (Build 28000) Released Today",
+                "message": "Nova OS 2.00 RTM is here with Intel HDA + HP 15-fd0xxx support, 40+ Terminal commands, Nova Mail, dynamic cursors, and 2.00.1 OTA readiness.",
                 "action": "update",
                 "action_label": "Update Now?",
             },

@@ -59,6 +59,16 @@ static const NovaAppDef g_apps[] = {
     {"sysbench",    "NovaBench",      "NovaBench.NOSP", false},
     {"piano",       "Nova Piano",     "NovaPiano.NOSP", false},
     {"mail",        "Nova Mail",      "Mail.NOSP", false},
+    {"youtubetv",   "YouTube TV",     "YouTubeTV.NOSP", false},
+    {"weather",     "Weather",        "Weather.NOSP", false},
+    {"news",        "Nova News",      "News.NOSP", false},
+    {"blocks",      "Nova Blocks",    "Blocks.NOSP", false},
+    {"pong",        "Nova Pong",      "Pong.NOSP", false},
+    {"radio",       "Nova Radio",     "Radio.NOSP", false},
+    {"unitsplus",   "Unit Studio",    "UnitsPlus.NOSP", false},
+    {"stopwatch",   "Stopwatch",      "Stopwatch.NOSP", false},
+    {"docviewer",   "DocViewer",      "DocViewer.NOSP", false},
+    {"reversi",     "Nova Reversi",   "Reversi.NOSP", false},
 };
 
 const NovaAppDef *state_all_apps(int *count_out) {
@@ -160,7 +170,17 @@ void state_defaults(NovaState *st, const char *iso_lang) {
     snprintf(st->installed_apps[15], 32, "sysbench");
     snprintf(st->installed_apps[16], 32, "piano");
     snprintf(st->installed_apps[17], 32, "mail");
-    st->installed_count = 18;
+    snprintf(st->installed_apps[18], 32, "youtubetv");
+    snprintf(st->installed_apps[19], 32, "weather");
+    snprintf(st->installed_apps[20], 32, "news");
+    snprintf(st->installed_apps[21], 32, "blocks");
+    snprintf(st->installed_apps[22], 32, "pong");
+    snprintf(st->installed_apps[23], 32, "radio");
+    snprintf(st->installed_apps[24], 32, "unitsplus");
+    snprintf(st->installed_apps[25], 32, "stopwatch");
+    snprintf(st->installed_apps[26], 32, "docviewer");
+    snprintf(st->installed_apps[27], 32, "reversi");
+    st->installed_count = 28;
 #endif
 }
 
@@ -518,8 +538,12 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
         else if (strcmp(build, "1.02.5000.1") == 0)                                { ey = 2027; em = 12; ed = 20; }
         else if (strcmp(build, "1.03.5000") == 0)                                  { ey = 2027; em = 11; ed = 21; }
         else if (strcmp(build, "1.02.5000") == 0)                                  { ey = 2027; em = 11; ed = 20; }
+        else if (strstr(build, ".0000.3") || strstr(build, "00.3"))                { ey = 2027; em = 2;  ed = 18; }
         else if (strstr(build, ".0000.2") || strstr(build, "00.2"))                { ey = 2027; em = 1;  ed = 31; }
         else if (strstr(build, ".0000.1") || strstr(build, "00.1"))                { ey = 2027; em = 1;  ed = 31; }
+        else if (strncmp(build, "28100", 5) == 0)                          { ey = 2027; em = 1;  ed = 21; }
+        else if (strncmp(build, "28010", 5) == 0)                          { ey = 2027; em = 1;  ed = 18; }
+        else if (strncmp(build, "28000", 5) == 0)                          { ey = 2027; em = 6;  ed = 30; }
         else if (strncmp(build, "27900", 5) == 0)                          { ey = 2027; em = 4;  ed = 30; }
         else if (strcmp(build, "27800") == 0 || strcmp(build, "27800.1") == 0 ||
                  strcmp(build, "27800.2") == 0)                             { ey = 2027; em = 3;  ed = 31; }
@@ -548,7 +572,23 @@ int state_days_to_eol(const char *build, const char *override_eol_date, char *eo
     return civil_days(ey, em, ed) - civil_days(cy, cm, cd);
 }
 
+bool state_build_allows_custom_server(const char *b) {
+    if (!b || !*b) return false;
+    static const char *const allowed[] = {
+        "1.00", "1.00.0000", "1.00.0000.1", "1.00.0000.2",
+        "1.01", "1.01.0000", "1.01.0000.1", "1.01.0000.2",
+        "1.02.0000", "1.02.0000.1", "1.02.0000.2",
+        "1.02.1000", "1.02.2000", "1.02.3000", "1.02.4000", "1.02.5000",
+        "1.02.1000.1", "1.02.2000.1", "1.02.3000.1", "1.02.4000.1", "1.02.5000.1"
+    };
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+        if (strcmp(b, allowed[i]) == 0) return true;
+    }
+    return false;
+}
+
 bool state_has_custom_server(char *url_out, size_t usz) {
+    if (!state_build_allows_custom_server(g_state.build)) return false;
     uint8_t *d = NULL; size_t sz = 0;
     if (!vfs_read_file("C:\\SYSTEM\\CUSTOM_SERVER.INI", &d, &sz) || !d || sz == 0) {
         if (d) free(d);
@@ -569,15 +609,21 @@ bool state_has_custom_server(char *url_out, size_t usz) {
 bool state_is_eeol_dead(const NovaState *st) {
     if (!st || !st->build[0]) return false;
     char srv[128];
-    if (state_has_custom_server(srv, sizeof(srv))) return false; /* Kept alive by custom NovaServer.exe */
+    if (state_build_allows_custom_server(st->build) && state_has_custom_server(srv, sizeof(srv))) {
+        return false; /* Kept alive by custom NovaServer.exe */
+    }
     int ey = 2027, em = 12, ed = 31;
     const char *b = st->build;
-    if (strncmp(b, "27900", 5) == 0) { ey = 2027; em = 4; ed = 30; }
+    if (strncmp(b, "28100", 5) == 0) { ey = 2027; em = 2; ed = 21; }
+    else if (strncmp(b, "28010", 5) == 0) { ey = 2027; em = 2; ed = 18; }
+    else if (strncmp(b, "28000", 5) == 0) { ey = 2027; em = 6; ed = 30; }
+    else if (strncmp(b, "27900", 5) == 0) { ey = 2027; em = 4; ed = 30; }
     else if (strncmp(b, "27800", 5) == 0) { ey = 2027; em = 3; ed = 31; }
     else if (strncmp(b, "27700", 5) == 0) { ey = 2027; em = 2; ed = 28; }
     else if (strcmp(b, "1.03.5000.2") == 0 || strcmp(b, "1.03.5000.1") == 0) { ey = 2028; em = 1; ed = 5; }
     else if (strcmp(b, "1.03.5000") == 0) { ey = 2027; em = 12; ed = 21; }
     else if (strncmp(b, "1.02.5000", 9) == 0) { ey = 2027; em = 12; ed = 20; }
+    else if (strstr(b, ".0000.3") || strstr(b, "00.3") || strstr(b, "00.2")) { ey = 2027; em = 2; ed = 18; }
     else if (strncmp(b, "0.1.", 4) == 0 || strncmp(b, "0.2.", 4) == 0 ||
              strncmp(b, "0.3.", 4) == 0 || strncmp(b, "0.4.", 4) == 0) { ey = 2026; em = 11; ed = 30; }
     else if (strncmp(b, "0.5.", 4) == 0 || strncmp(b, "0.6.", 4) == 0 ||
