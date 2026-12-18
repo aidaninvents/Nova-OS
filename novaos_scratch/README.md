@@ -6,7 +6,7 @@ Single Letter logo:
 
 # Nova OS (`beta-2x` • `2.00` Beta Builds `27000`–`27900`)
 
-**Nova OS `beta-2x`** (as of **December 15, 2026**) hosts all **`2.00` Beta** builds (**Beta 1 `27000`** through **Final Beta 10 `27900`**), leading up to **Nova OS 2.00 RTM (`28000`)** on **`2x`**.
+**Nova OS `beta-2x`** (as of **December 18, 2026**) hosts all **`2.00` Beta** builds (**Beta 1 `27000`** through **Final Beta 10 `27900`**), leading up to **Nova OS 2.00 RTM (`28000`)** on **`2x`**.
 
 > Looking for **Nova OS 2.00 RTM (`28000`)**? Switch to **`2x`**. Looking for `1.x` or Pre-`1.x`? Switch to **`1x`** or **`beta-1x`**. All `.NOSP` apps & packages live on **`nosp-repo`**.
 
