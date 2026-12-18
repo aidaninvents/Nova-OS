@@ -46,12 +46,6 @@ typedef struct {
 } DomNode;
 
 typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
-
-typedef struct {
     char      video_id[20];
     char      title[120];
     char      channel[64];
@@ -61,22 +55,10 @@ typedef struct {
 } YtVideo;
 
 typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
-
-typedef struct {
     int       y, h;
     uint32_t *argb;
     int       img_w, img_h;
 } WebTile;
-
-typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
 
 typedef struct {
     int     x, y, w, h;
@@ -84,12 +66,6 @@ typedef struct {
     char    label[84];
     char    href[240];
 } WebHit;
-
-typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
 
 typedef struct {
     bool    active;
@@ -117,12 +93,6 @@ enum DomKind {
     DOM_YT_CARD,
     DOM_YT_PLAYER
 };
-
-typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
 
 typedef struct {
     bool      active;
@@ -156,12 +126,6 @@ typedef struct {
     size_t    pcm_frames;
     int       pcm_secs;
 } YtPlayer;
-
-typedef struct {
-    char url[320];
-    char title[48];
-    int  scroll;
-} ChromeTab;
 
 typedef struct {
     char     url[320];
