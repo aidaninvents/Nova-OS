@@ -888,6 +888,7 @@ class CdpBrowser:
             return self._capture_nweb(self.vw)
 
     def _bg_capture_loop(self, vw: int):
+        from PIL import Image
         while self.ws is not None and (time.time() - self._frame_ts) < 5.0:
             try:
                 with self.lock:
@@ -917,7 +918,7 @@ class CdpBrowser:
             t = threading.Thread(target=self._bg_capture_loop, args=(vw,), daemon=True)
             self._frame_thread = t
             t.start()
-            for _ in range(30):
+            for _ in range(80):
                 if self._frame_jpg:
                     break
                 time.sleep(0.05)
