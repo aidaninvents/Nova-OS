@@ -46,9 +46,9 @@ def update_readme(path: Path, today=None) -> bool:
             )
             continue
 
-        if line.startswith("| Version | Name | Codename | Release Date | End of Support"):
+        if line.startswith("| Version | Name | Codename | Release Date | End of "):
             in_table = True
-            out.append("| Version | Name | Codename | Release Date | End of Support (EOL) | EOL Status | Extended EOS (EEOL) | EEOL Status |")
+            out.append(line)
             continue
 
         if in_table and line.startswith("| ---"):
