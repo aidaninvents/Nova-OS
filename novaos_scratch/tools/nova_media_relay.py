@@ -918,6 +918,28 @@ class CdpBrowser:
             time.sleep(0.015)
         self._frame_thread = None
 
+    def get_yt_pcm(self, secs: int = 4) -> bytes:
+        with self.lock:
+            if self.ws is None:
+                return b""
+            res = self._cdp(
+                "Runtime.evaluate",
+                {
+                    "expression": "(() => { const v=document.querySelector('video'); const u=location.href; const m=u.match(/[?&]v=([A-Za-z0-9_-]{6,})/); return {vid: m?m[1]:'', t: (v && !v.paused && v.readyState >= 2) ? Math.floor(v.currentTime) : -1}; })()",
+                    "returnByValue": True,
+                },
+                timeout=2,
+            )
+        val = res.get("result", {}).get("value") or {}
+        vid = val.get("vid", "")
+        t = int(val.get("t", -1))
+        if not vid or t < 0:
+            return b""
+        # Prefetch next slice in background so audio never stalls
+        nxt = t + secs
+        threading.Thread(target=extract_pcm_slice, args=(vid, nxt, secs), daemon=True).start()
+        return extract_pcm_slice(vid, t, secs)
+
     def capture_frame_jpg(self, vw: int = 464) -> bytes:
         self._frame_ts = time.time()
         if self._frame_thread is None or not self._frame_thread.is_alive():
@@ -1075,6 +1097,18 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                     self.send_error(502, "Empty frame")
             except Exception as e:
                 self.send_error(502, str(e))
+            return
+
+        if pr.path == "/web_yt_pcm":
+            secs = max(1, min(8, int(qs.get("secs", ["4"])[0])))
+            try:
+                pcm = _CDP.get_yt_pcm(secs=secs)
+                if pcm:
+                    self._send(200, "application/octet-stream", pcm)
+                else:
+                    self._send(204, "application/octet-stream", b"")
+            except Exception:
+                self._send(204, "application/octet-stream", b"")
             return
 
         if pr.path == "/web_key":

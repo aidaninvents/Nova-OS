@@ -15,6 +15,7 @@ typedef struct {
     bool     loading;
     bool     stream_on;
     uint64_t last_frame_ms;
+    uint64_t last_audio_ms;
     uint64_t fps_tick_ms;
     int      frame_cnt;
     int      fps_disp;
@@ -203,6 +204,16 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     if (y->live_ok && y->stream_on && (now - y->last_frame_ms >= 16ULL)) {
         y->last_frame_ms = now;
         ytv_poll_frame(y, vw, vh);
+        if (g_api->audio_play_fn && (now - y->last_audio_ms >= 3900ULL)) {
+            y->last_audio_ms = now;
+            uint8_t *pcm = NULL; size_t plen = 0; int ast = 0; char aerr[64];
+            if (g_api->http_get_fn("http://10.0.2.2:8095/web_yt_pcm?secs=4", &pcm, &plen, &ast, aerr, sizeof(aerr)) && pcm) {
+                if (ast == 200 && plen >= 1024) {
+                    g_api->audio_play_fn((const int16_t *)pcm, plen / 2, 22050, 1);
+                }
+                g_api->free_fn(pcm);
+            }
+        }
         if (now - y->fps_tick_ms >= 1000ULL) {
             y->fps_disp = y->frame_cnt;
             y->frame_cnt = 0;
