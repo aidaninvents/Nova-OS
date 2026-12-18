@@ -882,13 +882,26 @@ class CdpBrowser:
                 time.sleep(0.9)
             return self._capture_nweb(self.vw)
 
-    def capture_frame_jpg(self, vw: int = 928) -> bytes:
+    def capture_frame_jpg(self, vw: int = 480) -> bytes:
         with self.lock:
-            self.vw = max(400, min(1024, int(vw)))
             self._ensure(self.cur_ua)
-            shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 68}, timeout=8)
+            shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 52}, timeout=8)
             b64 = shot.get("data", "")
-            return base64.b64decode(b64) if b64 else b""
+            if not b64:
+                return b""
+            raw = base64.b64decode(b64)
+            if vw < self.vw:
+                try:
+                    im = Image.open(io.BytesIO(raw)).convert("RGB")
+                    tw = max(320, min(self.vw, int(vw)))
+                    th = max(200, int(im.height * tw / max(1, im.width)))
+                    im = im.resize((tw, th), Image.Resampling.BILINEAR)
+                    buf = io.BytesIO()
+                    im.save(buf, format="JPEG", quality=58)
+                    return buf.getvalue()
+                except Exception:
+                    pass
+            return raw
 
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
         with self.lock:

@@ -163,16 +163,23 @@ static void ytv_load_real(YouTubeTVApp *y) {
 
 static void ytv_poll_frame(YouTubeTVApp *y) {
     uint8_t *jpg = NULL; size_t jlen = 0; int st = 0; char err[64];
-    if (g_api->http_get_fn("http://10.0.2.2:8095/web_frame?w=928", &jpg, &jlen, &st, err, sizeof(err)) && jpg) {
+    if (g_api->http_get_fn("http://10.0.2.2:8095/web_frame?w=464", &jpg, &jlen, &st, err, sizeof(err)) && jpg) {
         if (st == 200 && jlen > 100 && g_api->decode_jpg_fn) {
             int iw = 0, ih = 0;
             uint32_t *argb = g_api->decode_jpg_fn(jpg, jlen, &iw, &ih);
             if (argb) {
+                uint32_t *draw_buf = argb;
+                int dw = iw, dh = ih;
+                if (iw < 900 && g_api->scale_argb_fn) {
+                    int sw = 928, sh = (ih * 928) / (iw > 0 ? iw : 1);
+                    uint32_t *sc = g_api->scale_argb_fn(argb, iw, ih, sw, sh);
+                    if (sc) { g_api->free_fn(argb); draw_buf = sc; dw = sw; dh = sh; }
+                }
                 ytv_free_tiles(y);
-                y->tiles[0].y = 0; y->tiles[0].h = ih;
-                y->tiles[0].argb = argb; y->tiles[0].img_w = iw; y->tiles[0].img_h = ih;
+                y->tiles[0].y = 0; y->tiles[0].h = dh;
+                y->tiles[0].argb = draw_buf; y->tiles[0].img_w = dw; y->tiles[0].img_h = dh;
                 y->tile_cnt = 1;
-                y->page_w = iw; y->page_h = ih;
+                y->page_w = dw; y->page_h = dh;
                 y->frame_cnt++;
             }
         }
