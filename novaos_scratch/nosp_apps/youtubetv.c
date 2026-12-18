@@ -445,7 +445,7 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
             int ny = vy + 18 + n * 48;
             bool act = (y->nav_idx == n);
             g_api->fill_rrect_fn(vx + 8, ny, rw - 16, 36, 18, act ? 0xFFF1F5F9U : 0xFF1E1E1EU);
-            g_api->draw_text_fn(F12_BLD, vx + 18, ny + 11, act ? 0xFF0F0F0FU : 0xFFCBD5E1U, NAV_LBL[n]);
+            g_api->draw_text_fn(F12_REG, vx + 18, ny + 11, act ? 0xFF0F0F0FU : 0xFFCBD5E1U, NAV_LBL[n]);
         }
         /* Hero Featured Card + 16:9 Shelf */
         int gx = vx + rw + 16, gw = vw - rw - 32;
@@ -457,7 +457,7 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
             g_api->draw_text_fn(F14_BLD, gx + 236, hy + 24, 0xFFFFFFFFU, h->title);
             g_api->draw_text_fn(F12_REG, gx + 236, hy + 52, 0xFF94A3B8U, h->vid);
             g_api->fill_rrect_fn(gx + 236, hy + 86, 118, 32, 16, 0xFFDC2626U);
-            g_api->draw_text_fn(F12_BLD, gx + 258, hy + 95, 0xFFFFFFFFU, "Open Video");
+            g_api->draw_text_fn(F12_REG, gx + 258, hy + 95, 0xFFFFFFFFU, "Open Video");
         }
         int cols = gw >= 720 ? 3 : 2;
         int cw = 224, ch = 178, gap = 14;
