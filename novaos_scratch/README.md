@@ -6,11 +6,11 @@ Single Letter logo:
 
 # Nova OS (`1.x` & Pre-`1.x` Archive)
 
-**Nova OS `1.x`** (as of **December 15, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system series (Zero Linux) built with custom BIOS/UEFI bootloaders, freestanding NASM/C kernels, BearSSL TLS 1.2 networking, Intel AC'97 hardware audio, and native `.NOSP` applications.
+**Nova OS `1.x`** (as of **December 18, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system series (Zero Linux) built with custom BIOS/UEFI bootloaders, freestanding NASM/C kernels, BearSSL TLS 1.2 networking, Intel AC'97 hardware audio, and native `.NOSP` applications.
 
 > Looking for **Nova OS 2.00 (`28000` RTM)** or **2.00 Betas**? See the **`2x`** and **`beta-2x`** branches. This **`BETA-and-1x` (`1x`)** branch covers **`1.03.5000.2` LTS**, **`1.00`–`1.03.5000.1`**, and **Pre-`1.x` Betas** while preserving 100% of each release's original architecture and UI.
 
-## What's New (`1.x` • December 15, 2026)
+## What's New (`1.x` • December 18, 2026)
 - **Authentic OG `.1` EOL Security Updates (`1.00.0000.1`, `1.01.0000.1`, `1.02.0000.1`–`1.02.5000.1`)**:
   - Patched directly from each release's **original (`OG`) `NovaOS-Installer.iso`** (`tools/patch_og_isos.py` + `tools/og_ext.asm`), preserving 100% of each OG version's real desktop, `nova>` Terminal, icons, apps, and XP-style installer (never changed to 2.00 UI).
   - Adds the live Notifications Center/Bell/Toast (`notify`), CMOS 7-day EOL monitor, Updater UI (`update`), End-of-Support App Shop closing/console revive (`open "appshop.nosp" - revive`), and **`NovaServer.exe` Keep-Alive** (`connect` / `novaserver` in `nova>` Terminal and **`[S] NovaServer`** in the Update modal).
