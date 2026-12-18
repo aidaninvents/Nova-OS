@@ -886,13 +886,8 @@ class CdpBrowser:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure(self.cur_ua)
-            shot = self._cdp("Page.captureScreenshot", {
-                "format": "jpeg",
-                "quality": 65,
-                "optimizeForSpeed": True,
-                "clip": {"x": 0, "y": 0, "width": self.vw, "height": 720, "scale": 1},
-            }, timeout=8)
-            b64 = shot.get("result", {}).get("data", "")
+            shot = self._cdp("Page.captureScreenshot", {"format": "jpeg", "quality": 68}, timeout=8)
+            b64 = shot.get("data", "")
             return base64.b64decode(b64) if b64 else b""
 
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
