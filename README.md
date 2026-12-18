@@ -24,6 +24,9 @@ Single Letter logo:
   - **Gmail & Outlook Accounts + `Mail.NOSP`**: Link Gmail/Outlook in **Settings → Accounts & PIN** and use **Nova Mail (`Mail.NOSP`)**.
 - **Nova OS `2.00.2` (Build `28000.2` — Coming This Sunday, Dec 20, 2026)**:
   - **Mystery Update** — stay tuned for Sunday's release!
+- **Nova OS `2.01 Beta 1` (Build `28010` — `beta-2x` • Codename: Quantum 1)**:
+  - **Python 3.x Interpreter (`Python.NOSP`)**: Real bare-metal Python 3 interpreter powered by **PocketPy 2.2.1** (`499 KB` `.NOSP` PIE ELF) with interactive script editor, `>>>` REPL, FAT32 `.py` file I/O, and universal support across **every Nova OS version (`1.x` & `2.x`)** via `nosp-repo`.
+  - **New 2.01 Utilities**: `HexViewer.NOSP`, `HashCheck.NOSP`, and `PerfMonitor.NOSP`, bundled in the ~87 MB `NovaOS-2.01-Beta1-28010-x64-EN.iso`.
 
 ---
 
@@ -42,17 +45,32 @@ Single Letter logo:
 
 ---
 
-## Support Lifecycle (`2x` — `2026-12-15`)
+## Status of Nova OS Versions (Python-Style Release & Bugfix Schedule)
 
-> **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off.
+> **Lifecycle Policy:** Modeled after Python's release status schedule (`feature` → `prerelease` → `bugfix` → `security` → `end-of-life`). **EOL** (End of Bugfixes) = **1 month** for regular builds (**1 year** for LTS builds). **EEOL** (End of Security Fixes) = always **1 month** ahead of EOL; at EEOL end, **1 final security update** is released and official servers shut off.
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-18` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-18` UTC): ![prerelease](https://img.shields.io/badge/status-prerelease-0284c7) prerelease &nbsp;|&nbsp; ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) bugfix &nbsp;|&nbsp; ![security](https://img.shields.io/badge/status-security-d97706) security &nbsp;|&nbsp; ![end-of-life](https://img.shields.io/badge/status-end--of--life-dc2626) end-of-life*
 
-| Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **2.00.28000** | **Nova OS 2.00 (RTM)** | **Plasma 1** | **Dec 13, 2026** | **Jan 13, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (26d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
-| **2.00.28000.1** | **Nova OS 2.00.1 (OTA Update)** | **Plasma 1.1** | **Dec 15, 2026** | **Jan 15, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (28d left) | **Feb 15, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (59d left) |
-| **2.00.28000.2** | **Nova OS 2.00.2 (Coming Dec 20)** | **Plasma 1.2** | **Dec 20, 2026** | **Jan 20, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (33d left) | **Feb 20, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (64d left) |
+| Version | Codename | Status | First release | End of bugfixes (EOL) | End of security fixes (EEOL) | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| **2.01 (`28010` Beta 1)** | **Quantum 1** | ![prerelease](https://img.shields.io/badge/status-prerelease-0284c7) | Dec 18, 2026 | — | — | Active `beta-2x` preview (Python 3 `.NOSP`, HexViewer, HashCheck, PerfMonitor) |
+| **2.00.2 (`28000.2`)** | **Plasma 1.2** | ![prerelease](https://img.shields.io/badge/status-prerelease-0284c7) | Dec 20, 2026 | Jan 20, 2027 (33d left) | Feb 20, 2027 (64d left) | Scheduled Sunday bugfix & feature update |
+| **2.00.1 (`28000.1`)** | **Plasma 1.1** | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Dec 15, 2026 | Jan 15, 2027 (28d left) | Feb 15, 2027 (59d left) | Current `2x` OTA bugfix release (30 MB, dynamic cursors, Mail) |
+| **2.00 (`28000` RTM)** | **Plasma 1** | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Dec 13, 2026 | Jan 13, 2027 (26d left) | Feb 13, 2027 (57d left) | `2x` RTM (Intel HDA, Chrome ES2023, 40+ Terminal cmds) |
+| **2.00 Betas (`27600`–`27900`)** | Polaris 7–10 | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Dec 6–12, 2026 | Jan 6–31, 2027 | Feb 6–28, 2027 | `beta-2x` late betas (x64 & x86) |
+| **2.00 Betas (`27000`–`27500`)** | Polaris 1–6 | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Nov 21–30, 2026 | Dec 21–30, 2026 | Jan 21–30, 2027 | `beta-2x` early betas |
+| **1.03.5000.2 LTS** | Hypernova 6.2 | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Dec 6, 2026 | Dec 5, 2027 (352d left) | Jan 5, 2028 (383d left) | `1x` Frozen Security/Bugfix LTS |
+| **1.02.5000 LTS** | Supernova 8 | ![bugfix](https://img.shields.io/badge/status-bugfix-16a34a) | Nov 20, 2026 | Nov 20, 2027 (337d left) | Dec 20, 2027 (367d left) | `1x` LTS branch |
+| **1.02.3000–1.03.4000** | Supernova 6–7 / Hypernova 1–5 | ![security](https://img.shields.io/badge/status-security-d97706) | Nov 15–21, 2026 | Dec 15–21, 2026 | Jan 15–21, 2027 | Security-only / `.1`–`.2` EOL transition |
+| **1.00–1.02.2000** | Supernova 1–5 | ![security](https://img.shields.io/badge/status-security-d97706) | Nov 7–14, 2026 | Dec 7–14, 2026 | Jan 7–14, 2027 | `.1`–`.3` security updates; App Shop active until EEOL |
+| **0.1–0.9 (`1267`–`5167`)** | Stardust–Vortex | ![end-of-life](https://img.shields.io/badge/status-end--of--life-dc2626) | Sep–Nov 2026 | Oct–Dec 2026 | Nov–Dec 2026 | `beta-1x` archive |
+
+---
+
+## Python 3 Interpreter (`Python.NOSP` — All Versions)
+- **Engine**: Real Python 3.x interpreter (**PocketPy 2.2.1**, pure C11) compiled as a standalone bare-metal `.NOSP` PIE ELF (`Python.NOSP`), compatible with **all Nova OS versions (`1.x` & `2.x`)**.
+- **Features**: Multi-line script editor, live `>>>` REPL bar, `F5` run shortcut, FAT32 `C:\script.py` load/save, `math`/`json`/`sys` modules, and CLI launch via `open "python.nosp" - C:\script.py` in Terminal.
+- **Install on any version**: Open **App Shop** (`nosp-repo` catalog) and launch **Python 3.x (`Python.NOSP`)**, or boot **Nova OS 2.01 Beta 1 (`28010`)** where it is pre-bundled.
 
 ---
 
