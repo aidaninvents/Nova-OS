@@ -41,6 +41,7 @@ typedef struct {
     uint32_t *watch_img;
     int      watch_w, watch_h;
     int      focus_box; /* 0=none, 1=search, 2=relay */
+    int      nav_idx;   /* 0=Home, 1=Music, 2=Gaming, 3=News, 4=Search */
     char     relay_host[64];
     char     search_q[96];
     char     status[160];
@@ -436,12 +437,35 @@ static void ytv_render(void *win, int bx, int by, int bw, int bh) {
         g_api->draw_text_fn(F14_BLD, vx + 24, vy + 400, 0xFFFFFFFFU, c->title);
         g_api->draw_text_fn(F12_REG, vx + 24, vy + 424, 0xFF94A3B8U, "Bare-Metal HTTPS Mode: H.264/AAC playback requires a LAN Relay IP:8095 in the box above.");
     } else if (y->direct_ok && y->card_cnt > 0) {
-        int cols = vw >= 900 ? 4 : 3;
+        /* YouTube TV-style Left Navigation Rail */
+        static const char *NAV_LBL[5] = { "Home", "Music", "Gaming", "News", "Search" };
+        int rw = 84;
+        g_api->fill_rect_fn(vx, vy, rw, vh, 0xFF141414U);
+        for (int n = 0; n < 5; n++) {
+            int ny = vy + 18 + n * 48;
+            bool act = (y->nav_idx == n);
+            g_api->fill_rrect_fn(vx + 8, ny, rw - 16, 36, 18, act ? 0xFFF1F5F9U : 0xFF1E1E1EU);
+            g_api->draw_text_fn(F12_BLD, vx + 18, ny + 11, act ? 0xFF0F0F0FU : 0xFFCBD5E1U, NAV_LBL[n]);
+        }
+        /* Hero Featured Card + 16:9 Shelf */
+        int gx = vx + rw + 16, gw = vw - rw - 32;
+        if (y->card_cnt > 0) {
+            const YtvCard *h = &y->cards[0];
+            int hy = vy + 14 - y->scroll;
+            g_api->fill_rrect_fn(gx, hy, gw, 148, 10, 0xFF1B1B1BU);
+            if (h->thumb) g_api->draw_argb_fn(gx + 12, hy + 15, h->tw, h->th, h->thumb);
+            g_api->draw_text_fn(F14_BLD, gx + 236, hy + 24, 0xFFFFFFFFU, h->title);
+            g_api->draw_text_fn(F12_REG, gx + 236, hy + 52, 0xFF94A3B8U, h->vid);
+            g_api->fill_rrect_fn(gx + 236, hy + 86, 118, 32, 16, 0xFFDC2626U);
+            g_api->draw_text_fn(F12_BLD, gx + 258, hy + 95, 0xFFFFFFFFU, "Open Video");
+        }
+        int cols = gw >= 720 ? 3 : 2;
         int cw = 224, ch = 178, gap = 14;
-        int x0 = vx + 16, y0 = vy + 14;
-        for (int i = 0; i < y->card_cnt; i++) {
-            int col = i % cols, row = i / cols;
-            int cx = x0 + col * (cw + gap), cy = y0 + row * (ch + gap) - y->scroll;
+        int y0 = vy + 176;
+        for (int i = 1; i < y->card_cnt; i++) {
+            int idx = i - 1;
+            int col = idx % cols, row = idx / cols;
+            int cx = gx + col * (cw + gap), cy = y0 + row * (ch + gap) - y->scroll;
             if (cy + ch < vy || cy > vy + vh) continue;
             g_api->fill_rrect_fn(cx, cy, cw, ch, 8, 0xFF1E1E1EU);
             if (y->cards[i].thumb) g_api->draw_argb_fn(cx + 7, cy + 7, y->cards[i].tw, y->cards[i].th, y->cards[i].thumb);
@@ -548,12 +572,33 @@ static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int b
                 }
             }
         } else if (y->direct_ok && !y->watch_mode && ev->my >= by + 36) {
-            int cols = bw >= 900 ? 4 : 3;
+            static const char *NAV_Q[4] = { "blender open movie", "trending music videos", "gaming trailers 4k", "world news live" };
+            int rw = 84;
+            if (ev->mx < bx + rw) {
+                for (int n = 0; n < 5; n++) {
+                    int ny = by + 36 + 18 + n * 48;
+                    if (pt_in(ev->mx, ev->my, bx + 8, ny, rw - 16, 36)) {
+                        y->nav_idx = n;
+                        if (n == 4) { y->focus_box = 1; return; }
+                        s_copy(y->search_q, NAV_Q[n], sizeof(y->search_q));
+                        ytv_search_direct(y, y->search_q);
+                        return;
+                    }
+                }
+            }
+            int gx = bx + rw + 16, gw = bw - rw - 32;
+            int hy = by + 36 + 14 - y->scroll;
+            if (y->card_cnt > 0 && pt_in(ev->mx, ev->my, gx, hy, gw, 148)) {
+                ytv_open_watch_direct(y, 0);
+                return;
+            }
+            int cols = gw >= 720 ? 3 : 2;
             int cw = 224, ch = 178, gap = 14;
-            int x0 = bx + 16, y0 = by + 36 + 14;
-            for (int i = 0; i < y->card_cnt; i++) {
-                int col = i % cols, row = i / cols;
-                int cx = x0 + col * (cw + gap), cy = y0 + row * (ch + gap) - y->scroll;
+            int y0 = by + 36 + 176;
+            for (int i = 1; i < y->card_cnt; i++) {
+                int idx = i - 1;
+                int col = idx % cols, row = idx / cols;
+                int cx = gx + col * (cw + gap), cy = y0 + row * (ch + gap) - y->scroll;
                 if (pt_in(ev->mx, ev->my, cx, cy, cw, ch)) {
                     ytv_open_watch_direct(y, i);
                     return;

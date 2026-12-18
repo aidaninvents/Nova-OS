@@ -436,17 +436,29 @@ static void chrome_js_reset(ChromeApp *app) {
 
     JS_SetPropertyStr(ctx, global, "__nova_fetch_sync", JS_NewCFunction(ctx, qjs_native_fetch, "__nova_fetch_sync", 1));
 
-    /* Modern DOM / ES2023 Web API shims so module scripts initialize cleanly */
+    /* Modern DOM / ES2023 + Web Components shims so module scripts & custom elements initialize cleanly */
     static const char *WEB_SHIMS =
         "var localStorage = { _d:{}, getItem(k){return (k in this._d)?this._d[k]:null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];}, clear(){this._d={};} };"
         "var sessionStorage = { _d:{}, getItem(k){return (k in this._d)?this._d[k]:null;}, setItem(k,v){this._d[k]=String(v);}, removeItem(k){delete this._d[k];}, clear(){this._d={};} };"
         "var performance = { now: () => Date.now(), mark(){}, measure(){}, getEntriesByType(){return [];} };"
         "var history = { length:1, state:null, pushState(s,t,u){this.state=s;}, replaceState(s,t,u){this.state=s;}, back(){}, forward(){} };"
-        "var customElements = { _m:{}, define(n,c){this._m[n]=c;}, get(n){return this._m[n];}, whenDefined(){return Promise.resolve();} };"
+        "var queueMicrotask = (fn) => Promise.resolve().then(fn);"
+        "var requestAnimationFrame = (fn) => { try{ Promise.resolve().then(()=>fn(Date.now())); }catch(_){} return 1; };"
+        "var cancelAnimationFrame = () => {};"
+        "var structuredClone = (v) => { try{ return JSON.parse(JSON.stringify(v)); }catch(_){ return v; } };"
+        "var crypto = { getRandomValues(a){ if(a&&a.length){ for(let i=0;i<a.length;i++) a[i]=(Math.random()*256)|0; } return a; } };"
+        "class Event { constructor(t,o){this.type=t;this.bubbles=!!(o&&o.bubbles);this.composed=!!(o&&o.composed);this.defaultPrevented=false;} preventDefault(){this.defaultPrevented=true;} stopPropagation(){} }"
+        "class CustomEvent extends Event { constructor(t,o){super(t,o);this.detail=o?o.detail:null;} }"
+        "class AbortSignal { constructor(){this.aborted=false;this.onabort=null;} addEventListener(){} removeEventListener(){} }"
+        "class AbortController { constructor(){this.signal=new AbortSignal();} abort(){this.signal.aborted=true;if(this.signal.onabort)this.signal.onabort();} }"
+        "class CSSStyleSheet { constructor(){this.cssText='';} replaceSync(t){this.cssText=String(t||'');} replace(t){this.replaceSync(t);return Promise.resolve(this);} }"
+        "class ShadowRoot { constructor(host,mode){this.host=host;this.mode=mode||'open';this.children=[];this.innerHTML='';this.textContent='';this.adoptedStyleSheets=[];} appendChild(n){if(n){n.parentNode=this;this.children.push(n);}return n;} removeChild(n){let i=this.children.indexOf(n);if(i>=0)this.children.splice(i,1);return n;} querySelector(s){return this.children[0]||null;} querySelectorAll(){return this.children.slice();} }"
+        "class HTMLElement { constructor(tag){this.tagName=String(tag||'DIV').toUpperCase();this.children=[];this.attributes={};this.style={};this.dataset={};this.shadowRoot=null;this._ev={};this.innerHTML='';this.textContent='';this.className='';this.classList={_s:new Set(),add:(...a)=>a.forEach(x=>this.classList._s.add(x)),remove:(...a)=>a.forEach(x=>this.classList._s.delete(x)),contains:(x)=>this.classList._s.has(x),toggle:(x)=>this.classList._s.has(x)?this.classList._s.delete(x):this.classList._s.add(x)};} attachShadow(opts){if(!this.shadowRoot)this.shadowRoot=new ShadowRoot(this,opts&&opts.mode);return this.shadowRoot;} setAttribute(k,v){let ov=this.attributes[k];this.attributes[k]=String(v);if(this.attributeChangedCallback)this.attributeChangedCallback(k,ov,String(v));} getAttribute(k){return (k in this.attributes)?this.attributes[k]:null;} hasAttribute(k){return k in this.attributes;} removeAttribute(k){let ov=this.attributes[k];delete this.attributes[k];if(this.attributeChangedCallback)this.attributeChangedCallback(k,ov,null);} appendChild(n){if(n){n.parentNode=this;this.children.push(n);if(n.connectedCallback)n.connectedCallback();}return n;} insertBefore(n,ref){return this.appendChild(n);} removeChild(n){let i=this.children.indexOf(n);if(i>=0){this.children.splice(i,1);if(n.disconnectedCallback)n.disconnectedCallback();}return n;} addEventListener(t,fn){if(!this._ev[t])this._ev[t]=[];this._ev[t].push(fn);} removeEventListener(t,fn){if(this._ev[t])this._ev[t]=this._ev[t].filter(f=>f!==fn);} dispatchEvent(e){(this._ev[e&&e.type]||[]).forEach(f=>{try{f.call(this,e);}catch(_){}});return true;} querySelector(){return null;} querySelectorAll(){return [];} }"
+        "class HTMLTemplateElement extends HTMLElement { constructor(){super('TEMPLATE');this.content=new ShadowRoot(this,'open');} }"
+        "class DocumentFragment extends ShadowRoot { constructor(){super(null,'open');} }"
+        "var customElements = { _m:{}, _w:{}, define(n,c){ let k=String(n).toLowerCase(); this._m[k]=c; if(this._w[k]){ this._w[k].forEach(r=>r(c)); delete this._w[k]; } }, get(n){return this._m[String(n).toLowerCase()];}, whenDefined(n){ let k=String(n).toLowerCase(); if(this._m[k]) return Promise.resolve(this._m[k]); return new Promise(res=>{ if(!this._w[k])this._w[k]=[]; this._w[k].push(res); }); }, upgrade(el){ if(el&&el.tagName){ let C=this._m[el.tagName.toLowerCase()]; if(C&&!(el instanceof C)){ Object.setPrototypeOf(el,C.prototype); if(el.connectedCallback)el.connectedCallback(); } } } };"
         "var innerWidth = 928, innerHeight = 720, devicePixelRatio = 1;"
         "var screen = { width:1280, height:800, availWidth:1280, availHeight:752, colorDepth:24, pixelDepth:24 };"
-        "class Event { constructor(t,o){this.type=t;this.bubbles=!!(o&&o.bubbles);this.defaultPrevented=false;} preventDefault(){this.defaultPrevented=true;} stopPropagation(){} }"
-        "class CustomEvent extends Event { constructor(t,o){super(t,o);this.detail=o?o.detail:null;} }"
         "class MutationObserver { observe(){} disconnect(){} takeRecords(){return [];} }"
         "class ResizeObserver { observe(){} unobserve(){} disconnect(){} }"
         "class IntersectionObserver { observe(){} unobserve(){} disconnect(){} }"
