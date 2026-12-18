@@ -742,6 +742,8 @@ class CdpBrowser:
         return b"NWDL" + struct.pack("<II", len(fn), len(ub)) + fn + ub
 
     def open_url(self, url: str, vw: int = 928, ua: str = "", nocache: bool = False, throttle: str = "none") -> bytes:
+        self._frame_ts = 0.0
+        self._frame_jpg = b""
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
             self._ensure(ua)
@@ -904,7 +906,7 @@ class CdpBrowser:
                         self._frame_jpg = buf.getvalue()
             except Exception:
                 time.sleep(0.05)
-            time.sleep(0.01)
+            time.sleep(0.03)
         self._frame_thread = None
 
     def capture_frame_jpg(self, vw: int = 464) -> bytes:
