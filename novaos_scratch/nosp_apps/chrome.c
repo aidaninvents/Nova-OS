@@ -21,6 +21,12 @@
 #define MAX_WEB_HITS    120
 
 typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
+
+typedef struct {
     int       kind;
     char      text[192];
     char      href[256];
@@ -40,6 +46,12 @@ typedef struct {
 } DomNode;
 
 typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
+
+typedef struct {
     char      video_id[20];
     char      title[120];
     char      channel[64];
@@ -49,10 +61,22 @@ typedef struct {
 } YtVideo;
 
 typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
+
+typedef struct {
     int       y, h;
     uint32_t *argb;
     int       img_w, img_h;
 } WebTile;
+
+typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
 
 typedef struct {
     int     x, y, w, h;
@@ -60,6 +84,12 @@ typedef struct {
     char    label[84];
     char    href[240];
 } WebHit;
+
+typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
 
 typedef struct {
     bool    active;
@@ -87,6 +117,12 @@ enum DomKind {
     DOM_YT_CARD,
     DOM_YT_PLAYER
 };
+
+typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
 
 typedef struct {
     bool      active;
@@ -120,6 +156,12 @@ typedef struct {
     size_t    pcm_frames;
     int       pcm_secs;
 } YtPlayer;
+
+typedef struct {
+    char url[320];
+    char title[48];
+    int  scroll;
+} ChromeTab;
 
 typedef struct {
     char     url[320];
@@ -170,7 +212,65 @@ typedef struct {
     int      throttle_mode; /* 0=No throttling, 1=Fast 3G, 2=Slow 3G */
     bool     ua_custom;
     char     custom_ua[220];
+    ChromeTab tabs[4];
+    int      tab_cnt;
+    int      active_tab;
+    bool     console_open;
+    char     console_cmd[160];
+    bool     console_focus;
 } ChromeApp;
+
+static void chrome_navigate(ChromeApp *app, const char *target, bool push_hist);
+
+static void chrome_tab_sync_cur(ChromeApp *app) {
+    if (!app || app->active_tab < 0 || app->active_tab >= app->tab_cnt) return;
+    s_copy(app->tabs[app->active_tab].url, app->url, sizeof(app->tabs[app->active_tab].url));
+    s_copy(app->tabs[app->active_tab].title, app->title[0] ? app->title : "New Tab", sizeof(app->tabs[app->active_tab].title));
+    app->tabs[app->active_tab].scroll = app->scroll;
+}
+
+static void chrome_tab_switch(ChromeApp *app, int idx) {
+    if (!app || idx < 0 || idx >= app->tab_cnt || idx == app->active_tab) return;
+    chrome_tab_sync_cur(app);
+    app->active_tab = idx;
+    chrome_navigate(app, app->tabs[idx].url, false);
+}
+
+static void chrome_tab_new(ChromeApp *app, const char *url) {
+    if (!app || app->tab_cnt >= 4) return;
+    chrome_tab_sync_cur(app);
+    int idx = app->tab_cnt++;
+    s_copy(app->tabs[idx].url, (url && *url) ? url : "https://www.google.com/", sizeof(app->tabs[idx].url));
+    s_copy(app->tabs[idx].title, "New Tab", sizeof(app->tabs[idx].title));
+    app->tabs[idx].scroll = 0;
+    app->active_tab = idx;
+    chrome_navigate(app, app->tabs[idx].url, false);
+}
+
+static void chrome_tab_close(ChromeApp *app, int idx) {
+    if (!app || app->tab_cnt <= 1 || idx < 0 || idx >= app->tab_cnt) return;
+    for (int i = idx; i + 1 < app->tab_cnt; i++) app->tabs[i] = app->tabs[i + 1];
+    app->tab_cnt--;
+    if (app->active_tab >= app->tab_cnt) app->active_tab = app->tab_cnt - 1;
+    chrome_navigate(app, app->tabs[app->active_tab].url, false);
+}
+
+static void chrome_bookmark_save(ChromeApp *app) {
+    if (!app || !g_api || !g_api->vfs_write_fn) return;
+    uint8_t *old = NULL; size_t osz = 0;
+    char buf[1024]; buf[0] = '\0';
+    if (g_api->vfs_read_fn && g_api->vfs_read_fn("C:\\SYSTEM\\CHROME_BM.TXT", &old, &osz) && old) {
+        size_t cp = osz < 800 ? osz : 800;
+        m_cpy(buf, old, cp); buf[cp] = '\0';
+        g_api->free_fn(old);
+    }
+    s_cat(buf, app->title[0] ? app->title : "Page", sizeof(buf));
+    s_cat(buf, "|", sizeof(buf));
+    s_cat(buf, app->url, sizeof(buf));
+    s_cat(buf, "\n", sizeof(buf));
+    g_api->vfs_write_fn("C:\\SYSTEM\\CHROME_BM.TXT", buf, s_len(buf));
+    s_copy(app->status, "Bookmarked to C:\\SYSTEM\\CHROME_BM.TXT", sizeof(app->status));
+}
 
 /* ---------- Minimal libc-free helpers (0 external symbols) ---------- */
 static char ch_lo(char c) { return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c; }
@@ -2419,13 +2519,25 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
     /* Top Chrome Tab + Address Bar + Bookmark Bar */
     g_api->fill_rect_fn(bx, by, bw, 108, bar);
     g_api->fill_rect_fn(bx, by + 107, bw, 1, bdr);
-    g_api->fill_rrect_fn(bx + 12, by + 6, 260, 26, 8, dk ? 0xFF0F172AU : 0xFFFFFFFFU);
-    g_api->fill_rect_fn(bx + 22, by + 6, 240, 2, 0xFF0EA5E9U);
-    g_api->clip_push_fn(bx + 20, by + 10, 240, 20);
-    g_api->draw_text_fn(F12_REG, bx + 20, by + 12, fg, app->title[0] ? app->title : "Nova Chrome");
-    g_api->clip_pop_fn();
-    g_api->clip_push_fn(bx + 282, by + 10, bw - 300, 20);
-    g_api->draw_text_fn(F12_REG, bx + 282, by + 12, app->http_status == 200 ? 0xFF16A34AU : sub, app->status);
+    chrome_tab_sync_cur(app);
+    int tx = bx + 10;
+    int tw = (app->tab_cnt > 2) ? 140 : 190;
+    for (int t = 0; t < app->tab_cnt; t++) {
+        bool act = (t == app->active_tab);
+        g_api->fill_rrect_fn(tx, by + 6, tw, 26, 8, act ? (dk ? 0xFF0F172AU : 0xFFFFFFFFU) : (dk ? 0xFF1E293BU : 0xFFE2E8F0U));
+        if (act) g_api->fill_rect_fn(tx + 8, by + 6, tw - 16, 2, 0xFF0EA5E9U);
+        g_api->clip_push_fn(tx + 8, by + 9, tw - 28, 20);
+        g_api->draw_text_fn(F12_REG, tx + 8, by + 12, fg, app->tabs[t].title[0] ? app->tabs[t].title : "Tab");
+        g_api->clip_pop_fn();
+        if (app->tab_cnt > 1) g_api->draw_text_fn(F12_REG, tx + tw - 16, by + 12, sub, "x");
+        tx += tw + 4;
+    }
+    if (app->tab_cnt < 4) {
+        g_api->draw_button_fn(tx, by + 6, 26, 26, "+", false, mx, my);
+        tx += 32;
+    }
+    g_api->clip_push_fn(tx + 6, by + 10, (bx + bw) - (tx + 14), 20);
+    g_api->draw_text_fn(F12_REG, tx + 6, by + 12, app->http_status == 200 ? 0xFF16A34AU : sub, app->status);
     g_api->clip_pop_fn();
 
     g_api->draw_button_fn(bx + 12, by + 38, 30, 30, "<", false, mx, my);
@@ -2738,11 +2850,29 @@ static void chrome_render(void *win, int bx, int by, int bw, int bh) {
                             app->ua_custom ? app->custom_ua : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0");
         g_api->draw_button_fn(dx + 14, dy + 218, dw - 28, 34, "Apply & Reload Page", true, mx, my);
     }
+    if (app->console_open) {
+        int cw = 480, ch = 220, cx = bx + 14, cy = by + bh - ch - 12;
+        g_api->fill_rrect_fn(cx, cy, cw, ch, 10, 0xF00F172AU);
+        g_api->draw_text_fn(F14_BLD, cx + 12, cy + 10, 0xFF38BDF8U, "DevTools Console (QuickJS ES2023)");
+        g_api->draw_button_fn(cx + cw - 34, cy + 6, 26, 24, "X", false, mx, my);
+        g_api->fill_rrect_fn(cx + 12, cy + 38, cw - 24, 128, 6, 0xFF020617U);
+        g_api->clip_push_fn(cx + 18, cy + 44, cw - 36, 116);
+        g_api->draw_text_fn(F12_REG, cx + 18, cy + 46, 0xFF94A3B8U, app->js_log[0] ? app->js_log : "(no console output yet)");
+        g_api->clip_pop_fn();
+        g_api->fill_rrect_fn(cx + 12, cy + 174, cw - 86, 32, 6, app->console_focus ? 0xFF1E3A5FU : 0xFF1E293BU);
+        char cdisp[170]; s_copy(cdisp, "> ", sizeof(cdisp)); s_cat(cdisp, app->console_cmd, sizeof(cdisp));
+        if (app->console_focus && ((g_api->timer_ms_fn() / 450ULL) & 1ULL)) s_cat(cdisp, "|", sizeof(cdisp));
+        g_api->draw_text_fn(F12_REG, cx + 18, cy + 183, 0xFFF8FAFCU, cdisp);
+        g_api->draw_button_fn(cx + cw - 68, cy + 174, 56, 32, "Run", true, mx, my);
+    }
     if (app->menu_open) {
-        int mx0 = bx + bw - 210, my0 = by + 70;
-        g_api->fill_rrect_fn(mx0, my0, 200, 74, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
-        g_api->draw_button_fn(mx0 + 6, my0 + 6, 188, 28, "Developer Tools (Network)", false, mx, my);
-        g_api->draw_button_fn(mx0 + 6, my0 + 40, 188, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
+        int mx0 = bx + bw - 220, my0 = by + 70;
+        g_api->fill_rrect_fn(mx0, my0, 210, 176, 8, dk ? 0xFF1E293BU : 0xFFFFFFFFU);
+        g_api->draw_button_fn(mx0 + 6, my0 + 6,   198, 28, "Developer Tools (Network)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 40,  198, 28, "DevTools Console (JS)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 74,  198, 28, "Bookmark This Page", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 108, 198, 28, "New Tab (Ctrl+T)", false, mx, my);
+        g_api->draw_button_fn(mx0 + 6, my0 + 142, 198, 28, "Load youtube.com/tv (TV UA)", true, mx, my);
     }
 }
 
@@ -2794,10 +2924,28 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
     }
 
     if (ev->type == EV_KEY_DOWN) {
+        if (ev->ctrl && (ev->ch == 't' || ev->ch == 'T')) { chrome_tab_new(app, "https://www.google.com/"); return; }
+        if (ev->ctrl && (ev->ch == 'w' || ev->ch == 'W')) { chrome_tab_close(app, app->active_tab); return; }
+        if (ev->scancode == 0x3F) { chrome_navigate(app, app->url, false); return; } /* F5 */
+        if (ev->scancode == 0x58) { app->devtools_open = !app->devtools_open; return; } /* F12 */
         if (ev->ctrl && (ev->ch == 'l' || ev->ch == 'L')) {
             app->url_focus = true;
+            app->console_focus = false;
             app->url[0] = '\0';
             app->url_len = 0;
+            return;
+        }
+        if (app->console_focus && app->console_open) {
+            int len = (int)s_len(app->console_cmd);
+            if (ev->ch == '\n') {
+                if (len > 0) {
+                    chrome_js_eval(app, app->console_cmd, (size_t)len);
+                    app->console_cmd[0] = '\0';
+                }
+            } else if (ev->ch == '\b') { if (len > 0) app->console_cmd[len - 1] = '\0'; }
+            else if (ev->ch >= 32 && ev->ch < 127 && len + 1 < (int)sizeof(app->console_cmd)) {
+                app->console_cmd[len++] = ev->ch; app->console_cmd[len] = '\0';
+            }
             return;
         }
         if (app->url_focus) {
@@ -2857,6 +3005,24 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
 
     if (ev->type != EV_MOUSE_DOWN || ev->btn != 1) return;
 
+    /* Tab bar hits */
+    {
+        int tx = bx + 10;
+        int tw = (app->tab_cnt > 2) ? 140 : 190;
+        for (int t = 0; t < app->tab_cnt; t++) {
+            if (pt_in(ev->mx, ev->my, tx, by + 6, tw, 26)) {
+                if (app->tab_cnt > 1 && ev->mx >= tx + tw - 20) chrome_tab_close(app, t);
+                else chrome_tab_switch(app, t);
+                return;
+            }
+            tx += tw + 4;
+        }
+        if (app->tab_cnt < 4 && pt_in(ev->mx, ev->my, tx, by + 6, 26, 26)) {
+            chrome_tab_new(app, "https://www.google.com/");
+            return;
+        }
+    }
+
     /* Toolbar buttons */
     if (pt_in(ev->mx, ev->my, bx + 12, by + 38, 30, 30)) {
         if (app->hist_cnt > 0) {
@@ -2868,16 +3034,30 @@ static void chrome_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, in
     }
     if (pt_in(ev->mx, ev->my, bx + 46, by + 38, 30, 30)) { chrome_navigate(app, app->url, false); return; }
     if (app->menu_open) {
-        int mx0 = bx + bw - 210, my0 = by + 70;
+        int mx0 = bx + bw - 220, my0 = by + 70;
         app->menu_open = false;
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 6, 188, 28)) {
-            app->devtools_open = !app->devtools_open;
-            return;
-        }
-        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 40, 188, 28)) {
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 6, 198, 28)) { app->devtools_open = !app->devtools_open; return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 40, 198, 28)) { app->console_open = !app->console_open; return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 74, 198, 28)) { chrome_bookmark_save(app); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 108, 198, 28)) { chrome_tab_new(app, "https://www.google.com/"); return; }
+        if (pt_in(ev->mx, ev->my, mx0 + 6, my0 + 142, 198, 28)) {
             app->disable_cache = true; app->throttle_mode = 0; app->ua_custom = true;
             g_relay_dead_until = 0;
             chrome_navigate(app, "https://www.youtube.com/tv", true);
+            return;
+        }
+    }
+    if (app->console_open) {
+        int cw = 480, ch = 220, cx = bx + 14, cy = by + bh - ch - 12;
+        if (pt_in(ev->mx, ev->my, cx, cy, cw, ch)) {
+            if (pt_in(ev->mx, ev->my, cx + cw - 34, cy + 6, 26, 24)) { app->console_open = false; app->console_focus = false; return; }
+            if (pt_in(ev->mx, ev->my, cx + cw - 68, cy + 174, 56, 32)) {
+                size_t cl = s_len(app->console_cmd);
+                if (cl > 0) { chrome_js_eval(app, app->console_cmd, cl); app->console_cmd[0] = '\0'; }
+                return;
+            }
+            app->console_focus = pt_in(ev->mx, ev->my, cx + 12, cy + 174, cw - 86, 32);
+            app->url_focus = false;
             return;
         }
     }
@@ -3134,6 +3314,10 @@ void app_main(const NovaAppApi *api, const char *arg) {
     s_copy(g_app->custom_ua, "Mozilla/5.0 (Linux; Android; SHIELD Android TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.5993.70 Safari/537.36", sizeof(g_app->custom_ua));
     s_copy(g_app->title, "Nova Chrome", sizeof(g_app->title));
     s_copy(g_app->url, (arg && *arg) ? arg : "https://www.youtube.com/", sizeof(g_app->url));
+    g_app->tab_cnt = 1;
+    g_app->active_tab = 0;
+    s_copy(g_app->tabs[0].url, g_app->url, sizeof(g_app->tabs[0].url));
+    s_copy(g_app->tabs[0].title, "Nova Chrome", sizeof(g_app->tabs[0].title));
     g_app->url_len = (int)s_len(g_app->url);
     g_app->is_youtube = (s_find_ci(g_app->url, "youtube.com") != NULL || s_find_ci(g_app->url, "youtu.be") != NULL);
     s_copy(g_app->status, "Loading 20% • Connecting...", sizeof(g_app->status));
