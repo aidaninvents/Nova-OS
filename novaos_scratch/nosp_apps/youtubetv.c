@@ -13,6 +13,11 @@ typedef struct {
 typedef struct {
     bool     live_ok;
     bool     loading;
+    bool     stream_on;
+    uint64_t last_frame_ms;
+    uint64_t fps_tick_ms;
+    int      frame_cnt;
+    int      fps_disp;
     int      page_w, page_h;
     int      scroll;
     int      tile_cnt;
@@ -117,6 +122,10 @@ static void ytv_load_real(YouTubeTVApp *y) {
     if (g_api->http_get_fn(ep, &blob, &blen, &st, err, sizeof(err)) && blob) {
         if (st == 200 && ytv_parse_nweb(y, blob, blen)) {
             y->live_ok = true;
+            y->stream_on = true;
+            y->last_frame_ms = g_api->timer_ms_fn();
+            y->fps_tick_ms = y->last_frame_ms;
+            y->frame_cnt = 0;
             y->http_status = 200;
             y->loading = false;
             s_copy(y->status, "Live: https://www.youtube.com/tv (SHIELD Android TV)", sizeof(y->status));
@@ -152,18 +161,53 @@ static void ytv_load_real(YouTubeTVApp *y) {
     y->loading = false;
 }
 
+static void ytv_poll_frame(YouTubeTVApp *y) {
+    uint8_t *jpg = NULL; size_t jlen = 0; int st = 0; char err[64];
+    if (g_api->http_get_fn("http://10.0.2.2:8095/web_frame?w=928", &jpg, &jlen, &st, err, sizeof(err)) && jpg) {
+        if (st == 200 && jlen > 100 && g_api->decode_jpg_fn) {
+            int iw = 0, ih = 0;
+            uint32_t *argb = g_api->decode_jpg_fn(jpg, jlen, &iw, &ih);
+            if (argb) {
+                ytv_free_tiles(y);
+                y->tiles[0].y = 0; y->tiles[0].h = ih;
+                y->tiles[0].argb = argb; y->tiles[0].img_w = iw; y->tiles[0].img_h = ih;
+                y->tile_cnt = 1;
+                y->page_w = iw; y->page_h = ih;
+                y->frame_cnt++;
+            }
+        }
+        g_api->free_fn(jpg);
+    }
+}
+
 static void ytv_render(void *win, int bx, int by, int bw, int bh) {
     (void)win;
     YouTubeTVApp *y = g_ytv; if (!y) return;
     int mx = 0, my = 0, mb = 0; g_api->get_mouse_fn(&mx, &my, &mb);
 
+    uint64_t now = g_api->timer_ms_fn();
+    if (y->live_ok && y->stream_on && (now - y->last_frame_ms >= 16ULL)) {
+        y->last_frame_ms = now;
+        ytv_poll_frame(y);
+        if (now - y->fps_tick_ms >= 1000ULL) {
+            y->fps_disp = y->frame_cnt;
+            y->frame_cnt = 0;
+            y->fps_tick_ms = now;
+            char nb[16];
+            s_copy(y->status, "Live: youtube.com/tv (", sizeof(y->status));
+            i_toa(y->fps_disp, nb, sizeof(nb)); s_cat(y->status, nb, sizeof(y->status));
+            s_cat(y->status, " FPS • SHIELD TV)", sizeof(y->status));
+        }
+    }
+
     g_api->fill_rect_fn(bx, by, bw, bh, 0xFF0F0F0FU);
-    /* Minimal top bar: Reload + D-Pad remote keys + status */
+    /* Minimal top bar: Reload + D-Pad remote keys + Live Stream toggle + status */
     g_api->fill_rect_fn(bx, by, bw, 36, 0xFF181818U);
     g_api->draw_button_fn(bx + 8,   by + 4, 68, 28, "Reload", true, mx, my);
     g_api->draw_button_fn(bx + 82,  by + 4, 52, 28, "Back",   false, mx, my);
     g_api->draw_button_fn(bx + 138, by + 4, 44, 28, "OK",     false, mx, my);
-    g_api->draw_text_fn(F12_REG, bx + 190, by + 11, 0xFFE2E8F0U, y->status);
+    g_api->draw_button_fn(bx + 188, by + 4, 76, 28, y->stream_on ? "Live: ON" : "Live: OFF", y->stream_on, mx, my);
+    g_api->draw_text_fn(F12_REG, bx + 272, by + 11, 0xFFE2E8F0U, y->status);
 
     int vx = bx, vy = by + 36, vw = bw, vh = bh - 36;
     g_api->clip_push_fn(vx, vy, vw, vh);
@@ -225,6 +269,10 @@ static void ytv_ev(void *win, const NovaEvent *ev, int bx, int by, int bw, int b
         }
         if (pt_in(ev->mx, ev->my, bx + 138, by + 4, 44, 28) && y->live_ok) {
             ytv_send_key(y, "Enter");
+            return;
+        }
+        if (pt_in(ev->mx, ev->my, bx + 188, by + 4, 76, 28) && y->live_ok) {
+            y->stream_on = !y->stream_on;
             return;
         }
         if (y->live_ok && ev->my >= by + 36) {

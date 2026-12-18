@@ -160,7 +160,7 @@ def resolve_yt_source(vid: str) -> dict:
 
 def extract_chunk_nvfr(vid: str, start: int = 0, count: int = 140, fps: int = 20, w: int = 640, h: int = 360) -> bytes:
     safe = "".join(c for c in vid if c.isalnum() or c in "-_") or "aqz-KE-bpKQ"
-    fps = max(8, min(24, int(fps)))
+    fps = max(8, min(60, int(fps)))
     w = max(160, min(768, int(w)))
     h = max(90, min(432, int(h)))
     count = max(16, min(180, int(count)))
@@ -882,6 +882,19 @@ class CdpBrowser:
                 time.sleep(0.9)
             return self._capture_nweb(self.vw)
 
+    def capture_frame_jpg(self, vw: int = 928) -> bytes:
+        with self.lock:
+            self.vw = max(400, min(1024, int(vw)))
+            self._ensure(self.cur_ua)
+            shot = self._cdp("Page.captureScreenshot", {
+                "format": "jpeg",
+                "quality": 65,
+                "optimizeForSpeed": True,
+                "clip": {"x": 0, "y": 0, "width": self.vw, "height": 720, "scale": 1},
+            }, timeout=8)
+            b64 = shot.get("result", {}).get("data", "")
+            return base64.b64decode(b64) if b64 else b""
+
     def go_hist(self, delta: int, vw: int = 928) -> bytes:
         with self.lock:
             self.vw = max(400, min(1024, int(vw)))
@@ -1013,6 +1026,18 @@ class RelayHandler(http.server.BaseHTTPRequestHandler):
                         _CDP._reset()
                     if attempt == 1:
                         self.send_error(502, str(e))
+            return
+
+        if pr.path == "/web_frame":
+            vw = int(qs.get("w", ["928"])[0])
+            try:
+                jpg = _CDP.capture_frame_jpg(vw=vw)
+                if jpg:
+                    self._send(200, "image/jpeg", jpg)
+                else:
+                    self.send_error(502, "Empty frame")
+            except Exception as e:
+                self.send_error(502, str(e))
             return
 
         if pr.path == "/web_key":
