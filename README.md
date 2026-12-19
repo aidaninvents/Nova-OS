@@ -10,7 +10,11 @@ Single Letter logo:
 
 > Looking for **Nova OS 2.00 (`28000` RTM)** or **2.00 Betas**? See the **`2x`** and **`beta-2x`** branches. This **`BETA-and-1x` (`1x`)** branch covers **`1.03.5000.2` LTS**, **`1.00`–`1.03.5000.1`**, and **Pre-`1.x` Betas** while preserving 100% of each release's original architecture and UI.
 
-## What's New (`1.x` • December 18, 2026)
+## What's New
+- **New Final .3 & .2 Updates (Dec 18, 2026 — Same 1.x Kernel)**:
+  - **.3 Updates**: 1.00.0000.3, 1.01.0000.3, and 1.02.0000.3 (keeps the original kernel, upgrades the updater, Chrome ES2023 & YouTube TV, and extends EEOL to **Feb 18, 2027**).
+  - **.2 Updates**: 1.02.1000.2, 1.02.2000.2, 1.02.3000.2, 1.02.4000.2, 1.02.5000.2, and 1.03.4000.2 (same kernel + upgraded Chrome/YouTube + updater; App Shop stays active until EEOL ends).
+ (`1.x` • December 18, 2026)
 - **Authentic OG `.1` EOL Security Updates (`1.00.0000.1`, `1.01.0000.1`, `1.02.0000.1`–`1.02.5000.1`)**:
   - Patched directly from each release's **original (`OG`) `NovaOS-Installer.iso`** (`tools/patch_og_isos.py` + `tools/og_ext.asm`), preserving 100% of each OG version's real desktop, `nova>` Terminal, icons, apps, and XP-style installer (never changed to 2.00 UI).
   - Adds the live Notifications Center/Bell/Toast (`notify`), CMOS 7-day EOL monitor, Updater UI (`update`), End-of-Support App Shop closing/console revive (`open "appshop.nosp" - revive`), and **`NovaServer.exe` Keep-Alive** (`connect` / `novaserver` in `nova>` Terminal and **`[S] NovaServer`** in the Update modal).
@@ -114,6 +118,15 @@ python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
 | 1.03.5000 | Nova OS 1.03.5000 LTS | Hypernova 6 (LTS) | Nov 21, 2026 | Nov 21, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (338d left) | Dec 21, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (368d left) |
 | 1.03.5000.1 | Nova OS 1.03.5000.1 LTS | Hypernova 6.1 (Frozen LTS) | Dec 5, 2026 | Dec 5, 2027 | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (352d left) | Jan 5, 2028 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (383d left) |
 | **1.03.5000.2** | **Nova OS 1.03.5000.2 LTS** | **Hypernova 6.2 (Bugfix LTS)** | **Dec 6, 2026** | **Dec 6, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (353d left) | **Jan 6, 2028** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (384d left) |
+| **1.00.0000.3** | **Nova OS 1.00.0000.3** | **Supernova 1.3** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.01.0000.3** | **Nova OS 1.01.0000.3** | **Supernova 2.3** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.0000.3** | **Nova OS 1.02.0000.3** | **Supernova 3.3** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.1000.2** | **Nova OS 1.02.1000.2** | **Supernova 4.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.2000.2** | **Nova OS 1.02.2000.2** | **Supernova 5.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.3000.2** | **Nova OS 1.02.3000.2** | **Supernova 6.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.4000.2** | **Nova OS 1.02.4000.2** | **Supernova 7.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.02.5000.2** | **Nova OS 1.02.5000.2** | **Supernova 8.2** | **Dec 18, 2026** | **Dec 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (365d left) | **Jan 18, 2028** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (396d left) |
+| **1.03.4000.2** | **Nova OS 1.03.4000.2** | **Hypernova 5.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
 
 ---
 
