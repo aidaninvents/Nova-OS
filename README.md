@@ -127,6 +127,10 @@ python3 tools/build_nosp27500_repo.py /tmp/nosp_repo_27500
 | **1.02.4000.2** | **Nova OS 1.02.4000.2** | **Supernova 7.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
 | **1.02.5000.2** | **Nova OS 1.02.5000.2** | **Supernova 8.2** | **Dec 18, 2026** | **Dec 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (365d left) | **Jan 18, 2028** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (396d left) |
 | **1.03.4000.2** | **Nova OS 1.03.4000.2** | **Hypernova 5.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.03.0000.2** | **Nova OS 1.03.0000.2** | **Hypernova 1.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.03.1000.2** | **Nova OS 1.03.1000.2** | **Hypernova 2.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.03.2000.2** | **Nova OS 1.03.2000.2** | **Hypernova 3.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **1.03.3000.2** | **Nova OS 1.03.3000.2** | **Hypernova 4.2** | **Dec 18, 2026** | **Jan 18, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 18, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
 
 ---
 
