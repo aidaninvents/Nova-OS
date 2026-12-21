@@ -6,7 +6,7 @@ Single Letter logo:
 
 # Nova OS `2.00` (`2x` Release Branch)
 
-**Nova OS `2.00`** (as of **December 20, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 + Intel HD Audio (`HDA`), and native `.NOSP` PIE ELF64/ELF32 applications.
+**Nova OS `2.00`** (as of **December 21, 2026**) is a 100% bare-metal **64-bit (`x86_64`) & 32-bit (`x86`)** operating system (Zero Linux) built with custom Multiboot2/UEFI bootloaders, freestanding C + NASM kernels (`novaos.elf` / `novaos32.elf`), BearSSL TLS 1.2 networking, genuine FAT32 LFN filesystem, Intel AC'97 + Intel HD Audio (`HDA`), and native `.NOSP` PIE ELF64/ELF32 applications.
 
 > Looking for `2.00` Betas, `1.x`, Pre-`1.x` Betas, or `.NOSP` apps? See **`beta-2x`**, **`1x`**, **`beta-1x`**, and **`nosp-repo`**.
 
@@ -46,7 +46,7 @@ Single Letter logo:
 
 > **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off.
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-20` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-21` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
 ![Nova OS 2x Release Cycle](assets/novaos-release-cycle-2x.svg)
 
@@ -54,9 +54,9 @@ Single Letter logo:
 
 | Version | Name | Codename | Release Date | End of Life (EOL) | EOL Status | Extended End of Life (EEOL) | EEOL Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **2.00.28000** | **Nova OS 2.00 (RTM)** | **Plasma 1** | **Dec 13, 2026** | **Jan 13, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (24d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (55d left) |
-| **2.00.28000.1** | **Nova OS 2.00.1 (OTA Update)** | **Plasma 1.1** | **Dec 15, 2026** | **Jan 15, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (26d left) | **Feb 15, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (57d left) |
-| **2.00.28000.2** | **Nova OS 2.00.2 (Coming Dec 20)** | **Plasma 1.2** | **Dec 20, 2026** | **Jan 20, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (31d left) | **Feb 20, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (62d left) |
+| **2.00.28000** | **Nova OS 2.00 (RTM)** | **Plasma 1** | **Dec 13, 2026** | **Jan 13, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (23d left) | **Feb 13, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (54d left) |
+| **2.00.28000.1** | **Nova OS 2.00.1 (OTA Update)** | **Plasma 1.1** | **Dec 15, 2026** | **Jan 15, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (25d left) | **Feb 15, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (56d left) |
+| **2.00.28000.2** | **Nova OS 2.00.2 (Coming Dec 20)** | **Plasma 1.2** | **Dec 20, 2026** | **Jan 20, 2027** | ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) (30d left) | **Feb 20, 2027** | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (61d left) |
 
 ---
 
