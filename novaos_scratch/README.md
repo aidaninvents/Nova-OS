@@ -6,7 +6,7 @@ Single Letter logo:
 
 # Nova OS (`beta-1x` • Pre-`1.x` Beta Archive)
 
-**Nova OS `beta-1x`** (as of **December 21, 2026**) archives the original **Pre-`1.x` Beta** builds (**Beta 1 `0.1.1267`** through **Beta 16 `0.9.5167`**) — preserving their authentic early bare-metal architecture, bootloader, and console/GUI design.
+**Nova OS `beta-1x`** (as of **December 22, 2026**) archives the original **Pre-`1.x` Beta** builds (**Beta 1 `0.1.1267`** through **Beta 16 `0.9.5167`**) — preserving their authentic early bare-metal architecture, bootloader, and console/GUI design.
 
 > Looking for stable `1.x` (`1.00`–`1.03.5000.2`), `2.00` Betas, or `2.00` RTM (`28000`)? Switch to **`1x`**, **`beta-2x`**, or **`2x`**. Apps and `.NOSP` packages live on **`nosp-repo`**.
 
@@ -24,7 +24,7 @@ Single Letter logo:
 
 > **Lifecycle Policy:** **EOL** = **End of Life** (**1 month** for regular builds, **1 year** for LTS builds). **EEOL** = **Extended End of Life** (always **1 month** ahead of EOL). At the end of **EEOL**, **1 final security update** is released and official servers/internet shut off (use `NovaServer.exe` on supported `1.00.0000`–`1.02.5000.1` builds to stay connected).
 
-<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-21` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
+<!-- EOL-STATUS-DATE -->*Support status auto-updated daily (`2026-12-22` UTC): ![Supported](https://img.shields.io/badge/EOL-Supported-16a34a) Supported &nbsp;|&nbsp; ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) End of Support &nbsp;|&nbsp; ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) EEOL Active &nbsp;|&nbsp; ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) EEOL Ended*
 
 ![Nova OS beta-1x Release Cycle](assets/novaos-release-cycle-beta1x.svg)
 
@@ -42,12 +42,12 @@ Single Letter logo:
 | 0.4.9274 | Nova OS Beta 8 | Pulsar | Oct 13, 2026 | Nov 13, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 13, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
 | 0.5.1568 | Nova OS Beta 9 | Singularity | Oct 16, 2026 | Nov 16, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 16, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
 | 0.5.9831 | Nova OS Beta 10 | Darkstar | Oct 19, 2026 | Nov 19, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 19, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
-| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 21, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (0d left) |
-| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 24, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (3d left) |
-| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 27, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (6d left) |
-| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 30, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (9d left) |
-| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (17d left) |
-| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (17d left) |
+| 0.6.1746 | Nova OS Beta 11 | Genesis | Oct 21, 2026 | Nov 21, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 21, 2026 | ![EEOL Ended](https://img.shields.io/badge/EEOL-Ended-dc2626) |
+| 0.6.9612 | Nova OS Beta 12 | Astra | Oct 24, 2026 | Nov 24, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 24, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (2d left) |
+| 0.7.1385 | Nova OS Beta 13 | Infinity | Oct 27, 2026 | Nov 27, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 27, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (5d left) |
+| 0.7.9749 | Nova OS Beta 14 | Quasar | Oct 30, 2026 | Nov 30, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Dec 30, 2026 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (8d left) |
+| 0.8.5648 | Nova OS Beta 15 | Nebulon | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
+| 0.9.5167 | Nova OS Beta 16 | Vortex | Nov 7, 2026 | Dec 7, 2026 | ![End of Support](https://img.shields.io/badge/EOL-End%20of%20Support-dc2626) (Ended) | Jan 7, 2027 | ![EEOL Active](https://img.shields.io/badge/EEOL-Active-0284c7) (16d left) |
 
 ---
 
